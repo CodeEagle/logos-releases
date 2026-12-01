@@ -294,67 +294,82 @@ jobs:
           import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
           const podfilePath = "flutter/macos/Podfile";
-          if (existsSync(podfilePath)) {
-            const raw = readFileSync(podfilePath, "utf8");
-            writeFileSync(
-              podfilePath,
-              raw.replace(/platform\s+:osx,\s*['"][0-9.]+['"]/, "platform :osx, '12.0'"),
-            );
-          } else {
-            writeFileSync(
-              podfilePath,
-              [
-                "platform :osx, '12.0'",
-                "",
-                "ENV['COCOAPODS_DISABLE_STATS'] = 'true'",
-                "",
-                "project 'Runner', {",
-                "  'Debug' => :debug,",
-                "  'Profile' => :release,",
-                "  'Release' => :release,",
-                "}",
-                "",
-                "def flutter_root",
-                "  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'ephemeral', 'Flutter-Generated.xcconfig'), __FILE__)",
-                "  unless File.exist?(generated_xcode_build_settings_path)",
-                "    raise \"#{generated_xcode_build_settings_path} must exist. Run flutter pub get first\"",
-                "  end",
-                "  File.foreach(generated_xcode_build_settings_path) do |line|",
-                "    matches = line.match(/FLUTTER_ROOT\\=(.*)/)",
-                "    return matches[1].strip if matches",
-                "  end",
-                "  raise 'FLUTTER_ROOT not found'",
-                "end",
-                "",
-                "require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)",
-                "",
-                "flutter_macos_podfile_setup",
-                "",
-                "target 'Runner' do",
-                "  use_frameworks!",
-                "  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))",
-                "  target 'RunnerTests' do",
-                "    inherit! :search_paths",
-                "  end",
-                "end",
-                "",
-                "post_install do |installer|",
-                "  installer.pods_project.targets.each do |target|",
-                "    flutter_additional_macos_build_settings(target)",
-                "  end",
-                "end",
-                "",
-              ].join("\n"),
-            );
-          }
+          writeFileSync(
+            podfilePath,
+            [
+              "platform :osx, '12.0'",
+              "",
+              "ENV['COCOAPODS_DISABLE_STATS'] = 'true'",
+              "",
+              "project 'Runner', {",
+              "  'Debug' => :debug,",
+              "  'Profile' => :release,",
+              "  'Release' => :release,",
+              "}",
+              "",
+              "def flutter_root",
+              "  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'ephemeral', 'Flutter-Generated.xcconfig'), __FILE__)",
+              "  unless File.exist?(generated_xcode_build_settings_path)",
+              "    raise \"#{generated_xcode_build_settings_path} must exist. Run flutter pub get first\"",
+              "  end",
+              "  File.foreach(generated_xcode_build_settings_path) do |line|",
+              "    matches = line.match(/FLUTTER_ROOT\\=(.*)/)",
+              "    return matches[1].strip if matches",
+              "  end",
+              "  raise 'FLUTTER_ROOT not found'",
+              "end",
+              "",
+              "require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)",
+              "",
+              "flutter_macos_podfile_setup",
+              "",
+              "target 'Runner' do",
+              "  use_frameworks!",
+              "  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))",
+              "  target 'RunnerTests' do",
+              "    inherit! :search_paths",
+              "  end",
+              "end",
+              "",
+              "post_install do |installer|",
+              "  installer.pods_project.build_configurations.each do |config|",
+              "    config.build_settings['ARCHS'] = 'arm64'",
+              "    config.build_settings['EXCLUDED_ARCHS'] = 'x86_64'",
+              "    config.build_settings['ONLY_ACTIVE_ARCH'] = 'YES'",
+              "  end",
+              "  installer.pods_project.targets.each do |target|",
+              "    flutter_additional_macos_build_settings(target)",
+              "    target.build_configurations.each do |config|",
+              "      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '12.0'",
+              "      config.build_settings['ARCHS'] = 'arm64'",
+              "      config.build_settings['EXCLUDED_ARCHS'] = 'x86_64'",
+              "      config.build_settings['ONLY_ACTIVE_ARCH'] = 'YES'",
+              "    end",
+              "  end",
+              "end",
+              "",
+            ].join("\n"),
+          );
 
           const pbxPath = "flutter/macos/Runner.xcodeproj/project.pbxproj";
           if (existsSync(pbxPath)) {
-            const pbx = readFileSync(pbxPath, "utf8");
-            writeFileSync(
-              pbxPath,
-              pbx.replace(/MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/g, "MACOSX_DEPLOYMENT_TARGET = 12.0;"),
+            let pbx = readFileSync(pbxPath, "utf8");
+            pbx = pbx.replace(
+              /MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/g,
+              "ARCHS = arm64;\n\t\t\t\tEXCLUDED_ARCHS = x86_64;\n\t\t\t\tMACOSX_DEPLOYMENT_TARGET = 12.0;",
             );
+            writeFileSync(pbxPath, pbx);
+          }
+
+          for (const xc of ["Release.xcconfig", "Debug.xcconfig"]) {
+            const xcPath = `flutter/macos/Runner/Configs/${xc}`;
+            if (existsSync(xcPath)) {
+              const raw = readFileSync(xcPath, "utf8");
+              writeFileSync(
+                xcPath,
+                `${raw.trimEnd()}\nARCHS = arm64\nEXCLUDED_ARCHS = x86_64\nONLY_ACTIVE_ARCH = YES\n`,
+              );
+            }
           }
 
           const appInfoPath = "flutter/macos/Runner/Configs/AppInfo.xcconfig";
