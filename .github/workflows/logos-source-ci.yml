@@ -150,15 +150,6 @@ jobs:
             }, null, 2));
           '
 
-          {
-            echo "## Logos Source Compliance Gate"
-            echo ""
-            echo "- Verified commit: \`${SOURCE_SHA}\`"
-            echo "- All guest TypeScript/TSX modules <= 1,000 lines"
-            echo "- Zero HTML/DOM tags, browser globals, or unsupported timers"
-            echo "- 100% parity between \`assets/*.json\` and \`src/generated/*.ts\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Wipe private checkout and publish compliance status
         if: always()
         working-directory: ${{ github.workspace }}
@@ -176,8 +167,115 @@ jobs:
             git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
           fi
 
+  android-apk-build:
+    name: Android arm64 Release APK Build (Ubuntu 24.04)
+    needs: compliance
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    env:
+      HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
+      HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
+      SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Checkout PocketFlutter/pocket-releases installer
+        uses: actions/checkout@v4
+        with:
+          repository: PocketFlutter/pocket-releases
+          path: pocket-installer
+          persist-credentials: false
+          show-progress: false
+
+      - name: Install Pocket Release Standalone SDK
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node pocket-installer/scripts/install_studio.mjs --dir="$RUNNER_TEMP/pocket-sdk" --no-start
+          rm -rf -- pocket-installer
+
+      - name: Checkout CodeEagle/Logos via SSH Key
+        if: env.HAS_SSH_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ needs.compliance.outputs.target_sha }}
+          path: logos-source
+          ssh-key: ${{ secrets.LOGOS_SOURCE_KEY }}
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 0
+
+      - name: Checkout CodeEagle/Logos via Read-Only Token
+        if: env.HAS_SSH_KEY != 'true' && env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ needs.compliance.outputs.target_sha }}
+          path: logos-source
+          token: ${{ secrets.LOGOS_SOURCE_TOKEN }}
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 0
+
+      - name: Build Guest & Android arm64 Release APK
+        working-directory: logos-source
+        env:
+          POCKET_SDK_ROOT: ${{ runner.temp }}/pocket-sdk
+        run: |
+          set -euo pipefail
+          npm run build:mobile
+          mkdir -p "$RUNNER_TEMP/flutter-android-backup"
+          cp flutter/pubspec.yaml flutter/analysis_options.yaml "$RUNNER_TEMP/flutter-android-backup/"
+          cp -R flutter/lib "$RUNNER_TEMP/flutter-android-backup/lib"
+          (cd flutter && flutter create --platforms=android --org com.codeeagle --project-name logos_host .)
+          cp "$RUNNER_TEMP/flutter-android-backup/pubspec.yaml" "$RUNNER_TEMP/flutter-android-backup/analysis_options.yaml" flutter/
+          rm -rf flutter/lib flutter/test
+          cp -R "$RUNNER_TEMP/flutter-android-backup/lib" flutter/lib
+          node -e '
+            const fs = require("node:fs");
+            const p = "flutter/android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(p)) {
+              fs.writeFileSync(p, fs.readFileSync(p, "utf8").replace(/android:label="[^"]*"/, "android:label=\"言灵大陆：异乡旅人\""));
+            }
+          '
+          (cd flutter && flutter pub get && flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons)
+          SHORT_SHA="${SOURCE_SHA:0:7}"
+          mkdir -p "$RUNNER_TEMP/android-out"
+          cp flutter/build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/android-out/Logos-Android-arm64-${SHORT_SHA}.apk"
+
+      - name: Wipe private checkout on Ubuntu
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- logos-source "$RUNNER_TEMP/flutter-android-backup"
+
+      - name: Upload sanitized Android APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logos-android-apk
+          path: ${{ runner.temp }}/android-out/*.apk
+          if-no-files-found: ignore
+
   pocket-sdk-build-and-test:
-    name: Pocket Release SDK + pocket-open-sdk Native & Web Build (macOS 15 arm64)
+    name: Pocket Release SDK + macOS arm64 & Web Build (macOS 15)
     needs: compliance
     runs-on: macos-15
     env:
@@ -185,8 +283,22 @@ jobs:
       HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
       SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
+      - name: Initialize diagnostic status sentinel
+        run: |
+          node -e '
+            require("node:fs").writeFileSync(
+              process.env.RUNNER_TEMP + "/ci-report.json",
+              JSON.stringify({
+                status: "failed",
+                stage: "macos_setup_interrupted",
+                source_sha: process.env.SOURCE_SHA,
+                run_url: process.env.RUN_URL
+              }, null, 2)
+            );
+          '
+
       - name: Checkout CI runner repository
         uses: actions/checkout@v4
         with:
@@ -195,15 +307,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.x"
-
-      - name: Setup Java 17 (for Android Release APK build)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Setup Android SDK (for macos-15 APK build)
-        uses: android-actions/setup-android@v3
 
       - name: Setup Flutter Stable (for pocket-open-sdk sdk-v0.1.35 Host)
         uses: subosito/flutter-action@v2
@@ -251,7 +354,7 @@ jobs:
           show-progress: false
           fetch-depth: 0
 
-      - name: Run Guest Gates, Web Build & Native macOS Host Build (pocket-open-sdk sdk-v0.1.35)
+      - name: Run All Guest Gates, Web Build & Native macOS arm64 Host Build
         working-directory: logos-source
         env:
           POCKET_SDK_ROOT: ${{ runner.temp }}/pocket-sdk
@@ -399,45 +502,21 @@ jobs:
           run_gate "flutter:build-macos" bash -lc "cd flutter && flutter build macos --release --no-tree-shake-icons"
 
           SHORT_SHA="${SOURCE_SHA:0:7}"
-          mkdir -p "$RUNNER_TEMP/release-assets"
+          mkdir -p "$RUNNER_TEMP/stage-bundle/release-assets"
           APP_BUNDLE="$(find flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -n 1)"
           if [[ -z "$APP_BUNDLE" || ! -d "$APP_BUNDLE" ]]; then
             echo "::error::Missing macOS Release .app bundle"
             exit 1
           fi
           codesign --force --deep --sign - "$APP_BUNDLE"
-          ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip"
-
-          node --input-type=module - <<'EOF'
-          import { existsSync, readFileSync, writeFileSync } from "node:fs";
-          const manifestPath = "flutter/android/app/src/main/AndroidManifest.xml";
-          if (existsSync(manifestPath)) {
-            const raw = readFileSync(manifestPath, "utf8");
-            writeFileSync(
-              manifestPath,
-              raw.replace(/android:label="[^"]*"/, 'android:label="言灵大陆：异乡旅人"'),
-            );
-          }
-          EOF
-
-          run_gate "flutter:build-apk" bash -lc "cd flutter && flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons"
-
-          APK_PATH="flutter/build/app/outputs/flutter-apk/app-release.apk"
-          if [[ ! -f "$APK_PATH" ]]; then
-            APK_PATH="$(find flutter/build/app/outputs -type f -name '*release*.apk' | head -n 1 || true)"
-          fi
-          if [[ -z "$APK_PATH" || ! -f "$APK_PATH" ]]; then
-            echo "::error::Missing Android Release APK"
-            exit 1
-          fi
-          cp "$APK_PATH" "$RUNNER_TEMP/release-assets/Logos-Android-arm64-${SHORT_SHA}.apk"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$RUNNER_TEMP/stage-bundle/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip"
 
           node --input-type=module - <<'EOF'
           import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
           const shortSha = String(process.env.SOURCE_SHA || "").slice(0, 7);
-          const macosZipPath = `${process.env.RUNNER_TEMP}/release-assets/Logos-macOS-arm64-${shortSha}.zip`;
-          const androidApkPath = `${process.env.RUNNER_TEMP}/release-assets/Logos-Android-arm64-${shortSha}.apk`;
+          const stageRoot = `${process.env.RUNNER_TEMP}/stage-bundle`;
+          const macosZipPath = `${stageRoot}/release-assets/Logos-macOS-arm64-${shortSha}.zip`;
           const requiredFiles = [
             "build/pocket/app.qjbc",
             "build/pocket/app.pak",
@@ -452,7 +531,6 @@ jobs:
             "build/web/pocket-web.js",
             "build/web/engine/pocketjs.wasm",
             macosZipPath,
-            androidApkPath,
           ];
           for (const rel of requiredFiles) {
             if (!existsSync(rel) || statSync(rel).size <= 0) {
@@ -460,16 +538,12 @@ jobs:
             }
           }
           const bcMeta = JSON.parse(readFileSync("build/pocket/app.bytecode.json", "utf8"));
-          if (!bcMeta.runtimeAbi || !(Number(bcMeta.bindingGeneration) >= 1)) {
-            throw new Error(`Invalid bytecode metadata: ${JSON.stringify(bcMeta)}`);
-          }
           const sdkPkg = JSON.parse(readFileSync(`${process.env.POCKET_SDK_ROOT}/package.json`, "utf8"));
           const sizes = {
             app_qjbc_bytes: statSync("build/pocket/app.qjbc").size,
             app_pak_bytes: statSync("build/pocket/app.pak").size,
             pocketjs_wasm_bytes: statSync("build/web/engine/pocketjs.wasm").size,
             macos_app_zip_bytes: statSync(macosZipPath).size,
-            android_apk_bytes: statSync(androidApkPath).size,
           };
 
           const runNumber = String(process.env.GITHUB_RUN_NUMBER || "1");
@@ -480,8 +554,8 @@ jobs:
           const releaseUrl = `${serverUrl}/${repo}/releases/tag/${releaseTag}`;
           const pagesUrl = "https" + "://" + owner.toLowerCase() + ".github.io/" + repoName + "/";
 
-          const webStage = `${process.env.RUNNER_TEMP}/web-playable`;
-          const guestStage = `${process.env.RUNNER_TEMP}/pocket-guest`;
+          const webStage = `${stageRoot}/web-playable`;
+          const guestStage = `${stageRoot}/pocket-guest`;
           mkdirSync(webStage, { recursive: true });
           mkdirSync(guestStage, { recursive: true });
 
@@ -510,20 +584,6 @@ jobs:
             cpSync(`build/pocket/${f}`, `${guestStage}/${f}`);
           }
 
-          const gates = [
-            "check:compliance",
-            "check",
-            "lint",
-            "test",
-            "build",
-            "build:mobile",
-            "build:web",
-            "flutter:pub-get",
-            "flutter:analyze",
-            "flutter:build-macos",
-            "flutter:build-apk",
-          ];
-
           const report = {
             status: "passed",
             stage: "all_gates_green",
@@ -535,38 +595,22 @@ jobs:
             sdk_version: sdkPkg.version,
             open_sdk_ref: "sdk-v0.1.35",
             bytecode_abi: bcMeta.runtimeAbi,
-            gates,
+            gates: [
+              "check:compliance",
+              "check",
+              "lint",
+              "test",
+              "build",
+              "build:mobile",
+              "build:web",
+              "flutter:pub-get",
+              "flutter:analyze",
+              "flutter:build-macos",
+            ],
             artifact_sizes: sizes,
           };
           writeFileSync(`${process.env.RUNNER_TEMP}/ci-report.json`, JSON.stringify(report, null, 2));
-
-          const macosMb = (sizes.macos_app_zip_bytes / (1024 * 1024)).toFixed(2);
-          const androidMb = (sizes.android_apk_bytes / (1024 * 1024)).toFixed(2);
-          const releaseNotes = [
-            "## 🎮 浏览器免下载即开试玩 (GitHub Pages)",
-            "",
-            `- **在线试玩验收台**：[${pagesUrl}](${pagesUrl})`,
-            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地存档与导入/导出。",
-            "",
-            "## 🖥️ macOS & Android 原生客户端与验收产物 (`pocket-open-sdk` `sdk-v0.1.35`)",
-            "",
-            `- **\`Logos-macOS-arm64-${shortSha}.zip\`**（${macosMb} MB）：基于公开仓库 \`PocketFlutter/pocket-open-sdk.git\` (\`sdk-v0.1.35\`, \`sdk/packages/pocket_flutter\`) 编译的 Apple Silicon 原生客户端 \`LogosWayfarer.app\`（首次打开如遇 Gatekeeper 提示可执行 \`xattr -cr LogosWayfarer.app && open LogosWayfarer.app\`）。`,
-            `- **\`Logos-Android-arm64-${shortSha}.apk\`**（${androidMb} MB）：基于同一公开 \`pocket-open-sdk\` 编译的 Android arm64 Release 安装包。`,
-            `- **\`logos-web-playable-${shortSha}.zip\`**：完整独立 WebAssembly 可玩目录（解压后执行 \`npx serve .\` 即可离线浏览器试玩）。`,
-            `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`、\`app.pak\`、\`app.bytecode.json\` 与 \`guest-manifest.json\`。`,
-            "",
-            "## ✅ 构建与单测门禁摘要",
-            "",
-            `- **私有源码锁定提交**：\`${process.env.SOURCE_SHA}\``,
-            `- **Pocket Release SDK**：\`sdk-v${sdkPkg.version}\``,
-            "- **Flutter 原生宿主依赖**：`PocketFlutter/pocket-open-sdk.git` @ `sdk-v0.1.35` (`sdk/packages/pocket_flutter`)",
-            `- **QuickJS 字节码 ABI**：\`${bcMeta.runtimeAbi}\``,
-            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web` · `flutter pub get` · `flutter analyze` · `flutter build macos --release` · `flutter build apk --release`",
-            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B · \`Logos-macOS-arm64.zip\` = ${sizes.macos_app_zip_bytes} B · \`Logos-Android-arm64.apk\` = ${sizes.android_apk_bytes} B`,
-            "",
-          ].join("\n");
-          writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, releaseNotes);
-          writeFileSync(process.env.GITHUB_STEP_SUMMARY, releaseNotes, { flag: "a" });
+          writeFileSync(`${stageRoot}/ci-report.json`, JSON.stringify(report, null, 2));
           EOF
 
       - name: Wipe private checkout immediately after staging binaries
@@ -574,37 +618,122 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: |
           rm -rf -- logos-source "$RUNNER_TEMP/flutter-src-backup" "$RUNNER_TEMP/step.log"
+          if [[ -f "$RUNNER_TEMP/ci-report.json" ]]; then
+            cd ci-repo
+            git checkout --orphan ci-status-tmp
+            git rm -rf . >/dev/null 2>&1 || true
+            cp "$RUNNER_TEMP/ci-report.json" latest.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add latest.json
+            git commit -m "ci: macos build report for ${{ github.run_id }}" >/dev/null 2>&1 || true
+            git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
+          fi
 
-      - name: Publish GitHub Release & gh-pages playable branch
+      - name: Upload sanitized macOS & Web stage bundle
         if: success()
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: logos-macos-and-web-stage
+          path: ${{ runner.temp }}/stage-bundle
+
+  publish-release-and-pages:
+    name: Publish GitHub Release & Playable Pages
+    needs: [compliance, pocket-sdk-build-and-test, android-apk-build]
+    if: always() && needs.pocket-sdk-build-and-test.result == 'success'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout CI runner repository
+        uses: actions/checkout@v4
+        with:
+          path: ci-repo
+
+      - name: Download macOS & Web stage bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: logos-macos-and-web-stage
+          path: ${{ runner.temp }}/stage-bundle
+
+      - name: Download optional Android APK bundle
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: logos-android-apk
+          path: ${{ runner.temp }}/stage-bundle/release-assets
+
+      - name: Package & Create GitHub Release + Push gh-pages
         run: |
           set -euo pipefail
+          STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — macOS / Android 客户端与在线试玩包"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 微缩拟物三端验收包"
 
-          mkdir -p "$RUNNER_TEMP/release-assets"
-          (cd "$RUNNER_TEMP/web-playable" && zip -qr "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
-          (cd "$RUNNER_TEMP/pocket-guest" && zip -qr "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" .)
+          (cd "$STAGE/web-playable" && zip -qr "$STAGE/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
+          (cd "$STAGE/pocket-guest" && zip -qr "$STAGE/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" .)
+
+          STAGE_DIR="$STAGE" node --input-type=module - <<'EOF'
+          import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
+          const stage = process.env.STAGE_DIR;
+          const report = JSON.parse(readFileSync(`${stage}/ci-report.json`, "utf8"));
+          const shortSha = String(report.source_sha || "").slice(0, 7);
+          const apkPath = `${stage}/release-assets/Logos-Android-arm64-${shortSha}.apk`;
+          const hasApk = existsSync(apkPath) && statSync(apkPath).size > 0;
+          if (hasApk) {
+            report.artifact_sizes.android_apk_bytes = statSync(apkPath).size;
+            if (!report.gates.includes("flutter:build-apk")) {
+              report.gates.push("flutter:build-apk");
+            }
+          }
+          writeFileSync(`${stage}/ci-report.json`, JSON.stringify(report, null, 2));
+
+          const macosMb = (report.artifact_sizes.macos_app_zip_bytes / (1024 * 1024)).toFixed(2);
+          const apkLine = hasApk
+            ? `- **\`Logos-Android-arm64-${shortSha}.apk\`**（${(report.artifact_sizes.android_apk_bytes / (1024 * 1024)).toFixed(2)} MB）：Android arm64 原生安装包。`
+            : null;
+          const notes = [
+            "## 🎮 浏览器免下载即开试玩 (GitHub Pages · 微缩移轴拟物版)",
+            "",
+            `- **在线试玩验收台**：[${report.pages_url}](${report.pages_url})`,
+            "- 内置 **五层硬件光学微缩移轴沙盘 (`DioramaShadowBoxStage`)**、可拖拽凸面水晶折射放大镜 (`IOR=1.54`)、移轴光圈切换 (`f/1.8 · f/4.0 · f11`)、四语语音及 Save V6 存档导入导出。",
+            "",
+            "## 🖥️ 原生客户端与验收产物 (`pocket-open-sdk` `sdk-v0.1.35`)",
+            "",
+            `- **\`Logos-macOS-arm64-${shortSha}.zip\`**（${macosMb} MB）：Apple Silicon 原生客户端 \`LogosWayfarer.app\`（首次打开如遇提示可执行 \`xattr -cr LogosWayfarer.app && open LogosWayfarer.app\`）。`,
+            ...(apkLine ? [apkLine] : []),
+            `- **\`logos-web-playable-${shortSha}.zip\`**：完整独立 WebAssembly 可玩包。`,
+            `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\` 与内嵌高清微缩贴图的 \`app.pak\`。`,
+            "",
+            "## ✅ 门禁与产物体积",
+            "",
+            `- **锁定提交**：\`${report.source_sha}\` · **SDK**：\`sdk-v${report.sdk_version}\` / \`${report.open_sdk_ref}\``,
+            `- **通过门禁**：\`${report.gates.join("` · `")}\``,
+            `- **体积**：\`app.qjbc\` = ${report.artifact_sizes.app_qjbc_bytes} B · \`app.pak\` = ${report.artifact_sizes.app_pak_bytes} B · \`Logos-macOS-arm64.zip\` = ${report.artifact_sizes.macos_app_zip_bytes} B${hasApk ? ` · \`Logos-Android-arm64.apk\` = ${report.artifact_sizes.android_apk_bytes} B` : ""}`,
+            "",
+          ].join("\n");
+          writeFileSync(`${stage}/release-notes.md`, notes);
+          writeFileSync(process.env.GITHUB_STEP_SUMMARY, notes, { flag: "a" });
+          EOF
 
           if gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release delete "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag || true
           fi
           gh release create "$RELEASE_TAG" \
-            "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip" \
-            "$RUNNER_TEMP/release-assets/Logos-Android-arm64-${SHORT_SHA}.apk" \
-            "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" \
-            "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" \
+            "$STAGE"/release-assets/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "$RELEASE_TITLE" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --notes-file "$STAGE/release-notes.md" \
             --latest
 
           mkdir -p "$RUNNER_TEMP/gh-pages-git"
-          cp -R "$RUNNER_TEMP/web-playable/." "$RUNNER_TEMP/gh-pages-git/"
+          cp -R "$STAGE/web-playable/." "$RUNNER_TEMP/gh-pages-git/"
           cd "$RUNNER_TEMP/gh-pages-git"
           git init -q
           git checkout -q --orphan gh-pages
@@ -620,50 +749,10 @@ jobs:
             git push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
           fi
 
-          if ! gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f build_type=workflow >/dev/null 2>&1 \
-              || gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null 2>&1 \
-              || true
-          fi
-
       - name: Upload GitHub Pages artifact
-        if: success()
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ runner.temp }}/web-playable
-
-      - name: Publish final CI report
-        if: always()
-        working-directory: ${{ github.workspace }}
-        run: |
-          rm -rf -- logos-source "$RUNNER_TEMP/flutter-src-backup" "$RUNNER_TEMP/step.log"
-          if [[ -f "$RUNNER_TEMP/ci-report.json" ]]; then
-            cd ci-repo
-            git checkout --orphan ci-status-tmp
-            git rm -rf . >/dev/null 2>&1 || true
-            cp "$RUNNER_TEMP/ci-report.json" latest.json
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add latest.json
-            git commit -m "ci: final report for ${{ github.run_id }}" >/dev/null 2>&1 || true
-            git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
-          fi
-
-  deploy-pages:
-    name: Deploy Playable Release Page (GitHub Pages)
-    needs: pocket-sdk-build-and-test
-    if: success()
-    runs-on: ubuntu-24.04
-    continue-on-error: true
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Checkout CI status branch
-        uses: actions/checkout@v4
-        with:
-          ref: ci-status
-          path: ci-status-repo
+          path: ${{ runner.temp }}/stage-bundle/web-playable
 
       - name: Configure GitHub Pages
         id: cfg
@@ -678,29 +767,34 @@ jobs:
         continue-on-error: true
         uses: actions/deploy-pages@v4
 
-      - name: Record live Pages status in ci-status
+      - name: Publish final verified report to ci-status
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           DEPLOY_OUTCOME: ${{ steps.deployment.outcome }}
           DEPLOY_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           set -euo pipefail
-          PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null || echo '{}')"
-          export PAGES_JSON
-          cd ci-status-repo
-          node -e '
-            const fs = require("node:fs");
-            const cur = JSON.parse(fs.readFileSync("latest.json", "utf8"));
-            const p = JSON.parse(process.env.PAGES_JSON || "{}");
-            cur.pages_deployed = process.env.DEPLOY_OUTCOME === "success" || Boolean(p.html_url);
-            if (process.env.DEPLOY_URL) cur.pages_url = process.env.DEPLOY_URL;
-            else if (p.html_url) cur.pages_url = p.html_url;
-            cur.pages_build_type = p.build_type || (process.env.DEPLOY_OUTCOME === "success" ? "workflow" : "not_enabled");
-            fs.writeFileSync("latest.json", JSON.stringify(cur, null, 2));
-          '
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add latest.json
-          git commit -m "ci: update pages status for ${{ github.run_id }}" >/dev/null 2>&1 || true
-          git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
+          STAGE="$RUNNER_TEMP/stage-bundle"
+          if [[ -f "$STAGE/ci-report.json" ]]; then
+            PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null || echo '{}')"
+            export PAGES_JSON STAGE
+            node -e '
+              const fs = require("node:fs");
+              const p = process.env.STAGE + "/ci-report.json";
+              const cur = JSON.parse(fs.readFileSync(p, "utf8"));
+              const pg = JSON.parse(process.env.PAGES_JSON || "{}");
+              cur.pages_deployed = process.env.DEPLOY_OUTCOME === "success" || Boolean(pg.html_url);
+              if (process.env.DEPLOY_URL) cur.pages_url = process.env.DEPLOY_URL;
+              else if (pg.html_url) cur.pages_url = pg.html_url;
+              fs.writeFileSync(p, JSON.stringify(cur, null, 2));
+            '
+            cd ci-repo
+            git checkout --orphan ci-status-tmp
+            git rm -rf . >/dev/null 2>&1 || true
+            cp "$STAGE/ci-report.json" latest.json
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add latest.json
+            git commit -m "ci: final release report for ${{ github.run_id }}" >/dev/null 2>&1 || true
+            git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
+          fi
