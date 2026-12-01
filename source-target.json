@@ -2,5 +2,8 @@
   "repository": "CodeEagle/Logos",
   "branch": "main",
   "source_sha": "5b79b2b7a0ad099bb03e0e81b5232da591170779",
-  "note": "Logos Wayfarer Unified v2: 5-Layer Tilt-Shift Miniature Diorama + Optical Crystal Loupe + All 5 Parallel Agent Tracks + macOS/Android/Web Release"
+  "note": "Logos Wayfarer Unified v2: 5-Layer Tilt-Shift Miniature Diorama + Optical Crystal Loupe + All 5 Parallel Agent Tracks + macOS/Android/Web Release",
+  "commit": "a254728d17ee2ab1ed9eaf671caed22724127340",
+  "description": "Logos: Wayfarer — 5-Layer Miniature Diorama Optical Stage + 5 Subagents Merged (macOS arm64 + Android APK + Web)",
+  "updated_at": "2026-12-01T08:52:22.059Z"
 }
