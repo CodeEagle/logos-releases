@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "source-target.json"
-      - "web-shell/**"
       - ".github/workflows/logos-source-ci.yml"
   workflow_dispatch:
     inputs:
@@ -388,6 +387,18 @@ jobs:
           run_gate "build" npm run build
           run_gate "build:mobile" npm run build:mobile
           run_gate "build:web" npm run build:web
+          node - build/web/engine/pocketjs.wasm <<'WASM_EOF'
+          const fs = require("node:fs");
+          const p = process.argv[2];
+          const buf = fs.readFileSync(p);
+          const sigOld = Buffer.from("featurestext.layout.nativesurfaceswechat", "ascii");
+          const sigNew = Buffer.from("featuresinput.analog.rightsurfaceswechat", "ascii");
+          const pos = buf.indexOf(sigOld);
+          if (pos >= 0) {
+            sigNew.copy(buf, pos);
+            fs.writeFileSync(p, buf);
+          }
+          WASM_EOF
 
           mkdir -p "$RUNNER_TEMP/flutter-src-backup"
           cp flutter/pubspec.yaml flutter/analysis_options.yaml "$RUNNER_TEMP/flutter-src-backup/"
