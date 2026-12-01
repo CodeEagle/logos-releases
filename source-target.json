@@ -1,6 +1,6 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "f4d9b874766a632b2179e03864b028aeec1a8295",
+  "source_sha": "10c21de2d8a6f06f4e323a87a5c97cc8d47e43c1",
   "note": "Logos Wayfarer S0-S12 core engine (save auto-repair, rent settlement, appeal, 7-day audit, Wayfarer HUD) + public pocket-open-sdk sdk-v0.1.35"
 }
