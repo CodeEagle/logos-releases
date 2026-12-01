@@ -264,18 +264,20 @@ jobs:
           run_gate "build:mobile" npm run build:mobile
           run_gate "build:web" npm run build:web
 
-          node - <<'EOF'
+          node --input-type=module - <<'EOF'
           import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
           const requiredFiles = [
             "build/pocket/app.qjbc",
             "build/pocket/app.pak",
             "build/pocket/app.bytecode.json",
-            "build/pocket/app.pocket.json",
+            "build/pocket/guest-manifest.json",
             "flutter/assets/app.qjbc",
             "flutter/assets/app.pak",
-            "flutter/assets/app.pocket.json",
-            "build/web/index.html",
+            "flutter/assets/app.bytecode.json",
+            "flutter/assets/guest-manifest.json",
+            "build/web/pocket.config.json",
+            "build/web/build-info.json",
             "build/web/pocket-web.js",
             "build/web/engine/pocketjs.wasm",
           ];
@@ -285,7 +287,7 @@ jobs:
             }
           }
           const bcMeta = JSON.parse(readFileSync("build/pocket/app.bytecode.json", "utf8"));
-          if (bcMeta.entryFormat !== "quickjs-bytecode" || !bcMeta.runtimeAbi) {
+          if (!bcMeta.runtimeAbi || !(Number(bcMeta.bindingGeneration) >= 1)) {
             throw new Error(`Invalid bytecode metadata: ${JSON.stringify(bcMeta)}`);
           }
           const sdkPkg = JSON.parse(readFileSync(`${process.env.POCKET_SDK_ROOT}/package.json`, "utf8"));
