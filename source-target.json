@@ -1,6 +1,6 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "021b612b30d4d94e7d2a28f0d13097d295b1df2d",
-  "note": "Logos Wayfarer Pocket Release SDK + public pocket-open-sdk (sdk-v0.1.35) native macOS & Web playable release"
+  "source_sha": "f4d9b874766a632b2179e03864b028aeec1a8295",
+  "note": "Logos Wayfarer S0-S12 core engine (save auto-repair, rent settlement, appeal, 7-day audit, Wayfarer HUD) + public pocket-open-sdk sdk-v0.1.35"
 }
