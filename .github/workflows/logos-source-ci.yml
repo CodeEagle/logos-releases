@@ -185,7 +185,7 @@ jobs:
       HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
       SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout CI runner repository
         uses: actions/checkout@v4
@@ -195,6 +195,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.x"
+
+      - name: Setup Java 17 (for Android Release APK build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Flutter Stable (for pocket-open-sdk sdk-v0.1.35 Host)
         uses: subosito/flutter-action@v2
@@ -400,10 +406,35 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip"
 
           node --input-type=module - <<'EOF'
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+          const manifestPath = "flutter/android/app/src/main/AndroidManifest.xml";
+          if (existsSync(manifestPath)) {
+            const raw = readFileSync(manifestPath, "utf8");
+            writeFileSync(
+              manifestPath,
+              raw.replace(/android:label="[^"]*"/, 'android:label="言灵大陆：异乡旅人"'),
+            );
+          }
+          EOF
+
+          run_gate "flutter:build-apk" bash -lc "cd flutter && flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons"
+
+          APK_PATH="flutter/build/app/outputs/flutter-apk/app-release.apk"
+          if [[ ! -f "$APK_PATH" ]]; then
+            APK_PATH="$(find flutter/build/app/outputs -type f -name '*release*.apk' | head -n 1 || true)"
+          fi
+          if [[ -z "$APK_PATH" || ! -f "$APK_PATH" ]]; then
+            echo "::error::Missing Android Release APK"
+            exit 1
+          fi
+          cp "$APK_PATH" "$RUNNER_TEMP/release-assets/Logos-Android-arm64-${SHORT_SHA}.apk"
+
+          node --input-type=module - <<'EOF'
           import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
           const shortSha = String(process.env.SOURCE_SHA || "").slice(0, 7);
           const macosZipPath = `${process.env.RUNNER_TEMP}/release-assets/Logos-macOS-arm64-${shortSha}.zip`;
+          const androidApkPath = `${process.env.RUNNER_TEMP}/release-assets/Logos-Android-arm64-${shortSha}.apk`;
           const requiredFiles = [
             "build/pocket/app.qjbc",
             "build/pocket/app.pak",
@@ -418,6 +449,7 @@ jobs:
             "build/web/pocket-web.js",
             "build/web/engine/pocketjs.wasm",
             macosZipPath,
+            androidApkPath,
           ];
           for (const rel of requiredFiles) {
             if (!existsSync(rel) || statSync(rel).size <= 0) {
@@ -434,6 +466,7 @@ jobs:
             app_pak_bytes: statSync("build/pocket/app.pak").size,
             pocketjs_wasm_bytes: statSync("build/web/engine/pocketjs.wasm").size,
             macos_app_zip_bytes: statSync(macosZipPath).size,
+            android_apk_bytes: statSync(androidApkPath).size,
           };
 
           const runNumber = String(process.env.GITHUB_RUN_NUMBER || "1");
@@ -485,6 +518,7 @@ jobs:
             "flutter:pub-get",
             "flutter:analyze",
             "flutter:build-macos",
+            "flutter:build-apk",
           ];
 
           const report = {
@@ -504,15 +538,17 @@ jobs:
           writeFileSync(`${process.env.RUNNER_TEMP}/ci-report.json`, JSON.stringify(report, null, 2));
 
           const macosMb = (sizes.macos_app_zip_bytes / (1024 * 1024)).toFixed(2);
+          const androidMb = (sizes.android_apk_bytes / (1024 * 1024)).toFixed(2);
           const releaseNotes = [
             "## 🎮 浏览器免下载即开试玩 (GitHub Pages)",
             "",
             `- **在线试玩验收台**：[${pagesUrl}](${pagesUrl})`,
-            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地存档。",
+            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地存档与导入/导出。",
             "",
-            "## 🖥️ macOS 原生客户端与验收产物 (`pocket-open-sdk` `sdk-v0.1.35`)",
+            "## 🖥️ macOS & Android 原生客户端与验收产物 (`pocket-open-sdk` `sdk-v0.1.35`)",
             "",
             `- **\`Logos-macOS-arm64-${shortSha}.zip\`**（${macosMb} MB）：基于公开仓库 \`PocketFlutter/pocket-open-sdk.git\` (\`sdk-v0.1.35\`, \`sdk/packages/pocket_flutter\`) 编译的 Apple Silicon 原生客户端 \`LogosWayfarer.app\`（首次打开如遇 Gatekeeper 提示可执行 \`xattr -cr LogosWayfarer.app && open LogosWayfarer.app\`）。`,
+            `- **\`Logos-Android-arm64-${shortSha}.apk\`**（${androidMb} MB）：基于同一公开 \`pocket-open-sdk\` 编译的 Android arm64 Release 安装包。`,
             `- **\`logos-web-playable-${shortSha}.zip\`**：完整独立 WebAssembly 可玩目录（解压后执行 \`npx serve .\` 即可离线浏览器试玩）。`,
             `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`、\`app.pak\`、\`app.bytecode.json\` 与 \`guest-manifest.json\`。`,
             "",
@@ -522,8 +558,8 @@ jobs:
             `- **Pocket Release SDK**：\`sdk-v${sdkPkg.version}\``,
             "- **Flutter 原生宿主依赖**：`PocketFlutter/pocket-open-sdk.git` @ `sdk-v0.1.35` (`sdk/packages/pocket_flutter`)",
             `- **QuickJS 字节码 ABI**：\`${bcMeta.runtimeAbi}\``,
-            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web` · `flutter pub get` · `flutter analyze` · `flutter build macos --release`",
-            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B · \`Logos-macOS-arm64.zip\` = ${sizes.macos_app_zip_bytes} B`,
+            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web` · `flutter pub get` · `flutter analyze` · `flutter build macos --release` · `flutter build apk --release`",
+            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B · \`Logos-macOS-arm64.zip\` = ${sizes.macos_app_zip_bytes} B · \`Logos-Android-arm64.apk\` = ${sizes.android_apk_bytes} B`,
             "",
           ].join("\n");
           writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, releaseNotes);
@@ -545,7 +581,7 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 原生 macOS 客户端与在线试玩包"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — macOS / Android 客户端与在线试玩包"
 
           mkdir -p "$RUNNER_TEMP/release-assets"
           (cd "$RUNNER_TEMP/web-playable" && zip -qr "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
@@ -556,6 +592,7 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" \
             "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip" \
+            "$RUNNER_TEMP/release-assets/Logos-Android-arm64-${SHORT_SHA}.apk" \
             "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" \
             "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" \
             --repo "${GITHUB_REPOSITORY}" \

@@ -223,6 +223,9 @@
           <button class="btn hide-mobile" data-vp="tablet" type="button">宽屏平板</button>
           <button class="btn hide-mobile" data-vp="full" type="button">全屏</button>
           <button id="btn-mute" class="btn" type="button">🔊 语音开</button>
+          <button id="btn-export-save" class="btn" type="button">导出存档 JSON</button>
+          <button id="btn-import-save" class="btn" type="button">导入存档 JSON</button>
+          <input id="save-import-input" type="file" accept="application/json,.json" hidden />
           <button id="btn-reset" class="btn" type="button">重置存档</button>
           <a id="release-link" class="btn" href="./build-info.json" target="_blank" rel="noopener noreferrer">
             Release 发布页
@@ -257,10 +260,74 @@
       const metaBadge = document.getElementById("meta-badge");
       const speechStatus = document.getElementById("speech-status");
       const btnMute = document.getElementById("btn-mute");
+      const btnExportSave = document.getElementById("btn-export-save");
+      const btnImportSave = document.getElementById("btn-import-save");
+      const saveImportInput = document.getElementById("save-import-input");
       const btnReset = document.getElementById("btn-reset");
       const releaseLink = document.getElementById("release-link");
 
       let speechEnabled = true;
+      let runtimeAppId = "com.codeeagle.logos";
+      const SAVE_NAMESPACE = "logos";
+      const SAVE_STORAGE_KEY = "logos_save_v6";
+
+      function findSaveStorageKey() {
+        const expected = `pocketjs:v1:${runtimeAppId}:${SAVE_NAMESPACE}:${SAVE_STORAGE_KEY}`;
+        try {
+          if (localStorage.getItem(expected) !== null) return expected;
+          for (let i = 0; i < localStorage.length; i += 1) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith("pocketjs:v1:") && k.endsWith(`:${SAVE_STORAGE_KEY}`)) {
+              return k;
+            }
+          }
+        } catch {}
+        return expected;
+      }
+
+      function decodeStoredSave(raw) {
+        if (typeof raw !== "string" || !raw.trim()) return null;
+        let parsed = JSON.parse(raw);
+        if (typeof parsed === "string") {
+          parsed = JSON.parse(parsed);
+        } else if (
+          parsed &&
+          typeof parsed === "object" &&
+          !Array.isArray(parsed) &&
+          typeof parsed.value === "string" &&
+          !("gameClock" in parsed)
+        ) {
+          parsed = JSON.parse(parsed.value);
+        }
+        return parsed;
+      }
+
+      function encodeSaveForStorage(saveObj, existingRaw) {
+        const encodedString = JSON.stringify(saveObj);
+        if (typeof existingRaw === "string") {
+          try {
+            const existingParsed = JSON.parse(existingRaw);
+            if (
+              existingParsed &&
+              typeof existingParsed === "object" &&
+              !Array.isArray(existingParsed) &&
+              typeof existingParsed.value === "string" &&
+              !("gameClock" in existingParsed)
+            ) {
+              return JSON.stringify({ ...existingParsed, value: encodedString });
+            }
+            if (
+              existingParsed &&
+              typeof existingParsed === "object" &&
+              !Array.isArray(existingParsed) &&
+              "gameClock" in existingParsed
+            ) {
+              return encodedString;
+            }
+          } catch {}
+        }
+        return JSON.stringify(encodedString);
+      }
 
       for (const btn of document.querySelectorAll("[data-vp]")) {
         btn.addEventListener("click", () => {
@@ -282,6 +349,72 @@
         }
         btnMute.textContent = speechEnabled ? "🔊 语音开" : "🔇 语音关";
         speechStatus.textContent = speechEnabled ? "🔊 四语 TTS 就绪" : "🔇 已静音（仅字幕）";
+      });
+
+      btnExportSave.addEventListener("click", () => {
+        try {
+          const key = findSaveStorageKey();
+          const raw = localStorage.getItem(key);
+          if (!raw) {
+            speechStatus.textContent = "⚠️ 暂无本地 Save V6 存档可导出";
+            window.alert("当前浏览器尚无本地 Save V6 存档，请先进入游戏触发一次保存后再导出。");
+            return;
+          }
+          const decoded = decodeStoredSave(raw);
+          if (!decoded || typeof decoded !== "object") {
+            throw new Error("存档内容不是有效的 JSON 对象");
+          }
+          const formatted = JSON.stringify(decoded, null, 2);
+          const blob = new Blob([formatted], { type: "application/json;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `logos-save-v6-${stamp}.json`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+          speechStatus.textContent = "💾 已导出 Save V6 存档 JSON";
+        } catch (err) {
+          window.alert(`导出存档失败：${err instanceof Error ? err.message : String(err)}`);
+        }
+      });
+
+      btnImportSave.addEventListener("click", () => {
+        saveImportInput.value = "";
+        saveImportInput.click();
+      });
+
+      saveImportInput.addEventListener("change", async () => {
+        const file = saveImportInput.files?.[0];
+        saveImportInput.value = "";
+        if (!file) return;
+        try {
+          const text = await file.text();
+          let candidate = JSON.parse(text);
+          if (typeof candidate === "string") {
+            candidate = JSON.parse(candidate);
+          } else if (
+            candidate &&
+            typeof candidate === "object" &&
+            !Array.isArray(candidate) &&
+            candidate.payload &&
+            typeof candidate.payload === "object"
+          ) {
+            candidate = candidate.payload;
+          }
+          if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+            throw new Error("JSON 根节点必须是 Save V6 对象");
+          }
+          const key = findSaveStorageKey();
+          const existingRaw = localStorage.getItem(key);
+          localStorage.setItem(key, encodeSaveForStorage(candidate, existingRaw));
+          speechStatus.textContent = "📥 已导入存档 JSON，正在刷新验收…";
+          location.reload();
+        } catch (err) {
+          window.alert(`导入存档失败：${err instanceof Error ? err.message : String(err)}`);
+        }
       });
 
       btnReset.addEventListener("click", () => {
@@ -387,6 +520,9 @@
             if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
             return r.json();
           });
+          if (config?.id || config?.appId) {
+            runtimeAppId = String(config.id || config.appId);
+          }
 
           const extraOptional = [
             "platform.storage.get",
