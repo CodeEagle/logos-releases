@@ -734,6 +734,9 @@ jobs:
 
           mkdir -p "$RUNNER_TEMP/gh-pages-git"
           cp -R "$STAGE/web-playable/." "$RUNNER_TEMP/gh-pages-git/"
+          touch "$RUNNER_TEMP/gh-pages-git/.nojekyll" "$STAGE/web-playable/.nojekyll"
+          cp "$STAGE/web-playable/index.html" "$RUNNER_TEMP/gh-pages-git/404.html"
+          cp "$STAGE/web-playable/index.html" "$STAGE/web-playable/404.html"
           cd "$RUNNER_TEMP/gh-pages-git"
           git init -q
           git checkout -q --orphan gh-pages
@@ -760,6 +763,7 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           enablement: true
+          token: ${{ secrets.LOGOS_SOURCE_TOKEN != '' && secrets.LOGOS_SOURCE_TOKEN || github.token }}
 
       - name: Deploy to GitHub Pages
         id: deployment
@@ -776,13 +780,16 @@ jobs:
           set -euo pipefail
           STAGE="$RUNNER_TEMP/stage-bundle"
           if [[ -f "$STAGE/ci-report.json" ]]; then
-            PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null || echo '{}')"
+            if ! PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null)"; then
+              PAGES_JSON='{}'
+            fi
             export PAGES_JSON STAGE
             node -e '
               const fs = require("node:fs");
               const p = process.env.STAGE + "/ci-report.json";
               const cur = JSON.parse(fs.readFileSync(p, "utf8"));
-              const pg = JSON.parse(process.env.PAGES_JSON || "{}");
+              let pg = {};
+              try { pg = JSON.parse(process.env.PAGES_JSON || "{}"); } catch {}
               cur.pages_deployed = process.env.DEPLOY_OUTCOME === "success" || Boolean(pg.html_url);
               if (process.env.DEPLOY_URL) cur.pages_url = process.env.DEPLOY_URL;
               else if (pg.html_url) cur.pages_url = pg.html_url;
