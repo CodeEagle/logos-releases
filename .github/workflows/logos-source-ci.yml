@@ -25,6 +25,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: logos-source-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     shell: bash
@@ -173,7 +177,7 @@ jobs:
           fi
 
   pocket-sdk-build-and-test:
-    name: Pocket Release SDK Build, Typecheck, Lint & Unit Tests
+    name: Pocket Release SDK + pocket-open-sdk Native & Web Build (macOS 15 arm64)
     needs: compliance
     runs-on: macos-15
     env:
@@ -181,7 +185,7 @@ jobs:
       HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
       SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout CI runner repository
         uses: actions/checkout@v4
@@ -191,6 +195,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.x"
+
+      - name: Setup Flutter Stable (for pocket-open-sdk sdk-v0.1.35 Host)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
 
       - name: Checkout PocketFlutter/pocket-releases installer
         uses: actions/checkout@v4
@@ -232,7 +242,7 @@ jobs:
           show-progress: false
           fetch-depth: 0
 
-      - name: Run Typecheck, Strict Lint, Unit Tests, QJBC/PAK Build & Web Build
+      - name: Run Guest Gates, Web Build & Native macOS Host Build (pocket-open-sdk sdk-v0.1.35)
         working-directory: logos-source
         env:
           POCKET_SDK_ROOT: ${{ runner.temp }}/pocket-sdk
@@ -267,9 +277,118 @@ jobs:
           run_gate "build:mobile" npm run build:mobile
           run_gate "build:web" npm run build:web
 
-          node --input-type=module - <<'EOF'
-          import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+          mkdir -p "$RUNNER_TEMP/flutter-src-backup"
+          cp flutter/pubspec.yaml flutter/analysis_options.yaml "$RUNNER_TEMP/flutter-src-backup/"
+          cp -R flutter/lib "$RUNNER_TEMP/flutter-src-backup/lib"
 
+          run_gate "flutter:create-platforms" bash -lc "cd flutter && flutter create --platforms=macos,ios,android --org com.codeeagle --project-name logos_host ."
+
+          cp "$RUNNER_TEMP/flutter-src-backup/pubspec.yaml" "$RUNNER_TEMP/flutter-src-backup/analysis_options.yaml" flutter/
+          rm -rf flutter/lib flutter/test
+          cp -R "$RUNNER_TEMP/flutter-src-backup/lib" flutter/lib
+
+          run_gate "flutter:pub-get" bash -lc "cd flutter && flutter pub get"
+          run_gate "flutter:analyze" bash -lc "cd flutter && flutter analyze --no-fatal-infos"
+
+          node --input-type=module - <<'EOF'
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+          const podfilePath = "flutter/macos/Podfile";
+          if (existsSync(podfilePath)) {
+            const raw = readFileSync(podfilePath, "utf8");
+            writeFileSync(
+              podfilePath,
+              raw.replace(/platform\s+:osx,\s*['"][0-9.]+['"]/, "platform :osx, '12.0'"),
+            );
+          } else {
+            writeFileSync(
+              podfilePath,
+              [
+                "platform :osx, '12.0'",
+                "",
+                "ENV['COCOAPODS_DISABLE_STATS'] = 'true'",
+                "",
+                "project 'Runner', {",
+                "  'Debug' => :debug,",
+                "  'Profile' => :release,",
+                "  'Release' => :release,",
+                "}",
+                "",
+                "def flutter_root",
+                "  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'ephemeral', 'Flutter-Generated.xcconfig'), __FILE__)",
+                "  unless File.exist?(generated_xcode_build_settings_path)",
+                "    raise \"#{generated_xcode_build_settings_path} must exist. Run flutter pub get first\"",
+                "  end",
+                "  File.foreach(generated_xcode_build_settings_path) do |line|",
+                "    matches = line.match(/FLUTTER_ROOT\\=(.*)/)",
+                "    return matches[1].strip if matches",
+                "  end",
+                "  raise 'FLUTTER_ROOT not found'",
+                "end",
+                "",
+                "require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)",
+                "",
+                "flutter_macos_podfile_setup",
+                "",
+                "target 'Runner' do",
+                "  use_frameworks!",
+                "  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))",
+                "  target 'RunnerTests' do",
+                "    inherit! :search_paths",
+                "  end",
+                "end",
+                "",
+                "post_install do |installer|",
+                "  installer.pods_project.targets.each do |target|",
+                "    flutter_additional_macos_build_settings(target)",
+                "  end",
+                "end",
+                "",
+              ].join("\n"),
+            );
+          }
+
+          const pbxPath = "flutter/macos/Runner.xcodeproj/project.pbxproj";
+          if (existsSync(pbxPath)) {
+            const pbx = readFileSync(pbxPath, "utf8");
+            writeFileSync(
+              pbxPath,
+              pbx.replace(/MACOSX_DEPLOYMENT_TARGET = [0-9.]+;/g, "MACOSX_DEPLOYMENT_TARGET = 12.0;"),
+            );
+          }
+
+          const appInfoPath = "flutter/macos/Runner/Configs/AppInfo.xcconfig";
+          if (existsSync(appInfoPath)) {
+            let info = readFileSync(appInfoPath, "utf8");
+            info = info.replace(/^PRODUCT_NAME\s*=.*$/m, "PRODUCT_NAME = LogosWayfarer");
+            info = info.replace(/^PRODUCT_BUNDLE_IDENTIFIER\s*=.*$/m, "PRODUCT_BUNDLE_IDENTIFIER = com.codeeagle.logos");
+            writeFileSync(appInfoPath, info);
+          }
+          EOF
+
+          plutil -replace com.apple.security.app-sandbox -bool false flutter/macos/Runner/Release.entitlements || true
+          plutil -replace com.apple.security.app-sandbox -bool false flutter/macos/Runner/DebugProfile.entitlements || true
+          plutil -replace CFBundleDisplayName -string "言灵大陆：异乡旅人" flutter/macos/Runner/Info.plist \
+            || plutil -insert CFBundleDisplayName -string "言灵大陆：异乡旅人" flutter/macos/Runner/Info.plist \
+            || true
+
+          run_gate "flutter:build-macos" bash -lc "cd flutter && flutter build macos --release --no-tree-shake-icons"
+
+          SHORT_SHA="${SOURCE_SHA:0:7}"
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          APP_BUNDLE="$(find flutter/build/macos/Build/Products/Release -maxdepth 1 -name '*.app' | head -n 1)"
+          if [[ -z "$APP_BUNDLE" || ! -d "$APP_BUNDLE" ]]; then
+            echo "::error::Missing macOS Release .app bundle"
+            exit 1
+          fi
+          codesign --force --deep --sign - "$APP_BUNDLE"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip"
+
+          node --input-type=module - <<'EOF'
+          import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+
+          const shortSha = String(process.env.SOURCE_SHA || "").slice(0, 7);
+          const macosZipPath = `${process.env.RUNNER_TEMP}/release-assets/Logos-macOS-arm64-${shortSha}.zip`;
           const requiredFiles = [
             "build/pocket/app.qjbc",
             "build/pocket/app.pak",
@@ -283,6 +402,7 @@ jobs:
             "build/web/build-info.json",
             "build/web/pocket-web.js",
             "build/web/engine/pocketjs.wasm",
+            macosZipPath,
           ];
           for (const rel of requiredFiles) {
             if (!existsSync(rel) || statSync(rel).size <= 0) {
@@ -298,18 +418,16 @@ jobs:
             app_qjbc_bytes: statSync("build/pocket/app.qjbc").size,
             app_pak_bytes: statSync("build/pocket/app.pak").size,
             pocketjs_wasm_bytes: statSync("build/web/engine/pocketjs.wasm").size,
+            macos_app_zip_bytes: statSync(macosZipPath).size,
           };
 
-          import { cpSync, mkdirSync } from "node:fs";
-
-          const shortSha = String(process.env.SOURCE_SHA || "").slice(0, 7);
           const runNumber = String(process.env.GITHUB_RUN_NUMBER || "1");
           const repo = String(process.env.GITHUB_REPOSITORY || "");
           const [owner = "codeeagle", repoName = "logos-releases"] = repo.split("/");
           const serverUrl = String(process.env.GITHUB_SERVER_URL || "");
           const releaseTag = `v1.0.${runNumber}-${shortSha}`;
           const releaseUrl = `${serverUrl}/${repo}/releases/tag/${releaseTag}`;
-          const pagesUrl = `https://${owner.toLowerCase()}.github.io/${repoName}/`;
+          const pagesUrl = "https" + "://" + owner.toLowerCase() + ".github.io/" + repoName + "/";
 
           const webStage = `${process.env.RUNNER_TEMP}/web-playable`;
           const guestStage = `${process.env.RUNNER_TEMP}/pocket-guest`;
@@ -328,6 +446,7 @@ jobs:
                 pages_url: pagesUrl,
                 source_sha: process.env.SOURCE_SHA,
                 sdk_version: sdkPkg.version,
+                open_sdk_ref: "sdk-v0.1.35",
                 bytecode_abi: bcMeta.runtimeAbi,
                 built_at: new Date().toISOString(),
               },
@@ -340,6 +459,19 @@ jobs:
             cpSync(`build/pocket/${f}`, `${guestStage}/${f}`);
           }
 
+          const gates = [
+            "check:compliance",
+            "check",
+            "lint",
+            "test",
+            "build",
+            "build:mobile",
+            "build:web",
+            "flutter:pub-get",
+            "flutter:analyze",
+            "flutter:build-macos",
+          ];
+
           const report = {
             status: "passed",
             stage: "all_gates_green",
@@ -349,30 +481,34 @@ jobs:
             release_url: releaseUrl,
             pages_url: pagesUrl,
             sdk_version: sdkPkg.version,
+            open_sdk_ref: "sdk-v0.1.35",
             bytecode_abi: bcMeta.runtimeAbi,
-            gates: ["check:compliance", "check", "lint", "test", "build", "build:mobile", "build:web"],
+            gates,
             artifact_sizes: sizes,
           };
           writeFileSync(`${process.env.RUNNER_TEMP}/ci-report.json`, JSON.stringify(report, null, 2));
 
+          const macosMb = (sizes.macos_app_zip_bytes / (1024 * 1024)).toFixed(2);
           const releaseNotes = [
-            "## 🎮 浏览器直接在线试玩（免下载即开验收）",
+            "## 🎮 浏览器免下载即开试玩 (GitHub Pages)",
             "",
-            `- **在线试玩验收台 (GitHub Pages)**：[${pagesUrl}](${pagesUrl})`,
-            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地持久化存档。",
+            `- **在线试玩验收台**：[${pagesUrl}](${pagesUrl})`,
+            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地存档。",
             "",
-            "## 📦 离线与原生宿主验收包",
+            "## 🖥️ macOS 原生客户端与验收产物 (`pocket-open-sdk` `sdk-v0.1.35`)",
             "",
-            `- \`logos-web-playable-${shortSha}.zip\`：完整独立 WebAssembly 可玩目录（解压后执行 \`npx serve .\` 或任意静态 HTTP 服务即可本地试玩）`,
-            `- \`logos-pocket-guest-${shortSha}.zip\`：编译后的 \`app.qjbc\`、\`app.pak\`、\`app.bytecode.json\` 与 \`guest-manifest.json\`（供 Pocket Runner / Flutter 原生薄壳加载）`,
+            `- **\`Logos-macOS-arm64-${shortSha}.zip\`**（${macosMb} MB）：基于公开仓库 \`PocketFlutter/pocket-open-sdk.git\` (\`sdk-v0.1.35\`, \`sdk/packages/pocket_flutter\`) 编译的 Apple Silicon 原生客户端 \`LogosWayfarer.app\`（首次打开如遇 Gatekeeper 提示可执行 \`xattr -cr LogosWayfarer.app && open LogosWayfarer.app\`）。`,
+            `- **\`logos-web-playable-${shortSha}.zip\`**：完整独立 WebAssembly 可玩目录（解压后执行 \`npx serve .\` 即可离线浏览器试玩）。`,
+            `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`、\`app.pak\`、\`app.bytecode.json\` 与 \`guest-manifest.json\`。`,
             "",
             "## ✅ 构建与单测门禁摘要",
             "",
             `- **私有源码锁定提交**：\`${process.env.SOURCE_SHA}\``,
             `- **Pocket Release SDK**：\`sdk-v${sdkPkg.version}\``,
+            "- **Flutter 原生宿主依赖**：`PocketFlutter/pocket-open-sdk.git` @ `sdk-v0.1.35` (`sdk/packages/pocket_flutter`)",
             `- **QuickJS 字节码 ABI**：\`${bcMeta.runtimeAbi}\``,
-            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web`",
-            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B`,
+            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web` · `flutter pub get` · `flutter analyze` · `flutter build macos --release`",
+            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B · \`Logos-macOS-arm64.zip\` = ${sizes.macos_app_zip_bytes} B`,
             "",
           ].join("\n");
           writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, releaseNotes);
@@ -383,7 +519,7 @@ jobs:
         if: always()
         working-directory: ${{ github.workspace }}
         run: |
-          rm -rf -- logos-source "$RUNNER_TEMP/step.log"
+          rm -rf -- logos-source "$RUNNER_TEMP/flutter-src-backup" "$RUNNER_TEMP/step.log"
 
       - name: Publish GitHub Release & gh-pages playable branch
         if: success()
@@ -394,7 +530,7 @@ jobs:
           set -euo pipefail
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 在线试玩与验收包"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 原生 macOS 客户端与在线试玩包"
 
           mkdir -p "$RUNNER_TEMP/release-assets"
           (cd "$RUNNER_TEMP/web-playable" && zip -qr "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
@@ -404,6 +540,7 @@ jobs:
             gh release delete "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag || true
           fi
           gh release create "$RELEASE_TAG" \
+            "$RUNNER_TEMP/release-assets/Logos-macOS-arm64-${SHORT_SHA}.zip" \
             "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" \
             "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" \
             --repo "${GITHUB_REPOSITORY}" \
@@ -444,7 +581,7 @@ jobs:
         if: always()
         working-directory: ${{ github.workspace }}
         run: |
-          rm -rf -- logos-source "$RUNNER_TEMP/step.log"
+          rm -rf -- logos-source "$RUNNER_TEMP/flutter-src-backup" "$RUNNER_TEMP/step.log"
           if [[ -f "$RUNNER_TEMP/ci-report.json" ]]; then
             cd ci-repo
             git checkout --orphan ci-status-tmp

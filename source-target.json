@@ -1,5 +1,6 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "a6c81bd7a2992ba28f1ae5ecf2b148c3bef6d0bf"
+  "source_sha": "23fabdbfe197f95ebb655f63324066e7f245397d",
+  "note": "Logos Wayfarer Pocket Release SDK + public pocket-open-sdk (sdk-v0.1.35) native macOS & Web playable release"
 }
