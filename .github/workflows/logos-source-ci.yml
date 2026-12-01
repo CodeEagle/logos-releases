@@ -202,6 +202,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Setup Android SDK (for macos-15 APK build)
+        uses: android-actions/setup-android@v3
+
       - name: Setup Flutter Stable (for pocket-open-sdk sdk-v0.1.35 Host)
         uses: subosito/flutter-action@v2
         with:
