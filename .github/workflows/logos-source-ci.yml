@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "source-target.json"
+      - "web-shell/**"
       - ".github/workflows/logos-source-ci.yml"
   workflow_dispatch:
     inputs:
@@ -21,6 +22,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 defaults:
   run:
@@ -297,11 +300,54 @@ jobs:
             pocketjs_wasm_bytes: statSync("build/web/engine/pocketjs.wasm").size,
           };
 
+          import { cpSync, mkdirSync } from "node:fs";
+
+          const shortSha = String(process.env.SOURCE_SHA || "").slice(0, 7);
+          const runNumber = String(process.env.GITHUB_RUN_NUMBER || "1");
+          const repo = String(process.env.GITHUB_REPOSITORY || "");
+          const [owner = "codeeagle", repoName = "logos-releases"] = repo.split("/");
+          const serverUrl = String(process.env.GITHUB_SERVER_URL || "");
+          const releaseTag = `v1.0.${runNumber}-${shortSha}`;
+          const releaseUrl = `${serverUrl}/${repo}/releases/tag/${releaseTag}`;
+          const pagesUrl = `https://${owner.toLowerCase()}.github.io/${repoName}/`;
+
+          const webStage = `${process.env.RUNNER_TEMP}/web-playable`;
+          const guestStage = `${process.env.RUNNER_TEMP}/pocket-guest`;
+          mkdirSync(webStage, { recursive: true });
+          mkdirSync(guestStage, { recursive: true });
+
+          cpSync("build/web", webStage, { recursive: true });
+          cpSync("../ci-repo/web-shell/index.html", `${webStage}/index.html`);
+          writeFileSync(`${webStage}/.nojekyll`, "");
+          writeFileSync(
+            `${webStage}/release-meta.json`,
+            JSON.stringify(
+              {
+                release_tag: releaseTag,
+                release_url: releaseUrl,
+                pages_url: pagesUrl,
+                source_sha: process.env.SOURCE_SHA,
+                sdk_version: sdkPkg.version,
+                bytecode_abi: bcMeta.runtimeAbi,
+                built_at: new Date().toISOString(),
+              },
+              null,
+              2,
+            ),
+          );
+
+          for (const f of ["app.qjbc", "app.pak", "app.bytecode.json", "guest-manifest.json"]) {
+            cpSync(`build/pocket/${f}`, `${guestStage}/${f}`);
+          }
+
           const report = {
             status: "passed",
             stage: "all_gates_green",
             source_sha: process.env.SOURCE_SHA,
             run_url: process.env.RUN_URL,
+            release_tag: releaseTag,
+            release_url: releaseUrl,
+            pages_url: pagesUrl,
             sdk_version: sdkPkg.version,
             bytecode_abi: bcMeta.runtimeAbi,
             gates: ["check:compliance", "check", "lint", "test", "build", "build:mobile", "build:web"],
@@ -309,20 +355,92 @@ jobs:
           };
           writeFileSync(`${process.env.RUNNER_TEMP}/ci-report.json`, JSON.stringify(report, null, 2));
 
-          const summary = [
-            "## Pocket Release SDK Build & Test Summary",
+          const releaseNotes = [
+            "## 🎮 浏览器直接在线试玩（免下载即开验收）",
             "",
-            `- **Private Source Commit**: \`${process.env.SOURCE_SHA}\``,
-            `- **Pocket Release SDK**: \`sdk-v${sdkPkg.version}\` (\`PocketFlutter/pocket-releases\`)`,
-            `- **QuickJS Bytecode ABI**: \`${bcMeta.runtimeAbi}\``,
-            `- **Checks Passed**: \`check:compliance\`, \`check\`, \`lint --strict\`, \`bun test\`, \`build\`, \`build:mobile\`, \`build:web\``,
-            `- **Artifact Sizes**: \`app.qjbc\` = ${sizes.app_qjbc_bytes} B, \`app.pak\` = ${sizes.app_pak_bytes} B, \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B`,
+            `- **在线试玩验收台 (GitHub Pages)**：[${pagesUrl}](${pagesUrl})`,
+            "- 支持桌面端「手机竖屏 / 宽屏平板 / 全屏」一键切换、移动端自适应触控、四语 TTS 语音朗读（英 / 粤 / 日 / 中）及 Save V6 浏览器本地持久化存档。",
+            "",
+            "## 📦 离线与原生宿主验收包",
+            "",
+            `- \`logos-web-playable-${shortSha}.zip\`：完整独立 WebAssembly 可玩目录（解压后执行 \`npx serve .\` 或任意静态 HTTP 服务即可本地试玩）`,
+            `- \`logos-pocket-guest-${shortSha}.zip\`：编译后的 \`app.qjbc\`、\`app.pak\`、\`app.bytecode.json\` 与 \`guest-manifest.json\`（供 Pocket Runner / Flutter 原生薄壳加载）`,
+            "",
+            "## ✅ 构建与单测门禁摘要",
+            "",
+            `- **私有源码锁定提交**：\`${process.env.SOURCE_SHA}\``,
+            `- **Pocket Release SDK**：\`sdk-v${sdkPkg.version}\``,
+            `- **QuickJS 字节码 ABI**：\`${bcMeta.runtimeAbi}\``,
+            "- **全绿门禁**：`check:compliance` · `check` · `lint --strict` · `bun test` · `build` · `build:mobile` · `build:web`",
+            `- **产物体积**：\`app.qjbc\` = ${sizes.app_qjbc_bytes} B · \`app.pak\` = ${sizes.app_pak_bytes} B · \`pocketjs.wasm\` = ${sizes.pocketjs_wasm_bytes} B`,
             "",
           ].join("\n");
-          writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: "a" });
+          writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, releaseNotes);
+          writeFileSync(process.env.GITHUB_STEP_SUMMARY, releaseNotes, { flag: "a" });
           EOF
 
-      - name: Wipe private checkout and publish final CI report
+      - name: Wipe private checkout immediately after staging binaries
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- logos-source "$RUNNER_TEMP/step.log"
+
+      - name: Publish GitHub Release & gh-pages playable branch
+        if: success()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${SOURCE_SHA:0:7}"
+          RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 在线试玩与验收包"
+
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          (cd "$RUNNER_TEMP/web-playable" && zip -qr "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
+          (cd "$RUNNER_TEMP/pocket-guest" && zip -qr "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" .)
+
+          if gh release view "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release delete "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --yes --cleanup-tag || true
+          fi
+          gh release create "$RELEASE_TAG" \
+            "$RUNNER_TEMP/release-assets/logos-web-playable-${SHORT_SHA}.zip" \
+            "$RUNNER_TEMP/release-assets/logos-pocket-guest-${SHORT_SHA}.zip" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "$RELEASE_TITLE" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --latest
+
+          mkdir -p "$RUNNER_TEMP/gh-pages-git"
+          cp -R "$RUNNER_TEMP/web-playable/." "$RUNNER_TEMP/gh-pages-git/"
+          cd "$RUNNER_TEMP/gh-pages-git"
+          git init -q
+          git checkout -q --orphan gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "deploy(pages): ${RELEASE_TAG} (${SHORT_SHA})"
+          REMOTE_URL="$(git -C "${GITHUB_WORKSPACE}/ci-repo" remote get-url origin)"
+          AUTH_HEADER="$(git -C "${GITHUB_WORKSPACE}/ci-repo" config --local --get http.${GITHUB_SERVER_URL}/.extraheader || true)"
+          if [[ -n "$AUTH_HEADER" ]]; then
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=${AUTH_HEADER}" push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
+          else
+            git push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
+          fi
+
+          if ! gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f build_type=workflow >/dev/null 2>&1 \
+              || gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" -f "source[branch]=gh-pages" -f "source[path]=/" >/dev/null 2>&1 \
+              || true
+          fi
+
+      - name: Upload GitHub Pages artifact
+        if: success()
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/web-playable
+
+      - name: Publish final CI report
         if: always()
         working-directory: ${{ github.workspace }}
         run: |
@@ -338,3 +456,59 @@ jobs:
             git commit -m "ci: final report for ${{ github.run_id }}" >/dev/null 2>&1 || true
             git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
           fi
+
+  deploy-pages:
+    name: Deploy Playable Release Page (GitHub Pages)
+    needs: pocket-sdk-build-and-test
+    if: success()
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout CI status branch
+        uses: actions/checkout@v4
+        with:
+          ref: ci-status
+          path: ci-status-repo
+
+      - name: Configure GitHub Pages
+        id: cfg
+        continue-on-error: true
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.cfg.outcome == 'success'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Record live Pages status in ci-status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_OUTCOME: ${{ steps.deployment.outcome }}
+          DEPLOY_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null || echo '{}')"
+          export PAGES_JSON
+          cd ci-status-repo
+          node -e '
+            const fs = require("node:fs");
+            const cur = JSON.parse(fs.readFileSync("latest.json", "utf8"));
+            const p = JSON.parse(process.env.PAGES_JSON || "{}");
+            cur.pages_deployed = process.env.DEPLOY_OUTCOME === "success" || Boolean(p.html_url);
+            if (process.env.DEPLOY_URL) cur.pages_url = process.env.DEPLOY_URL;
+            else if (p.html_url) cur.pages_url = p.html_url;
+            cur.pages_build_type = p.build_type || (process.env.DEPLOY_OUTCOME === "success" ? "workflow" : "not_enabled");
+            fs.writeFileSync("latest.json", JSON.stringify(cur, null, 2));
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add latest.json
+          git commit -m "ci: update pages status for ${{ github.run_id }}" >/dev/null 2>&1 || true
+          git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
