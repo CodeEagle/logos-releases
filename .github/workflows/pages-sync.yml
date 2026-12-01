@@ -1,12 +1,6 @@
 name: Logos GitHub Pages Sync
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/pages-sync.yml"
-      - "web-shell/**"
   workflow_dispatch:
 
 permissions:

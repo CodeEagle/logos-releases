@@ -526,25 +526,25 @@
 
       async function boot() {
         try {
-          fetch("./release-meta.json", { cache: "no-store" })
+          const meta = await fetch(`./release-meta.json?t=${Date.now()}`, { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
-            .then((meta) => {
-              if (!meta) return;
-              if (meta.release_tag) {
-                metaBadge.textContent = `${meta.release_tag}`;
-              }
-              if (meta.release_url) {
-                releaseLink.href = meta.release_url;
-              }
-            })
-            .catch(() => {});
+            .catch(() => null);
+          if (meta?.release_tag) {
+            metaBadge.textContent = `${meta.release_tag}`;
+          }
+          if (meta?.release_url) {
+            releaseLink.href = meta.release_url;
+          }
+          const rev = encodeURIComponent(
+            meta?.release_tag || (meta?.source_sha ? String(meta.source_sha).slice(0, 8) : String(Date.now())),
+          );
 
           const [config, engineBlobUrl] = await Promise.all([
-            fetch("./pocket.config.json", { cache: "no-store" }).then((r) => {
+            fetch(`./pocket.config.json?v=${rev}`, { cache: "no-store" }).then((r) => {
               if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
               return r.json();
             }),
-            prepareEngineUrl("./engine/pocketjs.wasm?v=0136fix"),
+            prepareEngineUrl(`./engine/pocketjs.wasm?v=${rev}`),
           ]);
           if (config?.id || config?.appId) {
             runtimeAppId = String(config.id || config.appId);
@@ -564,8 +564,8 @@
           const runtime = new PocketWebRuntime({
             canvas,
             engineUrl: engineBlobUrl,
-            qjbcUrl: "./app.qjbc",
-            pakUrl: "./app.pak",
+            qjbcUrl: `./app.qjbc?v=${rev}`,
+            pakUrl: `./app.pak?v=${rev}`,
             gameInput: true,
             cache: "no-store",
             config,

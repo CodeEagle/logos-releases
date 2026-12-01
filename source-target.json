@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "7f28cf488dfb48c3d3f519f27e9763136c586181",
-  "note": "Logos Wayfarer Unified v2: 5-Layer Tilt-Shift Miniature Diorama + Optical Crystal Loupe + All 5 Parallel Agent Tracks + macOS/Android/Web Release",
-  "updated_at": "2026-12-01T09:54:52.957Z"
+  "source_sha": "20312277fb4d14a3bcf1cf25e0ffaf8a8bf40a00",
+  "note": "Logos Wayfarer Unified v2.1: Safari WebKit Shallow-Stack Hydration (<220KB) + Cache-Busted QJBC/PAK + 5-Layer Diorama",
+  "updated_at": "2026-12-01T22:08:23.854Z"
 }
