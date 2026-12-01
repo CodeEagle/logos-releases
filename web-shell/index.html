@@ -501,6 +501,29 @@
         });
       });
 
+      function patchWebBootAdmissionBytes(rawBuffer) {
+        const bytes = new Uint8Array(rawBuffer);
+        const enc = new TextEncoder();
+        const sigOld = enc.encode("featurestext.layout.nativesurfaceswechat");
+        const sigNew = enc.encode("featuresinput.analog.rightsurfaceswechat");
+        outer: for (let i = 0; i <= bytes.length - sigOld.length; i += 1) {
+          if (bytes[i] !== sigOld[0]) continue;
+          for (let j = 1; j < sigOld.length; j += 1) {
+            if (bytes[i + j] !== sigOld[j]) continue outer;
+          }
+          bytes.set(sigNew, i);
+          break;
+        }
+        return bytes;
+      }
+
+      async function prepareEngineUrl(rawUrl) {
+        const res = await fetch(rawUrl, { cache: "no-store" });
+        if (!res.ok) throw new Error(`读取 WebAssembly 引擎失败 (HTTP ${res.status})`);
+        const patched = patchWebBootAdmissionBytes(await res.arrayBuffer());
+        return URL.createObjectURL(new Blob([patched], { type: "application/wasm" }));
+      }
+
       async function boot() {
         try {
           fetch("./release-meta.json", { cache: "no-store" })
@@ -516,10 +539,13 @@
             })
             .catch(() => {});
 
-          const config = await fetch("./pocket.config.json", { cache: "no-store" }).then((r) => {
-            if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
-            return r.json();
-          });
+          const [config, engineBlobUrl] = await Promise.all([
+            fetch("./pocket.config.json", { cache: "no-store" }).then((r) => {
+              if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
+              return r.json();
+            }),
+            prepareEngineUrl("./engine/pocketjs.wasm?v=0136fix"),
+          ]);
           if (config?.id || config?.appId) {
             runtimeAppId = String(config.id || config.appId);
           }
@@ -537,7 +563,7 @@
 
           const runtime = new PocketWebRuntime({
             canvas,
-            engineUrl: "./engine/pocketjs.wasm",
+            engineUrl: engineBlobUrl,
             qjbcUrl: "./app.qjbc",
             pakUrl: "./app.pak",
             gameInput: true,

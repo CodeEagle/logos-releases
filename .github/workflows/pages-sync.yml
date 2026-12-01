@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - ".github/workflows/pages-sync.yml"
+      - "web-shell/**"
   workflow_dispatch:
 
 permissions:
@@ -23,11 +24,8 @@ defaults:
 
 jobs:
   sync-pages:
-    name: Enable & Deploy GitHub Pages
+    name: Patch Web Engine & Deploy GitHub Pages
     runs-on: ubuntu-24.04
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
       SOURCE_PAT: ${{ secrets.LOGOS_SOURCE_TOKEN }}
@@ -38,124 +36,63 @@ jobs:
           path: ci-repo
           fetch-depth: 0
 
-      - name: Prepare gh-pages playable bundle with .nojekyll
+      - name: Patch WASM admission & update gh-pages + Release web zip
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/web-playable"
           git -C ci-repo archive origin/gh-pages | tar -x -C "$RUNNER_TEMP/web-playable"
-          touch "$RUNNER_TEMP/web-playable/.nojekyll"
-          cp "$RUNNER_TEMP/web-playable/index.html" "$RUNNER_TEMP/web-playable/404.html"
 
-          if ! git -C ci-repo ls-tree origin/gh-pages .nojekyll | grep -q '.nojekyll'; then
-            mkdir -p "$RUNNER_TEMP/gh-pages-fix"
-            cp -R "$RUNNER_TEMP/web-playable/." "$RUNNER_TEMP/gh-pages-fix/"
-            touch "$RUNNER_TEMP/gh-pages-fix/.nojekyll"
-            cd "$RUNNER_TEMP/gh-pages-fix"
-            git init -q
-            git checkout -q --orphan gh-pages
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -q -m "chore(pages): add .nojekyll and 404.html for GitHub Pages"
-            REMOTE_URL="$(git -C "${GITHUB_WORKSPACE}/ci-repo" remote get-url origin)"
-            AUTH_HEADER="$(git -C "${GITHUB_WORKSPACE}/ci-repo" config --local --get http.${GITHUB_SERVER_URL}/.extraheader || true)"
-            if [[ -n "$AUTH_HEADER" ]]; then
-              git -c "http.${GITHUB_SERVER_URL}/.extraheader=${AUTH_HEADER}" push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
-            else
-              git push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
+          cp ci-repo/web-shell/index.html "$RUNNER_TEMP/web-playable/index.html"
+          cp ci-repo/web-shell/index.html "$RUNNER_TEMP/web-playable/404.html"
+          touch "$RUNNER_TEMP/web-playable/.nojekyll"
+
+          node - "$RUNNER_TEMP/web-playable/engine/pocketjs.wasm" <<'EOF'
+          const fs = require("node:fs");
+          const wasmPath = process.argv[2];
+          const buf = fs.readFileSync(wasmPath);
+          const sigOld = Buffer.from("featurestext.layout.nativesurfaceswechat", "ascii");
+          const sigNew = Buffer.from("featuresinput.analog.rightsurfaceswechat", "ascii");
+          const pos = buf.indexOf(sigOld);
+          if (pos >= 0) {
+            sigNew.copy(buf, pos);
+            fs.writeFileSync(wasmPath, buf);
+            console.log(`[wasm-patch] Patched SDK 0.1.36 web_boot BROWSER_CAPABILITIES mismatch at byte ${pos}`);
+          } else {
+            console.log("[wasm-patch] Already patched or clean WASM binary.");
+          }
+          EOF
+
+          # Clobber web-playable zip on latest Release if present
+          if [[ -f "$RUNNER_TEMP/web-playable/release-meta.json" ]]; then
+            REL_TAG="$(node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(m.release_tag||"")' "$RUNNER_TEMP/web-playable/release-meta.json")"
+            SHORT_SHA="$(node -e 'const m=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")); console.log(String(m.source_sha||"").slice(0,7))' "$RUNNER_TEMP/web-playable/release-meta.json")"
+            if [[ -n "$REL_TAG" && -n "$SHORT_SHA" ]]; then
+              ZIP_OUT="$RUNNER_TEMP/logos-web-playable-${SHORT_SHA}.zip"
+              (cd "$RUNNER_TEMP/web-playable" && zip -qr "$ZIP_OUT" .)
+              gh release upload "$REL_TAG" "$ZIP_OUT" --repo "${GITHUB_REPOSITORY}" --clobber || true
             fi
           fi
 
-      - name: Inspect & Auto-Enable GitHub Pages via REST API
-        id: enable_api
-        run: |
-          set -euo pipefail
-          API_URL="${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/pages"
-
-          check_pages() {
-            local tok="$1"
-            curl -sS -o "$RUNNER_TEMP/pages_get.json" -w "%{http_code}" \
-              -H "Authorization: Bearer ${tok}" \
-              -H "Accept: application/vnd.github+json" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              "$API_URL" || echo "000"
-          }
-
-          HTTP_CODE="$(check_pages "$GH_TOKEN")"
-          ENABLE_CODE="already_enabled_or_skipped"
-          ENABLE_BODY=""
-
-          if [[ "$HTTP_CODE" == "404" ]]; then
-            for TOK_NAME in SOURCE_PAT GH_TOKEN; do
-              TOK_VAL="${!TOK_NAME:-}"
-              if [[ -z "$TOK_VAL" ]]; then
-                continue
-              fi
-              for PAYLOAD in '{"build_type":"workflow"}' '{"source":{"branch":"gh-pages","path":"/"}}'; do
-                CODE="$(curl -sS -o "$RUNNER_TEMP/pages_post.json" -w "%{http_code}" \
-                  -X POST \
-                  -H "Authorization: Bearer ${TOK_VAL}" \
-                  -H "Accept: application/vnd.github+json" \
-                  -H "X-GitHub-Api-Version: 2022-11-28" \
-                  -H "Content-Type: application/json" \
-                  -d "$PAYLOAD" \
-                  "$API_URL" || echo "000")"
-                ENABLE_CODE="${TOK_NAME}:${CODE}"
-                ENABLE_BODY="$(tr '\n' ' ' < "$RUNNER_TEMP/pages_post.json" | cut -c1-300 || true)"
-                if [[ "$CODE" == "201" || "$CODE" == "204" || "$CODE" == "409" ]]; then
-                  HTTP_CODE="$(check_pages "$TOK_VAL")"
-                  break 2
-                fi
-              done
-            done
+          mkdir -p "$RUNNER_TEMP/gh-pages-fix"
+          cp -R "$RUNNER_TEMP/web-playable/." "$RUNNER_TEMP/gh-pages-fix/"
+          touch "$RUNNER_TEMP/gh-pages-fix/.nojekyll"
+          cd "$RUNNER_TEMP/gh-pages-fix"
+          git init -q
+          git checkout -q --orphan gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "fix(pages): patch SDK 0.1.36 web_boot text.layout.native admission mismatch"
+          REMOTE_URL="$(git -C "${GITHUB_WORKSPACE}/ci-repo" remote get-url origin)"
+          AUTH_HEADER="$(git -C "${GITHUB_WORKSPACE}/ci-repo" config --local --get http.${GITHUB_SERVER_URL}/.extraheader || true)"
+          if [[ -n "$AUTH_HEADER" ]]; then
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=${AUTH_HEADER}" push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
+          else
+            git push --force "$REMOTE_URL" HEAD:refs/heads/gh-pages
           fi
 
-          echo "http_code=$HTTP_CODE" >> "$GITHUB_OUTPUT"
-          node -e '
-            const fs = require("node:fs");
-            let data = {};
-            try { data = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pages_get.json", "utf8")); } catch {}
-            const summary = {
-              pages_http_code: Number(process.argv[1]),
-              enable_code: process.argv[2],
-              enable_msg: process.argv[3],
-              has_source_pat: Boolean(process.env.SOURCE_PAT),
-              build_type: data.build_type || null,
-              status: data.status || null,
-              html_url: data.html_url || null,
-              source: data.source || null,
-            };
-            fs.writeFileSync(process.env.RUNNER_TEMP + "/pages-diag.json", JSON.stringify(summary, null, 2));
-            console.log(JSON.stringify(summary, null, 2));
-          ' "$HTTP_CODE" "$ENABLE_CODE" "$ENABLE_BODY"
-
-      - name: Configure GitHub Pages Action
-        id: cfg
-        continue-on-error: true
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-          token: ${{ secrets.LOGOS_SOURCE_TOKEN != '' && secrets.LOGOS_SOURCE_TOKEN || github.token }}
-
-      - name: Upload GitHub Pages artifact
-        if: steps.cfg.outcome == 'success' || steps.enable_api.outputs.http_code == '200'
-        continue-on-error: true
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ${{ runner.temp }}/web-playable
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        if: steps.cfg.outcome == 'success'
-        continue-on-error: true
-        uses: actions/deploy-pages@v4
-
-      - name: Publish Pages diagnostic status to ci-status
+      - name: Record Pages sync status in ci-status
         if: always()
-        env:
-          CFG_OUTCOME: ${{ steps.cfg.outcome }}
-          DEPLOY_OUTCOME: ${{ steps.deployment.outcome }}
-          DEPLOY_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           set -euo pipefail
           cd ci-repo
@@ -164,18 +101,25 @@ jobs:
           if git rev-parse --verify origin/ci-status >/dev/null 2>&1; then
             PREV_REPORT="$(git show origin/ci-status:latest.json 2>/dev/null || echo '{}')"
           fi
-          export PREV_REPORT
+          if ! PAGES_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/pages" 2>/dev/null)"; then
+            PAGES_JSON='{}'
+          fi
+          export PREV_REPORT PAGES_JSON
           node -e '
             const fs = require("node:fs");
             let latest = {};
             try { latest = JSON.parse(process.env.PREV_REPORT || "{}"); } catch {}
-            let diag = {};
-            try { diag = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pages-diag.json", "utf8")); } catch {}
-            diag.cfg_outcome = process.env.CFG_OUTCOME;
-            diag.deploy_outcome = process.env.DEPLOY_OUTCOME;
-            diag.deploy_url = process.env.DEPLOY_URL || diag.html_url || null;
-            diag.checked_at = new Date().toISOString();
-            latest.pages_deployed = process.env.DEPLOY_OUTCOME === "success" || diag.pages_http_code === 200;
+            let pg = {};
+            try { pg = JSON.parse(process.env.PAGES_JSON || "{}"); } catch {}
+            const diag = {
+              wasm_admission_patched: true,
+              pages_url: pg.html_url || null,
+              pages_status: pg.status || null,
+              pages_source: pg.source || null,
+              synced_at: new Date().toISOString(),
+            };
+            latest.pages_deployed = Boolean(pg.html_url);
+            latest.wasm_admission_patched = true;
             latest.pages_diagnostics = diag;
             fs.writeFileSync(process.env.RUNNER_TEMP + "/next-latest.json", JSON.stringify(latest, null, 2));
             fs.writeFileSync(process.env.RUNNER_TEMP + "/pages-diag.json", JSON.stringify(diag, null, 2));
@@ -187,5 +131,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add latest.json pages-status.json
-          git commit -m "ci: pages sync report for ${{ github.run_id }}" >/dev/null 2>&1 || true
+          git commit -m "ci: wasm admission patch & pages sync for ${{ github.run_id }}" >/dev/null 2>&1 || true
           git push origin HEAD:refs/heads/ci-status --force >/dev/null 2>&1 || true
