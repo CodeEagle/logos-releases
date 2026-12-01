@@ -1,6 +1,6 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "10c21de2d8a6f06f4e323a87a5c97cc8d47e43c1",
-  "note": "Logos Wayfarer S0-S12 core engine (save auto-repair, rent settlement, appeal, 7-day audit, Wayfarer HUD) + public pocket-open-sdk sdk-v0.1.35"
+  "source_sha": "034dd7c7cd3811cc1972b55f7675593feaa4cd20",
+  "note": "Logos Wayfarer 5 parallel agent features (2.5D combat VFX, isometric astrolabe & 48h rumor sim, 160-sentence 4-lang corpus/exams, SRS analytics & radar/typewriter UX, macOS 4-lang voice routing & Android APK pipeline) + review fixes"
 }
