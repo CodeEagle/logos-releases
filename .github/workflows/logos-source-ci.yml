@@ -335,7 +335,7 @@ jobs:
           mkdirSync(guestStage, { recursive: true });
 
           cpSync("build/web", webStage, { recursive: true });
-          for (const shellFile of ["index.html", "scene3d-engine.js", "scene3d-actors.js", "scene3d-materials.js", "scene3d-stylized.js"]) {
+          for (const shellFile of ["index.html", "scene3d-engine.js", "scene3d-actors.js", "scene3d-materials.js", "scene3d-stylized.js", "scene3d-chunks.js"]) {
             cpSync(`../ci-repo/web-shell/${shellFile}`, `${webStage}/${shellFile}`);
           }
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
@@ -453,7 +453,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 宫崎骏吉卜力水彩 3D ARPG · 听风拾语与低存高帧版"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — Nano Banana 2 手绘游戏 UI · 1.65x 动态流式地图与四洲连携版"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

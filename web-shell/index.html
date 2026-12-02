@@ -6,8 +6,8 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0E1117" />
-    <title>言灵大陆：异乡旅人 · 3D 微缩移轴 ARPG 在线验收台</title>
+    <meta name="theme-color" content="#14100C" />
+    <title>言灵大陆：异乡旅人 · 宫崎骏吉卜力水彩 3D 奇幻 ARPG</title>
     <script type="importmap">
       {
         "imports": {
@@ -19,13 +19,10 @@
     <style>
       :root {
         color-scheme: dark;
-        --bg-outer: #090c12;
-        --bg-bar: #111622;
-        --border: #263044;
-        --ink: #ecf2ff;
-        --muted: #8ea0c0;
-        --accent: #f59e0b;
-        --accent-soft: rgba(245, 158, 11, 0.16);
+        --parchment: #f6ebd2;
+        --walnut: #24160e;
+        --brass: #c89d46;
+        --ink: #fef3c7;
       }
       * {
         box-sizing: border-box;
@@ -37,136 +34,144 @@
         width: 100%;
         height: 100dvh;
         overflow: hidden;
-        background: radial-gradient(circle at 50% 18%, #172033 0%, var(--bg-outer) 72%);
+        background: radial-gradient(circle at 50% 24%, #263850 0%, #0d131f 76%);
         color: var(--ink);
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
-          "Microsoft YaHei", sans-serif;
-      }
-      #app-frame {
-        display: flex;
-        flex-direction: column;
-        width: 100%;
-        height: 100dvh;
-      }
-      #topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        min-height: 46px;
-        padding: 6px 14px;
-        background: var(--bg-bar);
-        border-bottom: 1px solid var(--border);
-        flex-shrink: 0;
-        flex-wrap: wrap;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-      }
-      .brand-title {
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-      }
-      .badge {
-        font-size: 11px;
-        padding: 2px 8px;
-        border-radius: 999px;
-        background: var(--accent-soft);
-        color: #fcd34d;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        white-space: nowrap;
-      }
-      .speech-pill {
-        font-size: 11px;
-        color: var(--muted);
-        max-width: 340px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .controls {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .btn {
-        appearance: none;
-        border: 1px solid var(--border);
-        background: #182032;
-        color: var(--ink);
-        font-size: 11px;
-        font-weight: 600;
-        padding: 4px 9px;
-        border-radius: 7px;
-        cursor: pointer;
-        text-decoration: none;
-        transition: background 0.15s, border-color 0.15s;
-      }
-      .btn:hover {
-        background: #212c44;
-      }
-      .btn.active {
-        background: var(--accent-soft);
-        border-color: var(--accent);
-        color: #fde68a;
+        font-family: "STKaiti", "Kaiti SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
       }
       #workspace {
-        flex: 1;
-        min-height: 0;
+        position: relative;
+        width: 100%;
+        height: 100dvh;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 10px;
       }
       #stage-wrap {
         position: relative;
         overflow: hidden;
-        background: #0e1117;
-        border: 1px solid var(--border);
-        border-radius: 18px;
-        box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+        width: 100%;
+        height: 100%;
+        background: #14100c;
+      }
+      body[data-viewport="phone"] #workspace {
+        padding: 10px;
       }
       body[data-viewport="phone"] #stage-wrap {
         width: min(440px, 100%);
-        height: min(880px, 100%);
+        height: min(890px, 100%);
+        border: 2px solid var(--brass);
+        border-radius: 22px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      }
+      body[data-viewport="tablet"] #workspace {
+        padding: 12px;
       }
       body[data-viewport="tablet"] #stage-wrap {
-        width: min(1060px, 100%);
-        height: min(780px, 100%);
-      }
-      body[data-viewport="full"] #workspace {
-        padding: 0;
-      }
-      body[data-viewport="full"] #stage-wrap {
-        width: 100%;
-        height: 100%;
-        border: none;
-        border-radius: 0;
+        width: min(1140px, 100%);
+        height: min(810px, 100%);
+        border: 2px solid var(--brass);
+        border-radius: 22px;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
       }
       @media (max-width: 640px) {
         #workspace {
-          padding: 0;
+          padding: 0 !important;
         }
-        #stage-wrap,
-        body[data-viewport="phone"] #stage-wrap,
-        body[data-viewport="tablet"] #stage-wrap {
-          width: 100%;
-          height: 100%;
-          max-height: none;
-          border: none;
-          border-radius: 0;
+        #stage-wrap {
+          width: 100% !important;
+          height: 100% !important;
+          border: none !important;
+          border-radius: 0 !important;
         }
         .hide-mobile {
           display: none;
         }
       }
-      /* 底层：Three.js WebGL2 微缩 3D 视口 */
+      /* 折叠式古铜行囊设置浮钮（彻底取代生硬的网页管理顶栏） */
+      #satchel-root {
+        position: fixed;
+        right: 12px;
+        bottom: 10px;
+        z-index: 16;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+      }
+      #satchel-toggle {
+        appearance: none;
+        border: 1.5px solid var(--brass);
+        background: rgba(36, 22, 14, 0.84);
+        color: #fef08a;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 5px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        backdrop-filter: blur(4px);
+      }
+      #satchel-toggle:hover {
+        background: rgba(68, 42, 24, 0.95);
+      }
+      #satchel-drawer {
+        display: none;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 228px;
+        padding: 12px;
+        background: rgba(34, 21, 13, 0.96);
+        border: 1.5px solid var(--brass);
+        border-radius: 16px;
+        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
+      }
+      #satchel-drawer.open {
+        display: flex;
+      }
+      .satchel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid rgba(200, 157, 70, 0.3);
+        font-size: 12px;
+        font-weight: 700;
+        color: #fde68a;
+      }
+      .satchel-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      .btn {
+        appearance: none;
+        border: 1px solid rgba(200, 157, 70, 0.55);
+        background: #352114;
+        color: #fef3c7;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 9px;
+        border-radius: 999px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .btn:hover {
+        background: #4d301d;
+      }
+      .btn.active {
+        background: #78350f;
+        border-color: #fde047;
+        color: #fef9c3;
+      }
+      #speech-status {
+        font-size: 11px;
+        color: #d6c4a8;
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       #scene3d {
         position: absolute;
         inset: 0;
@@ -175,7 +180,6 @@
         height: 100%;
         z-index: 1;
       }
-      /* 中层：硬件合成移轴微距浅景深 (Tilt-Shift DoF) + IOR 1.54 凸面水晶镜 */
       #optics-overlay {
         position: absolute;
         inset: 0;
@@ -186,36 +190,32 @@
         position: absolute;
         left: 0;
         right: 0;
-        height: 22%;
-        transition: opacity 0.25s ease, height 0.25s ease;
+        height: 18%;
       }
       #tilt-top {
         top: 0;
-        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
-        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
+        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
       }
       #tilt-bottom {
         bottom: 0;
-        mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
-        -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0) 100%);
+        mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
+        -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
       }
       #crystal-loupe {
         position: absolute;
-        width: 136px;
-        height: 136px;
+        width: 132px;
+        height: 132px;
         transform: translate(-50%, -50%);
         border-radius: 50%;
-        border: 2px solid rgba(253, 230, 138, 0.72);
+        border: 2px solid rgba(253, 230, 138, 0.78);
         box-shadow:
           inset 0 6px 18px rgba(255, 255, 255, 0.35),
-          inset 0 -8px 18px rgba(56, 189, 248, 0.24),
           0 12px 28px rgba(0, 0, 0, 0.45);
-        backdrop-filter: contrast(1.12) saturate(1.22) brightness(1.08);
-        -webkit-backdrop-filter: contrast(1.12) saturate(1.22) brightness(1.08);
-        opacity: 0;
-        transition: opacity 0.2s ease;
+        backdrop-filter: contrast(1.1) saturate(1.2) brightness(1.06);
+        -webkit-backdrop-filter: contrast(1.1) saturate(1.2) brightness(1.06);
+        display: none;
       }
-      /* 顶层：PocketWebRuntime 透明言灵 HUD 画布 */
       #pocket {
         position: relative;
         z-index: 3;
@@ -235,81 +235,95 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 12px;
+        gap: 14px;
         padding: 24px;
-        background: rgba(14, 17, 23, 0.94);
+        background: radial-gradient(circle at 50% 38%, #1e3a5f 0%, #12100e 78%);
         z-index: 20;
         text-align: center;
-        transition: opacity 0.22s ease;
+        transition: opacity 0.28s ease;
       }
       #boot-overlay.hidden {
         opacity: 0;
         pointer-events: none;
       }
-      .spinner {
-        width: 28px;
-        height: 28px;
+      .astrolabe-ring {
+        width: 54px;
+        height: 54px;
         border-radius: 50%;
-        border: 3px solid rgba(245, 158, 11, 0.22);
-        border-top-color: var(--accent);
-        animation: spin 0.8s linear infinite;
+        border: 3px solid rgba(250, 204, 21, 0.28);
+        border-top-color: #fde047;
+        border-right-color: #34d399;
+        animation: spin 1.1s linear infinite;
       }
       @keyframes spin {
         to {
           transform: rotate(360deg);
         }
       }
+      #boot-title {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #fef3c7;
+      }
       #boot-msg {
         font-size: 13px;
-        color: var(--ink);
-        max-width: 360px;
+        color: #e2e8f0;
+        max-width: 380px;
         line-height: 1.5;
       }
       #boot-sub {
         font-size: 11px;
-        color: var(--muted);
+        color: #fcd34d;
       }
     </style>
   </head>
-  <body data-viewport="tablet">
-    <div id="app-frame">
-      <header id="topbar">
-        <div class="brand">
-          <span class="brand-title">言灵大陆：异乡旅人</span>
-          <span id="meta-badge" class="badge">吉卜力水彩 3D ARPG</span>
-          <span id="speech-status" class="speech-pill">🎐 听风拾语 · WASD 漫游 · 点选 3D 语灵风铃</span>
+  <body data-viewport="full">
+    <main id="workspace">
+      <div id="stage-wrap">
+        <canvas id="scene3d"></canvas>
+        <div id="optics-overlay">
+          <div id="tilt-top" class="tilt-band"></div>
+          <div id="tilt-bottom" class="tilt-band"></div>
+          <div id="crystal-loupe"></div>
         </div>
-        <div class="controls">
-          <button class="btn hide-mobile" data-vp="phone" type="button">手机竖屏</button>
-          <button class="btn active hide-mobile" data-vp="tablet" type="button">宽屏沙盘</button>
-          <button class="btn hide-mobile" data-vp="full" type="button">全屏沉浸</button>
+        <canvas id="pocket"></canvas>
+        <div id="boot-overlay">
+          <div class="astrolabe-ring" id="boot-spinner"></div>
+          <div id="boot-title">言灵大陆 · 异乡旅人</div>
+          <div id="boot-msg">正在唤醒吉卜力水彩山谷与 1.65x 动态区块流式星盘…</div>
+          <div id="boot-sub">🎐 听风拾语 · 🔮 万物真名 · ⚔ 四洲言灵连携</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 极简右下角折叠式古铜行囊菜单（默认收起，保证 100% 纯粹游戏画面） -->
+    <div id="satchel-root">
+      <div id="satchel-drawer">
+        <div class="satchel-header">
+          <span>🧭 旅人行囊与存档匣</span>
+          <span id="meta-badge">3D</span>
+        </div>
+        <div id="speech-status">🔊 四语 TTS 就绪 · WASD 行走</div>
+        <div class="satchel-row hide-mobile">
+          <button class="btn active" data-vp="full" type="button">全屏沉浸</button>
+          <button class="btn" data-vp="tablet" type="button">画框沙盘</button>
+          <button class="btn" data-vp="phone" type="button">竖屏掌机</button>
+        </div>
+        <div class="satchel-row">
           <button id="btn-mute" class="btn" type="button">🔊 语音开</button>
-          <button id="btn-export-save" class="btn" type="button">导出存档 JSON</button>
-          <button id="btn-import-save" class="btn" type="button">导入存档 JSON</button>
+          <button id="btn-export-save" class="btn" type="button">导出存档</button>
+          <button id="btn-import-save" class="btn" type="button">导入存档</button>
           <input id="save-import-input" type="file" accept="application/json,.json" hidden />
-          <button id="btn-reset" class="btn" type="button">重置存档</button>
+        </div>
+        <div class="satchel-row">
+          <button id="btn-reset" class="btn" type="button">重置进度</button>
           <a id="release-link" class="btn" href="./build-info.json" target="_blank" rel="noopener noreferrer">
-            Release 发布页
+            版本产物页
           </a>
         </div>
-      </header>
-
-      <main id="workspace">
-        <div id="stage-wrap">
-          <canvas id="scene3d"></canvas>
-          <div id="optics-overlay">
-            <div id="tilt-top" class="tilt-band"></div>
-            <div id="tilt-bottom" class="tilt-band"></div>
-            <div id="crystal-loupe"></div>
-          </div>
-          <canvas id="pocket"></canvas>
-          <div id="boot-overlay">
-            <div class="spinner" id="boot-spinner"></div>
-            <div id="boot-msg">正在装载 PocketJS WebAssembly + Three.js KayKit 3D 微缩沙盘…</div>
-            <div id="boot-sub">QuickJS QJBC · KayKit GLB Skeletal Rig · Tilt-Shift DoF</div>
-          </div>
-        </div>
-      </main>
+      </div>
+      <button id="satchel-toggle" type="button">⚙ 旅人行囊</button>
     </div>
 
     <script type="module">
@@ -329,6 +343,8 @@
       const bootSub = document.getElementById("boot-sub");
       const metaBadge = document.getElementById("meta-badge");
       const speechStatus = document.getElementById("speech-status");
+      const satchelToggle = document.getElementById("satchel-toggle");
+      const satchelDrawer = document.getElementById("satchel-drawer");
       const btnMute = document.getElementById("btn-mute");
       const btnExportSave = document.getElementById("btn-export-save");
       const btnImportSave = document.getElementById("btn-import-save");
@@ -342,6 +358,10 @@
         bottomBlur: document.getElementById("tilt-bottom"),
         loupe: document.getElementById("crystal-loupe"),
       };
+
+      satchelToggle.addEventListener("click", () => {
+        satchelDrawer.classList.toggle("open");
+      });
 
       let speechEnabled = true;
       let runtimeAppId = "com.codeeagle.logos";
@@ -405,14 +425,12 @@
 
       for (const btn of document.querySelectorAll("[data-vp]")) {
         btn.addEventListener("click", () => {
-          const mode = btn.getAttribute("data-vp") || "tablet";
+          const mode = btn.getAttribute("data-vp") || "full";
           document.body.setAttribute("data-viewport", mode);
           for (const b of document.querySelectorAll("[data-vp]")) {
             b.classList.toggle("active", b === btn);
           }
-          requestAnimationFrame(() => {
-            window.dispatchEvent(new Event("resize"));
-          });
+          requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
         });
       }
 
@@ -430,7 +448,7 @@
           const key = findSaveStorageKey();
           const raw = localStorage.getItem(key);
           if (!raw) {
-            window.alert("当前浏览器尚无本地 Save V6 存档，请先进入游戏触发一次保存后再导出。");
+            window.alert("尚无本地存档，请先游玩触发一次自动保存后再导出。");
             return;
           }
           const decoded = decodeStoredSave(raw);
@@ -447,7 +465,7 @@
           link.remove();
           URL.revokeObjectURL(url);
         } catch (err) {
-          window.alert(`导出存档失败：${err instanceof Error ? err.message : String(err)}`);
+          window.alert(`导出失败：${err instanceof Error ? err.message : String(err)}`);
         }
       });
 
@@ -470,7 +488,7 @@
           localStorage.setItem(key, encodeSaveForStorage(candidate, localStorage.getItem(key)));
           location.reload();
         } catch (err) {
-          window.alert(`导入存档失败：${err instanceof Error ? err.message : String(err)}`);
+          window.alert(`导入失败：${err instanceof Error ? err.message : String(err)}`);
         }
       });
 
@@ -486,7 +504,6 @@
         location.reload();
       });
 
-      // 判断客户端点击点是否落在透明 3D 视窗镂空区域 (alpha === 0)
       function isClientPointOnTransparent3D(clientX, clientY) {
         if (!latestHudImageData) return false;
         const rect = canvas.getBoundingClientRect();
@@ -496,11 +513,9 @@
         if (px < 0 || py < 0 || px >= latestHudImageData.width || py >= latestHudImageData.height) {
           return false;
         }
-        const alphaIdx = (py * latestHudImageData.width + px) * 4 + 3;
-        return latestHudImageData.data[alphaIdx] === 0;
+        return latestHudImageData.data[(py * latestHudImageData.width + px) * 4 + 3] === 0;
       }
 
-      // 在捕获阶段拦截落在透明 3D 视窗上的拖拽旋转、滚轮缩放与 3D 建筑/NPC 点击
       let orbitPointerId = null;
       let orbitStartX = 0;
       let orbitStartY = 0;
@@ -662,7 +677,6 @@
         return URL.createObjectURL(new Blob([patched], { type: "application/wasm" }));
       }
 
-      // 零分配缓存视图 + 帧指纹脏检测：当上层 HUD 静止无变化时跳过整幅色键扫描与 putImageData 带宽上传
       function installChromaTransparentDraw(runtime) {
         const hostObj = runtime.host;
         if (!hostObj || typeof hostObj.draw !== "function") return;
@@ -728,13 +742,12 @@
           const meta = await fetch(`./release-meta.json?t=${Date.now()}`, { cache: "no-store" })
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null);
-          if (meta?.release_tag) metaBadge.textContent = `${meta.release_tag} · 3D`;
+          if (meta?.release_tag) metaBadge.textContent = meta.release_tag;
           if (meta?.release_url) releaseLink.href = meta.release_url;
           const rev = encodeURIComponent(
             meta?.release_tag || (meta?.source_sha ? String(meta.source_sha).slice(0, 8) : String(Date.now())),
           );
 
-          // 并行启动 Three.js WebGL2 3D 沙盘与 PocketJS WASM Guest
           createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, rev })
             .then((eng) => {
               scene3dEngine = eng;

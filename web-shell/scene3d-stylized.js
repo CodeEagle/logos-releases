@@ -43,6 +43,10 @@ export class StylizedMaterialPool {
     this.rampTex = createToonRampTexture(THREE);
     this.cache = new Map();
     this.uniforms = {
+      uTime: { value: 0 },
+      uPlayerPos: { value: new THREE.Vector3(0, 0, 9.5) },
+      uMistRadius: { value: 22.0 },
+      uMistColor: { value: new THREE.Color(0xdbeafe) },
       uSunTint: { value: new THREE.Color(0xfff6dc) },
       uShadowTint: { value: new THREE.Color(0x5e7bb0) },
       uRimTint: { value: new THREE.Color(0xbef5d0) },
@@ -105,19 +109,42 @@ export class StylizedMaterialPool {
     });
 
     toon.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = uniforms.uTime;
+      shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
+      shader.uniforms.uMistRadius = uniforms.uMistRadius;
+      shader.uniforms.uMistColor = uniforms.uMistColor;
       shader.uniforms.uSunTint = uniforms.uSunTint;
       shader.uniforms.uShadowTint = uniforms.uShadowTint;
       shader.uniforms.uRimTint = uniforms.uRimTint;
       shader.uniforms.uSaturation = uniforms.uSaturation;
       shader.uniforms.uStylizedMix = uniforms.uStylizedMix;
 
+      shader.vertexShader =
+        "varying vec3 vLogosWorldPos;\n" +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          `
+          #include <project_vertex>
+          vec4 logosLocalPos = vec4( transformed, 1.0 );
+          #ifdef USE_INSTANCING
+            logosLocalPos = instanceMatrix * logosLocalPos;
+          #endif
+          vLogosWorldPos = ( modelMatrix * logosLocalPos ).xyz;
+          `,
+        );
+
       shader.fragmentShader =
         `
+        uniform float uTime;
+        uniform vec3 uPlayerPos;
+        uniform float uMistRadius;
+        uniform vec3 uMistColor;
         uniform vec3 uSunTint;
         uniform vec3 uShadowTint;
         uniform vec3 uRimTint;
         uniform float uSaturation;
         uniform float uStylizedMix;
+        varying vec3 vLogosWorldPos;
         ` +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
@@ -125,6 +152,8 @@ export class StylizedMaterialPool {
           float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
           float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
           float shadeBand = clamp(lumaOut / lumaBase, 0.0, 1.35);
+          float cloudDapple = sin(vLogosWorldPos.x * 0.15 + uTime * 0.32) * cos(vLogosWorldPos.z * 0.14 - uTime * 0.24) * 0.5 + 0.5;
+          shadeBand *= mix(0.86, 1.10, smoothstep(0.25, 0.78, cloudDapple));
           vec3 shadowWash = diffuseColor.rgb * uShadowTint;
           vec3 sunWash = diffuseColor.rgb * uSunTint;
           vec3 watercolorRgb = mix(shadowWash, sunWash, smoothstep(0.20, 0.85, shadeBand));
@@ -134,6 +163,9 @@ export class StylizedMaterialPool {
           watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.38;
           float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
           watercolorRgb = mix(vec3(wcGray), watercolorRgb, uSaturation);
+          float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
+          float aerialMist = smoothstep(uMistRadius * 0.72, uMistRadius * 1.04, chunkDist);
+          watercolorRgb = mix(watercolorRgb, uMistColor, aerialMist * 0.78);
           outgoingLight = mix(outgoingLight, watercolorRgb + totalEmissiveRadiance, uStylizedMix);
           #include <opaque_fragment>
           `,
@@ -335,14 +367,14 @@ export function createGhibliSkyAndClouds(THREE) {
   };
 }
 
-export function createStylizedWaterMesh(THREE) {
+export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
   const uniforms = {
     uTime: { value: 0 },
     uDeepColor: { value: new THREE.Color(0x0d8a8a) },
     uShallowColor: { value: new THREE.Color(0x38bdf8) },
     uFoamColor: { value: new THREE.Color(0xf0fdfa) },
   };
-  const geo = new THREE.PlaneGeometry(47.6, 6.2, 28, 6);
+  const geo = new THREE.PlaneGeometry(width, depth, Math.max(8, Math.round(width * 0.5)), 4);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,

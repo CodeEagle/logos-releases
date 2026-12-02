@@ -1,13 +1,11 @@
 /**
- * 言灵大陆 · Three.js WebGL2 宫崎骏风格化 3D ARPG 渲染与低内存高帧率引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 吉卜力动态区块流式加载 (`1.65x ~ 2.0x`) 3D 引擎 (`web-shell/scene3d-engine.js`)
  *
- * 核心升级：
- * 1. **宫崎骏 / 吉卜力水彩赛璐珞管线**：集成 `StylizedMaterialPool`（暖金高光 + 群青紫暗部 + 逆光翡翠边缘光 + 手绘深褐墨线轮廓）、
- *    手绘青空穹顶与立体夏云群 (`InstancedMesh`)、GPU 着色器碧波运河、160 簇随风摇曳草甸与十大街区 3D 言灵风铃光球；
- * 2. **两阶段按需 `.glb` 流式装载**：首屏仅加载古镇漫游所需的 2 套移动骨骼包与古镇资产（内存立省 ~42%），
- *    演武场专属的 4 套战斗动作包、骷髅/狂战首领与雕花石柱在首次切入「3D 演武」时按需异步加载；
- * 3. **GPU 合批与零 GC 主循环**：橡树林与演武石柱改为 `InstancedMesh` 单次绘制，镇内实时点光源由 6 盏精简为 1 盏主暖灯，
- *    消除 `animate()` 每帧 `new THREE.Vector3()` 分配，支持 `high / eco` 性能档位动态切换并实时回传 `fps` 与 `drawCalls`。
+ * 性能与渲染升级：
+ * 1. **首屏极速启动 (`5` 个核心 `.glb`)**：启动时仅拉取主角骑士、剑盾与 2 套移动动画，
+ *    世界地图由 `ChunkedWorldStreamer` 按可见范围 `1.65x` 实时按区块按需拉取、单帧限流平滑升起，超出 `2.0x` 自动渐隐卸载；
+ * 2. **吉卜力流云树影斑驳光 + 空气透视远景雾 (`uMistRadius`)**：使 `1.65x~2.0x` 流式区块边界自然融于水彩青空薄雾；
+ * 3. **万物真名 3D 秘境石碑 (`MysteryAltarsManager`) + 听风语灵风铃 (`WindSpiritOrbsManager`)** 全量 3D 射线交互。
  */
 
 import {
@@ -18,13 +16,12 @@ import {
   FACTION_HEX,
   RiggedActorInstance,
   TOWN_ANIM_PACKS,
-  TOWN_BUILDING_PLACEMENTS,
   TOWN_CHAR_FILES,
   TOWN_WEAPON_FILES,
-  TOWN_WORLD_FILES,
   WeaponSlashRibbon,
   addInstancedProto,
 } from "./scene3d-actors.js";
+import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
 import {
   createArenaRuneTexture,
   createCobblestoneTextures,
@@ -36,8 +33,6 @@ import {
   StylizedMaterialPool,
   WindSpiritOrbsManager,
   createGhibliSkyAndClouds,
-  createStylizedWaterMesh,
-  createSwayingMeadowAndWind,
 } from "./scene3d-stylized.js";
 
 async function loadThreeModules() {
@@ -67,7 +62,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6ec9f7);
-  scene.fog = new THREE.FogExp2(0xdbeafe, 0.0068);
+  scene.fog = new THREE.FogExp2(0xdbeafe, 0.0058);
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 135);
   camera.position.set(0, 6.5, 17);
@@ -76,20 +71,19 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const skyAndClouds = createGhibliSkyAndClouds(THREE);
   scene.add(skyAndClouds.group);
 
-  // 照明精简：半球天空光 + 单主太阳平行光 + 单盏桥心暖灯（大幅削减每像素多光源遍历开销）
-  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4d7c4f, 1.05);
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4d7c4f, 1.08);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff6dc, 2.35);
+  const sunLight = new THREE.DirectionalLight(0xfff6dc, 2.38);
   sunLight.position.set(-14, 24, 15);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 66;
-  sunLight.shadow.camera.left = -25;
-  sunLight.shadow.camera.right = 25;
-  sunLight.shadow.camera.top = 25;
-  sunLight.shadow.camera.bottom = -25;
+  sunLight.shadow.camera.far = 68;
+  sunLight.shadow.camera.left = -24;
+  sunLight.shadow.camera.right = 24;
+  sunLight.shadow.camera.top = 24;
+  sunLight.shadow.camera.bottom = -24;
   sunLight.shadow.bias = -0.0006;
   scene.add(sunLight);
 
@@ -104,19 +98,96 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   scene.add(townGroup);
   scene.add(combatGroup);
 
+  const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
+  const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.ghibliMap }));
+  const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
+
   const clickableTargets = [];
-  let bridgeWarmLight = null;
-  let stylizedWater = null;
-  let meadowAndWind = null;
-  let bankMaterial = null;
-  let activeDistrictRing = null;
+  const bridgeWarmLight = new THREE.PointLight(0xffb454, 4.0, 22, 1.5);
+  bridgeWarmLight.position.set(0, 3.6, 0);
+  townGroup.add(bridgeWarmLight);
+
+  // 桥头暖光灯笼精灵
+  const lanternSpriteMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xffe096,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+  });
+  for (const [lx, lz] of [[-3.3, 3.2], [3.3, 3.2], [-3.3, -3.2], [3.3, -3.2]]) {
+    const sp = new THREE.Sprite(lanternSpriteMat);
+    sp.position.set(lx, 2.55, lz);
+    sp.scale.setScalar(1.3);
+    townGroup.add(sp);
+  }
+
+  // 主角脚下心流风环（心流倍率升高时焕发翡翠金微光）
+  const playerFlowHalo = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.68, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  playerFlowHalo.rotation.x = -Math.PI / 2;
+  playerFlowHalo.position.set(0, 0.04, 9.5);
+  townGroup.add(playerFlowHalo);
+
+  const loader = new GLTFLoader();
+  const glbPromiseCache = new Map();
+  const charProtos = new Map();
+  const weaponProtos = new Map();
+  const worldProtos = new Map();
+  const clipsByName = new Map();
+  let loadedGlbCount = 0;
+  let npcPackStarted = false;
+  let combatPackLoading = false;
+  let combatPackReady = false;
+
+  const loadGlbCached = (relPath) => {
+    if (glbPromiseCache.has(relPath)) return glbPromiseCache.get(relPath);
+    const p = new Promise((resolve) => {
+      loader.load(
+        `./models3d/${relPath}?v=${rev}`,
+        (gltf) => {
+          loadedGlbCount += 1;
+          resolve(gltf);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
+    glbPromiseCache.set(relPath, p);
+    return p;
+  };
+
+  // 动态 1.65x ~ 2.0x 区块流式地图管理器
+  const chunkStreamer = new ChunkedWorldStreamer({
+    THREE,
+    parentGroup: townGroup,
+    matPool,
+    bankMaterial,
+    woodMaterial,
+    stoneMaterial,
+    glowTex,
+    clickableTargets,
+    loadGlbCached,
+  });
+  // 首屏预激活出生点附近区块
+  chunkStreamer.syncActiveWindow(null, 0, 9.5, 11.6);
+
+  const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
+  const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex);
+
   let townPlayerActor = null;
   const townPlayerTargetPos = new THREE.Vector3(0, 0, 9.5);
   let townPlayerTargetYaw = Math.PI;
   const townNpcActors = new Map();
-  const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
 
-  // 战斗舞台句柄
   let combatPlayerActor = null;
   let combatEnemyActor = null;
   let combatEnemyModelId = "";
@@ -128,78 +199,75 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const slashRibbon = new WeaponSlashRibbon(THREE, 14);
   combatGroup.add(slashRibbon.mesh);
 
-  buildTownDioramaBase();
   buildCombatDioramaBase();
 
-  const loader = new GLTFLoader();
-  const charProtos = new Map();
-  const weaponProtos = new Map();
-  const worldProtos = new Map();
-  const clipsByName = new Map();
-  let loadedGlbCount = 0;
-  let combatPackLoading = false;
-  let combatPackReady = false;
-
-  const loadGlb = (relPath) =>
-    new Promise((resolve) => {
-      loader.load(
-        `./models3d/${relPath}?v=${rev}`,
-        (gltf) => {
-          loadedGlbCount += 1;
-          resolve(gltf);
-        },
-        undefined,
-        () => resolve(null),
-      );
-    });
-
-  // 首屏仅装载古镇漫游包
+  // 第一梯队极速启动：仅加载 2 套移动动画 + 主角黑骑士与剑盾（5 个小文件瞬间出画面！）
   void (async () => {
-    const animGltfs = await Promise.all(TOWN_ANIM_PACKS.map((p) => loadGlb(p)));
-    for (const g of animGltfs) {
+    const [animGen, animMove, knightG, swordG, shieldG] = await Promise.all([
+      ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
+      loadGlbCached(TOWN_CHAR_FILES.knight),
+      loadGlbCached(TOWN_WEAPON_FILES.sword),
+      loadGlbCached(TOWN_WEAPON_FILES.shield),
+    ]);
+    for (const g of [animGen, animMove]) {
       if (!g?.animations) continue;
       for (const clip of g.animations) clipsByName.set(clip.name, clip);
     }
-    await Promise.all([
-      ...Object.entries(TOWN_CHAR_FILES).map(async ([k, p]) => {
-        const g = await loadGlb(p);
-        if (g?.scene) charProtos.set(k, g.scene);
-      }),
-      ...Object.entries(TOWN_WEAPON_FILES).map(async ([k, p]) => {
-        const g = await loadGlb(p);
-        if (g?.scene) weaponProtos.set(k, g.scene);
-      }),
-      ...Object.entries(TOWN_WORLD_FILES).map(async ([k, p]) => {
-        const g = await loadGlb(p);
-        if (g?.scene) worldProtos.set(k, g.scene);
-      }),
-    ]);
-    // 复用 mage / rogue_hooded 原型，零重复下载
-    if (charProtos.has("mage")) charProtos.set("skeleton_mage", charProtos.get("mage"));
-    if (charProtos.has("rogue_hooded")) charProtos.set("skeleton_rogue", charProtos.get("rogue_hooded"));
-    populateTownGlbProps();
+    if (knightG?.scene) charProtos.set("knight", knightG.scene);
+    if (swordG?.scene) weaponProtos.set("sword", swordG.scene);
+    if (shieldG?.scene) weaponProtos.set("shield", shieldG.scene);
+
+    if (charProtos.has("knight") && !townPlayerActor) {
+      townPlayerActor = new RiggedActorInstance(
+        THREE,
+        SkeletonUtils,
+        charProtos.get("knight"),
+        clipsByName,
+        0.82,
+        matPool,
+        true,
+      );
+      townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
+      townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
+      townPlayerActor.play("Idle_A", 0.05);
+      townGroup.add(townPlayerActor.group);
+    }
   })();
+
+  function ensureNpcCharProtosLoaded() {
+    if (npcPackStarted) return;
+    npcPackStarted = true;
+    void (async () => {
+      for (const [k, p] of Object.entries(TOWN_CHAR_FILES)) {
+        if (k === "knight") continue;
+        const g = await loadGlbCached(p);
+        if (g?.scene) charProtos.set(k, g.scene);
+      }
+      if (charProtos.has("mage")) charProtos.set("skeleton_mage", charProtos.get("mage"));
+      if (charProtos.has("rogue_hooded")) charProtos.set("skeleton_rogue", charProtos.get("rogue_hooded"));
+    })();
+  }
 
   function ensureCombatAssetsLoaded() {
     if (combatPackReady || combatPackLoading) return;
     combatPackLoading = true;
     void (async () => {
-      const animGltfs = await Promise.all(COMBAT_ANIM_PACKS.map((p) => loadGlb(p)));
+      const animGltfs = await Promise.all(COMBAT_ANIM_PACKS.map((p) => loadGlbCached(p)));
       for (const g of animGltfs) {
         if (!g?.animations) continue;
         for (const clip of g.animations) clipsByName.set(clip.name, clip);
       }
       await Promise.all([
         ...Object.entries(COMBAT_CHAR_FILES).map(async ([k, p]) => {
-          const g = await loadGlb(p);
+          const g = await loadGlbCached(p);
           if (g?.scene) charProtos.set(k, g.scene);
         }),
         ...Object.entries(COMBAT_WEAPON_FILES).map(async ([k, p]) => {
-          const g = await loadGlb(p);
+          const g = await loadGlbCached(p);
           if (g?.scene) weaponProtos.set(k, g.scene);
         }),
         ...Object.entries(COMBAT_WORLD_FILES).map(async ([k, p]) => {
-          const g = await loadGlb(p);
+          const g = await loadGlbCached(p);
           if (g?.scene) worldProtos.set(k, g.scene);
         }),
       ]);
@@ -208,189 +276,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     })();
   }
 
-  function buildTownDioramaBase() {
-    const woodMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
-    const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(52, 2.2, 52), woodMat);
-    frameMesh.position.y = -1.32;
-    frameMesh.receiveShadow = true;
-    townGroup.add(frameMesh);
-
-    const brassRim = new THREE.Mesh(
-      new THREE.BoxGeometry(49.2, 0.25, 49.2),
-      matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xd4a64a })),
-    );
-    brassRim.position.y = -0.2;
-    townGroup.add(brassRim);
-
-    bankMaterial = matPool.getStylizedMaterial(
-      new THREE.MeshBasicMaterial({ map: cobbleTex.ghibliMap }),
-    );
-    for (const zCenter of [-14.2, 14.2]) {
-      const bank = new THREE.Mesh(new THREE.BoxGeometry(47.6, 0.8, 22.4), bankMaterial);
-      bank.position.set(0, -0.4, zCenter);
-      bank.receiveShadow = true;
-      townGroup.add(bank);
-    }
-
-    const canalBed = new THREE.Mesh(
-      new THREE.PlaneGeometry(47.6, 6.4),
-      new THREE.MeshBasicMaterial({ color: 0x0b4248 }),
-    );
-    canalBed.rotation.x = -Math.PI / 2;
-    canalBed.position.y = -0.76;
-    townGroup.add(canalBed);
-
-    stylizedWater = createStylizedWaterMesh(THREE);
-    townGroup.add(stylizedWater.mesh);
-
-    meadowAndWind = createSwayingMeadowAndWind(THREE);
-    townGroup.add(meadowAndWind.grassMesh);
-    townGroup.add(meadowAndWind.windGroup);
-
-    // 石拱桥使用 InstancedMesh 合批（33 块网格压缩为 2 次 Draw Call）
-    const stoneMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
-    const segCount = 11;
-    const deckInst = new THREE.InstancedMesh(new THREE.BoxGeometry(6.8, 0.32, 0.72), bankMaterial, segCount);
-    const parapetInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.58, 0.68), stoneMat, segCount * 2);
-    deckInst.castShadow = deckInst.receiveShadow = true;
-    parapetInst.castShadow = true;
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < segCount; i += 1) {
-      const u = i / (segCount - 1);
-      const z = -3.1 + u * 6.2;
-      const archT = 1 - Math.min(1, Math.abs(z) / 2.9);
-      const y = Math.sin(archT * Math.PI * 0.5) * 0.68;
-      dummy.position.set(0, y - 0.14, z);
-      dummy.updateMatrix();
-      deckInst.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(-3.25, y + 0.28, z);
-      dummy.updateMatrix();
-      parapetInst.setMatrixAt(i * 2, dummy.matrix);
-      dummy.position.set(3.25, y + 0.28, z);
-      dummy.updateMatrix();
-      parapetInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-    }
-    deckInst.instanceMatrix.needsUpdate = true;
-    parapetInst.instanceMatrix.needsUpdate = true;
-    townGroup.add(deckInst);
-    townGroup.add(parapetInst);
-
-    const eastBridge = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 6.3), woodMat);
-    eastBridge.position.set(12.5, 0.14, 0);
-    eastBridge.castShadow = eastBridge.receiveShadow = true;
-    townGroup.add(eastBridge);
-
-    // 精简为单盏桥心暖光源 + 6 枚零光照开销灯笼光晕精灵
-    bridgeWarmLight = new THREE.PointLight(0xffb454, 4.0, 22, 1.5);
-    bridgeWarmLight.position.set(0, 3.6, 0);
-    townGroup.add(bridgeWarmLight);
-
-    const spriteMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xffe096,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-    });
-    for (const [lx, lz] of [
-      [-3.3, 3.2],
-      [3.3, 3.2],
-      [-3.3, -3.2],
-      [3.3, -3.2],
-      [0, 8.2],
-      [0, -8.5],
-    ]) {
-      const sp = new THREE.Sprite(spriteMat);
-      sp.position.set(lx, 2.55, lz);
-      sp.scale.setScalar(1.3);
-      townGroup.add(sp);
-    }
-
-    activeDistrictRing = new THREE.Mesh(
-      new THREE.RingGeometry(2.4, 2.75, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0xfacc15,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.68,
-      }),
-    );
-    activeDistrictRing.rotation.x = -Math.PI / 2;
-    activeDistrictRing.position.set(0, 0.03, 8.0);
-    townGroup.add(activeDistrictRing);
-  }
-
-  function populateTownGlbProps() {
-    for (const b of TOWN_BUILDING_PLACEMENTS) {
-      const proto = worldProtos.get(b.key);
-      if (!proto) continue;
-      const inst = proto.clone(true);
-      inst.scale.setScalar(b.scale);
-      inst.position.set(b.x, 0, b.z);
-      inst.rotation.y = b.yaw;
-      matPool.applyToObjectTree(inst);
-      inst.traverse((m) => {
-        if (m.isMesh) {
-          m.userData = { districtId: b.districtId };
-          clickableTargets.push(m);
-        }
-      });
-      townGroup.add(inst);
-    }
-
-    const mill = worldProtos.get("watermill");
-    if (mill) {
-      const m = mill.clone(true);
-      m.scale.setScalar(3.0);
-      m.position.set(-8.2, -0.1, -2.4);
-      matPool.applyToObjectTree(m);
-      townGroup.add(m);
-    }
-
-    // 8 棵橡树合批为 InstancedMesh
-    addInstancedProto(
-      THREE,
-      townGroup,
-      worldProtos.get("tree_oak"),
-      [
-        [-19, 0, 6, 1.2, -1.2],
-        [-19.5, 0, -5.5, 1.3, 0.8],
-        [19.5, 0, 5.5, 1.15, 1.4],
-        [19.2, 0, -5.2, 1.35, -0.7],
-        [-8.5, 0, 18.5, 1.1, 0.4],
-        [9.2, 0, 18.2, 1.2, -1.6],
-        [-8.5, 0, -18.5, 1.25, 2.1],
-        [8.5, 0, -18.5, 1.15, -0.4],
-      ],
-      matPool,
-    );
-
-    const chestProto = worldProtos.get("chest_gold");
-    if (chestProto) {
-      const c = chestProto.clone(true);
-      c.scale.setScalar(0.85);
-      c.position.set(2.4, 0, 7.6);
-      c.rotation.y = -0.6;
-      matPool.applyToObjectTree(c);
-      townGroup.add(c);
-    }
-
-    const knightProto = charProtos.get("knight");
-    if (knightProto && !townPlayerActor) {
-      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, knightProto, clipsByName, 0.82, matPool, true);
-      townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
-      townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
-      townPlayerActor.play("Idle_A", 0.05);
-      townGroup.add(townPlayerActor.group);
-    }
-  }
-
   function buildCombatDioramaBase() {
-    const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(7.6, 8.1, 1.2, 48),
-      matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex })),
-    );
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(7.6, 8.1, 1.2, 48), woodMaterial);
     plinth.position.y = -0.62;
     plinth.receiveShadow = true;
     combatGroup.add(plinth);
@@ -484,11 +371,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
   function ensureCombatEnemy(modelId) {
     if (combatEnemyActor && combatEnemyModelId === modelId) return;
-    const proto = charProtos.get(modelId) || charProtos.get("skeleton_warrior") || charProtos.get("ranger");
+    const proto = charProtos.get(modelId) || charProtos.get("skeleton_warrior") || charProtos.get("knight");
     if (!proto) return;
-    if (combatEnemyActor) {
-      combatGroup.remove(combatEnemyActor.group);
-    }
+    if (combatEnemyActor) combatGroup.remove(combatEnemyActor.group);
     combatEnemyModelId = modelId;
     const scale = modelId === "barbarian" ? 1.04 : 0.94;
     combatEnemyActor = new RiggedActorInstance(THREE, SkeletonUtils, proto, clipsByName, scale, matPool, true);
@@ -511,6 +396,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     tappedDistrictId: null,
     tappedNpcId: null,
     tappedSpiritId: null,
+    tappedMysteryId: null,
     combatAction: null,
   };
 
@@ -549,7 +435,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     const hits = raycaster.intersectObjects(clickableTargets, false);
     if (hits.length > 0) {
       const ud = hits[0].object.userData || {};
-      if (ud.spiritId) pendingInput.tappedSpiritId = ud.spiritId;
+      if (ud.mysteryId) pendingInput.tappedMysteryId = ud.mysteryId;
+      else if (ud.spiritId) pendingInput.tappedSpiritId = ud.spiritId;
       else if (ud.npcId) pendingInput.tappedNpcId = ud.npcId;
       else if (ud.districtId) pendingInput.tappedDistrictId = ud.districtId;
     }
@@ -562,7 +449,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   let currentArtStyle = "ghibli";
   let currentPerfTier = "";
 
-  // 预分配临时向量：渲染主循环零堆内存分配
   const smoothCamPos = new THREE.Vector3(0, 7, 17);
   const smoothCamLook = new THREE.Vector3(0, 1.1, 8);
   const tmpCamGoal = new THREE.Vector3();
@@ -570,7 +456,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const tmpBase = new THREE.Vector3();
   const tmpTip = new THREE.Vector3();
 
-  // 实时 FPS / DrawCall 统计
   let fpsFrameCount = 0;
   let fpsWindowStart = performance.now();
   let measuredFps = 60;
@@ -584,16 +469,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     renderer.setPixelRatio(isEco ? 1 : Math.min(1.65, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = !isEco;
     sunLight.castShadow = !isEco;
-    if (bridgeWarmLight) bridgeWarmLight.visible = !isEco;
+    bridgeWarmLight.visible = !isEco;
     if (combatTorchLight) combatTorchLight.visible = !isEco;
     const showOutline = !isEco && artStyle !== "miniature_pbr";
     townPlayerActor?.setOutlineVisible(showOutline);
     combatPlayerActor?.setOutlineVisible(showOutline);
     combatEnemyActor?.setOutlineVisible(showOutline);
-    if (bankMaterial) {
-      bankMaterial.map = artStyle === "miniature_pbr" ? cobbleTex.classicMap : cobbleTex.ghibliMap;
-      bankMaterial.needsUpdate = true;
-    }
+    bankMaterial.map = artStyle === "miniature_pbr" ? cobbleTex.classicMap : cobbleTex.ghibliMap;
+    bankMaterial.needsUpdate = true;
   }
 
   function applyAtmosphereAndStyle(optics) {
@@ -608,15 +491,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
     const isNight = hour >= 20 || hour < 5;
     const isDusk = (hour >= 5 && hour < 8) || (hour >= 17 && hour < 20);
+    let mistHex = 0xe0f2fe;
 
     if (artStyle === "miniature_pbr") {
-      scene.fog.color.setHex(isNight ? 0x0d1526 : 0x1c2d44);
-      scene.fog.density = weather === "fog" ? 0.024 : 0.011;
+      mistHex = isNight ? 0x0d1526 : 0x1c2d44;
+      scene.fog.density = weather === "fog" ? 0.022 : 0.01;
       sunLight.color.setHex(isNight ? 0x7dd3fc : 0xfff1d6);
       sunLight.intensity = isNight ? 0.8 : 2.4;
       hemiLight.intensity = isNight ? 0.42 : 0.8;
     } else if (isNight) {
-      scene.fog.color.setHex(0x172b56);
+      mistHex = 0x172b56;
       scene.fog.density = weather === "fog" ? 0.018 : 0.008;
       sunLight.color.setHex(0x93c5fd);
       sunLight.intensity = 0.95;
@@ -624,8 +508,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       hemiLight.groundColor.setHex(0x1e293b);
       hemiLight.intensity = 0.65;
     } else if (artStyle === "twilight_anime" || isDusk) {
-      scene.fog.color.setHex(0xfdba74);
-      scene.fog.density = weather === "fog" ? 0.016 : 0.0065;
+      mistHex = 0xfdba74;
+      scene.fog.density = weather === "fog" ? 0.015 : 0.0065;
       sunLight.color.setHex(0xffbe76);
       sunLight.intensity = 2.35;
       sunLight.position.set(-18, 13, 14);
@@ -633,38 +517,47 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       hemiLight.groundColor.setHex(0x4c1d95);
       hemiLight.intensity = 0.92;
     } else {
-      scene.fog.color.setHex(weather === "fog" ? 0xcbd5e1 : 0xe0f2fe);
-      scene.fog.density = weather === "fog" ? 0.018 : 0.0052;
+      mistHex = weather === "fog" ? 0xcbd5e1 : 0xdcf4ff;
+      scene.fog.density = weather === "fog" ? 0.017 : 0.0052;
       sunLight.color.setHex(0xfffbeb);
-      sunLight.intensity = 2.45;
+      sunLight.intensity = 2.48;
       sunLight.position.set(-13, 24, 14);
       hemiLight.color.setHex(0xbae6fd);
       hemiLight.groundColor.setHex(0x4d7c4f);
       hemiLight.intensity = 1.12;
     }
 
-    if (bridgeWarmLight) {
-      bridgeWarmLight.intensity = isNight ? 6.5 : isDusk ? 4.5 : 1.5;
-    }
+    scene.fog.color.setHex(mistHex);
+    matPool.uniforms.uMistColor.value.setHex(mistHex);
+    bridgeWarmLight.intensity = isNight ? 6.5 : isDusk ? 4.5 : 1.4;
   }
 
   function syncTownActors(town) {
     if (!town) return;
+    ensureNpcCharProtosLoaded();
+
     townPlayerTargetPos.set(town.playerX, town.playerY, town.playerZ);
     townPlayerTargetYaw = town.playerYaw;
     townPlayerActor?.play(town.playerClip || "Idle_A", 0.14);
 
-    const landmark = TOWN_BUILDING_PLACEMENTS.find((b) => b.districtId === town.activeDistrictId);
-    if (landmark && activeDistrictRing) {
-      activeDistrictRing.position.set(landmark.x * 0.82, 0.03, landmark.z * 0.82);
-    }
+    // 驱动动态 1.65x~2.0x 区块流式加载与着色器远景雾半径
+    chunkStreamer.syncActiveWindow(
+      town.activeChunkKeys,
+      town.playerX,
+      town.playerZ,
+      town.visibleRadius || 11.6,
+    );
+    matPool.uniforms.uMistRadius.value = Math.max(18.0, (town.unloadRadius || 23.0) * 1.12);
 
     spiritOrbs.sync(town.spirits);
+    mysteryAltars.sync(town.mysteries);
 
+    const activeNpcIds = new Set();
     for (const npc of town.npcs || []) {
+      activeNpcIds.add(npc.id);
       let actor = townNpcActors.get(npc.id);
-      if (!actor && charProtos.size > 0) {
-        const proto = charProtos.get(npc.model) || charProtos.get("ranger");
+      if (!actor && charProtos.size > 1) {
+        const proto = charProtos.get(npc.model) || charProtos.get("ranger") || charProtos.get("knight");
         if (proto) {
           actor = new RiggedActorInstance(THREE, SkeletonUtils, proto, clipsByName, 0.78, matPool, false);
           const halo = new THREE.Mesh(
@@ -690,9 +583,17 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
         }
       }
       if (actor) {
+        actor.group.visible = true;
         actor.group.position.set(npc.x, npc.y || 0, npc.z);
         actor.group.rotation.y = npc.yaw;
         actor.play(npc.clip || "Idle_A", 0.18);
+      }
+    }
+
+    // 超出活跃流式区块范围的居民自动隐藏，跳过骨骼与渲染遍历
+    for (const [id, actor] of townNpcActors.entries()) {
+      if (!activeNpcIds.has(id)) {
+        actor.group.visible = false;
       }
     }
   }
@@ -774,6 +675,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     const isEco = optics?.perfTier === "eco";
     const hour = optics?.hour ?? 16;
     const weather = optics?.weather ?? "clear";
+
+    matPool.uniforms.uTime.value = nowSec;
     skyAndClouds.updateStyleAndTime(currentArtStyle, hour, weather, nowSec);
 
     const isCombat = latestSnapshot?.stageMode === "combat";
@@ -781,6 +684,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     combatGroup.visible = isCombat;
 
     if (isCombat) {
+      matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
+      matPool.uniforms.uMistRadius.value = 38.0;
       ensureCombatAssetsLoaded();
       const hitStop = latestSnapshot?.combat?.hitStopStrength || 0;
       const visualDt = rawDt * (1 - hitStop * 0.88);
@@ -818,22 +723,34 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
     } else {
-      stylizedWater?.update(nowSec, currentArtStyle, hour);
-      meadowAndWind?.update(nowSec, optics?.perfTier || "high", currentArtStyle, hour);
+      chunkStreamer.step(rawDt, nowSec, optics?.perfTier || "high", currentArtStyle, hour);
       spiritOrbs.update(nowSec, rawDt);
-
-      if (activeDistrictRing) {
-        activeDistrictRing.rotation.z = now * 0.0006;
-      }
+      mysteryAltars.update(nowSec, rawDt);
 
       if (townPlayerActor) {
         townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.25);
         townPlayerActor.group.rotation.y = townPlayerTargetYaw;
         townPlayerActor.update(rawDt);
+        matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
+        playerFlowHalo.position.set(
+          townPlayerActor.group.position.x,
+          townPlayerActor.group.position.y + 0.04,
+          townPlayerActor.group.position.z,
+        );
+      } else {
+        matPool.uniforms.uPlayerPos.value.copy(townPlayerTargetPos);
       }
+      playerFlowHalo.rotation.z = nowSec * 1.2;
+
+      // 太阳阴影相机跟随主角平移，确保 64m×64m 全谷任意区块均有锐利柔和树影
+      sunLight.target.position.set(townPlayerTargetPos.x, 0, townPlayerTargetPos.z);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.set(townPlayerTargetPos.x - 13, 24, townPlayerTargetPos.z + 14);
+
       const px = townPlayerTargetPos.x;
       const pz = townPlayerTargetPos.z;
       for (const npcActor of townNpcActors.values()) {
+        if (!npcActor.group.visible) continue;
         const dx = npcActor.group.position.x - px;
         const dz = npcActor.group.position.z - pz;
         npcActor.updateWithLod(rawDt, dx * dx + dz * dz, isEco);
@@ -842,7 +759,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       const t = latestSnapshot?.town;
       if (latestSnapshot?.stageMode === "diorama") {
         const orbit = now * 0.00018;
-        tmpCamGoal.set(Math.sin(orbit) * 18, 12.5, Math.cos(orbit) * 18);
+        tmpCamGoal.set(Math.sin(orbit) * 16, 11.5, Math.cos(orbit) * 16);
         tmpLookGoal.set(0, 0.8, 0);
         smoothCamPos.lerp(tmpCamGoal, 0.06);
         smoothCamLook.lerp(tmpLookGoal, 0.08);
@@ -891,8 +808,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       if (!cmd) return { ok: true };
       if (cmd.type === "teleport_district" && townPlayerActor) {
         townPlayerActor.group.position.set(cmd.x || 0, 0, cmd.z || 0);
-      } else if (cmd.type === "pulse_vfx" && cmd.cue === "spirit_bloom") {
-        spiritOrbs.triggerBloom(cmd.x || 0, cmd.z || 0);
+      } else if (cmd.type === "pulse_vfx") {
+        if (cmd.cue === "spirit_bloom") spiritOrbs.triggerBloom(cmd.x || 0, cmd.z || 0);
+        else if (cmd.cue === "mystery_awaken") mysteryAltars.triggerAwaken(cmd.x || 0, cmd.z || 0);
       }
       return { ok: true };
     },
@@ -914,10 +832,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
       const styleTag =
         currentArtStyle === "ghibli"
-          ? "吉卜力水彩 WebGL2"
+          ? "吉卜力流式3D"
           : currentArtStyle === "twilight_anime"
-            ? "新海诚暮色 WebGL2"
-            : "微缩移轴 WebGL2";
+            ? "暮色流式3D"
+            : "微缩流式3D";
 
       const out = {
         moveX,
@@ -929,9 +847,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
         tappedDistrictId: pendingInput.tappedDistrictId,
         tappedNpcId: pendingInput.tappedNpcId,
         tappedSpiritId: pendingInput.tappedSpiritId,
+        tappedMysteryId: pendingInput.tappedMysteryId,
         combatAction: pendingInput.combatAction,
         backend: styleTag,
         loadedGlbCount,
+        loadedChunks: chunkStreamer.countMountedChunks(),
         fps: measuredFps,
         drawCalls: measuredDrawCalls,
       };
@@ -941,6 +861,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       pendingInput.tappedDistrictId = null;
       pendingInput.tappedNpcId = null;
       pendingInput.tappedSpiritId = null;
+      pendingInput.tappedMysteryId = null;
       pendingInput.combatAction = null;
       return out;
     },
