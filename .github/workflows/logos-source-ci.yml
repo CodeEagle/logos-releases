@@ -211,33 +211,44 @@ jobs:
           const fs = require("node:fs");
           const path = require("node:path");
           const sdk = process.argv[2];
-          for (const rel of ["scripts/build_guest.ts", "scripts/build_web.ts"]) {
-            const fp = path.join(sdk, rel);
-            if (!fs.existsSync(fp)) continue;
-            let src = fs.readFileSync(fp, "utf8");
-            if (!src.includes("rmSync,") || src.includes("_rawRmSync")) continue;
-            src = src.replace("rmSync,", "rmSync as _rawRmSync, rmdirSync,");
-            const safeHelper = [
-              "function rmSync(p: string, opts?: any): void {",
-              "  try { _rawRmSync(p, opts); return; } catch (e: any) {",
-              "    if (!e || !['EFAULT','EBUSY','EPERM','ENOTEMPTY'].includes(e.code)) { if (opts?.force) return; throw e; }",
-              "  }",
-              "  const walk = (t: string) => {",
-              "    let st: any; try { st = lstatSync(t); } catch { return; }",
-              "    if (st.isSymbolicLink()) { try { unlinkSync(t); } catch { try { rmdirSync(t); } catch {} } return; }",
-              "    if (st.isDirectory()) { for (const k of readdirSync(t)) walk(join(t, k)); try { rmdirSync(t); } catch {} return; }",
-              "    try { unlinkSync(t); } catch {}",
-              "  };",
-              "  walk(p);",
-              "}",
-            ].join("\n");
-            const insertAt = src.indexOf("\nconst root =");
-            if (insertAt > 0) {
-              src = src.slice(0, insertAt) + "\n" + safeHelper + src.slice(insertAt);
-              fs.writeFileSync(fp, src);
-              console.log("Patched Windows Bun safe rmSync in", rel);
+          const walkFiles = (dir, out = []) => {
+            for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+              if (ent.name === "node_modules" || ent.name === ".git") continue;
+              const fp = path.join(dir, ent.name);
+              if (ent.isDirectory()) walkFiles(fp, out);
+              else if (/\.(ts|mjs|js)$/.test(ent.name)) out.push(fp);
+            }
+            return out;
+          };
+          const fsImportRe = /(import\s*\{[\s\S]*?)\brmSync\b([\s\S]*?\}\s*from\s*["']node:fs["'];?)/;
+          const safeHelper = [
+            'import { spawnSync as _rmSpawnSync } from "node:child_process";',
+            'function rmSync(p: any, opts?: any): void {',
+            '  const s = String(p);',
+            '  if (process.platform === "win32") {',
+            '    let st: any; try { st = lstatSync(s); } catch { return; }',
+            '    if (st.isDirectory() || st.isSymbolicLink()) {',
+            '      _rmSpawnSync("cmd.exe", ["/d", "/s", "/c", "rmdir", "/s", "/q", s], { stdio: "ignore" });',
+            '      if (!existsSync(s)) return;',
+            '    } else {',
+            '      try { unlinkSync(s); return; } catch {}',
+            '    }',
+            '  }',
+            '  try { _rawRmSync(p, opts); } catch (e: any) { if (!opts?.force && e?.code !== "ENOENT") throw e; }',
+            '}',
+          ].join("\n");
+          let patchedCount = 0;
+          for (const fp of walkFiles(path.join(sdk, "scripts"))) {
+            const src = fs.readFileSync(fp, "utf8");
+            if (src.includes("_rawRmSync") || !fsImportRe.test(src)) continue;
+            const next = src.replace(fsImportRe, `$1rmSync as _rawRmSync$2\n${safeHelper}`);
+            if (next !== src) {
+              fs.writeFileSync(fp, next);
+              patchedCount += 1;
+              console.log("Patched win32 safe rmSync in:", path.relative(sdk, fp));
             }
           }
+          console.log("Total SDK scripts patched:", patchedCount);
           PATCH_BUN_RM
           rm -rf -- pocket-installer
 
