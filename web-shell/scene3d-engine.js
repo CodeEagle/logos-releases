@@ -23,13 +23,10 @@ import {
   triggerCombatCueVfx,
 } from "./scene3d-actors.js";
 import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
+import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
 import {
-  createArenaRuneTexture,
-  createCobblestoneTextures,
-  createSoftGlowTexture,
-  createWalnutWoodTexture,
-  getOrCreateNpcBillboardMaterial,
-  updateOpticsDomOverlay,
+  createArenaRuneTexture, createCobblestoneTextures, createSoftGlowTexture,
+  createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import {
   StylizedMaterialPool,
@@ -110,6 +107,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
   const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }));
+  const pavingMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.pavingMap }));
   const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
 
   const clickableTargets = [];
@@ -200,19 +198,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   townGroup.add(snowfall.mesh);
   townGroup.add(soaringBirds.mesh);
 
+  const townscape = createTownscapeInfrastructure({
+    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached,
+  });
   const chunkStreamer = new ChunkedWorldStreamer({
-    THREE,
-    parentGroup: townGroup,
-    matPool,
-    bankMaterial,
-    woodMaterial,
-    stoneMaterial,
-    glowTex,
-    clickableTargets,
-    walkableMeshes,
-    loadGlbCached,
-    windowKit,
-    fireflyKit,
+    THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
+    glowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit,
   });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 11.6);
 
@@ -584,13 +575,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     townPlayerClipName = town.playerClip || "Idle_A";
     townPlayerActor?.play(townPlayerClipName, 0.14);
 
-    chunkStreamer.syncActiveWindow(
-      town.activeChunkKeys,
-      town.playerX,
-      town.playerZ,
-      town.visibleRadius || 11.6,
-    );
-    matPool.uniforms.uMistRadius.value = Math.max(18.0, (town.unloadRadius || 23.0) * 1.12);
+    chunkStreamer.syncActiveWindow(town.activeChunkKeys, town.playerX, town.playerZ, town.visibleRadius || 11.6);
+    matPool.uniforms.uMistRadius.value = Math.max(26.0, (town.unloadRadius || 23.0) * 1.28);
 
     spiritOrbs.sync(town.spirits);
     mysteryAltars.sync(town.mysteries);
@@ -797,14 +783,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
     } else {
-      chunkStreamer.step(
-        rawDt,
-        nowSec,
-        optics?.perfTier || "high",
-        currentArtStyle,
-        atmosphereBlender.fireflyGlow,
-        atmosphereBlender.windowGlow,
-      );
+      townscape.update(nowSec, atmosphereBlender.windowGlow);
+      chunkStreamer.step(rawDt, nowSec, optics?.perfTier || "high", currentArtStyle, atmosphereBlender.fireflyGlow, atmosphereBlender.windowGlow);
       rainCurtain.update(
         nowSec,
         atmosphereBlender.rainIntensity,

@@ -394,6 +394,7 @@ jobs:
             "scene3d-actors.js",
             "scene3d-materials.js",
             "scene3d-stylized.js",
+            "scene3d-townscape.js",
             "scene3d-chunks.js",
             "scene3d-weather.js",
           ];
@@ -539,7 +540,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 四域动态音律、3D 受击剑气火花与零打字典藏版 V2.2"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 雾桥四域立体城邦、旋转风车水车与群山环谷典藏版 V2.3"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
@@ -585,7 +586,7 @@ jobs:
             "",
             "## 📦 验收产物",
             "",
-            `- **\`logos-web-playable-${shortSha}.zip\`**：含自托管 Three.js WebGL2 引擎、32 枚 \`.glb\` 3D 资产与 WebAssembly 字节码的完整离线可玩包。`,
+            `- **\`logos-web-playable-${shortSha}.zip\`**：含自托管 Three.js WebGL2 引擎、${report.artifact_sizes.models3d_glb_count} 枚 \`.glb\` 3D 资产与 WebAssembly 字节码的完整离线可玩包。`,
             `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`（${report.artifact_sizes.app_qjbc_bytes} B）与 \`app.pak\`（${report.artifact_sizes.app_pak_bytes} B）。`,
             "- 原生客户端（`Logos-Android-arm64` / `Logos-macOS-arm64`）由并行原生打包流水线自动追加至同一 Release。",
             "",

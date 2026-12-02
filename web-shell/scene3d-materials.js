@@ -108,7 +108,35 @@ export function createCobblestoneTextures(THREE) {
   classicMap.repeat.set(8, 8);
   classicMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { meadowMap, classicMap };
+  const pavingCanvas = document.createElement("canvas");
+  pavingCanvas.width = pavingCanvas.height = 256;
+  const pctx = pavingCanvas.getContext("2d");
+  pctx.fillStyle = "#9c947d";
+  pctx.fillRect(0, 0, 256, 256);
+
+  for (let r = 0; r < 8; r += 1) {
+    const shift = (r % 2) * 18;
+    for (let c = -1; c <= 7; c += 1) {
+      const x = c * 36 + shift + (rnd() - 0.5) * 2.5;
+      const y = r * 32 + (rnd() - 0.5) * 2.0;
+      const w = 31 + rnd() * 3;
+      const h = 27 + rnd() * 3;
+      const base = Math.floor(206 + rnd() * 32);
+      const warm = Math.floor(rnd() * 14);
+      pctx.fillStyle = `rgb(${base + warm}, ${base + Math.floor(warm * 0.4) - 6}, ${base - 24})`;
+      for (const ox of [0, 256, -256]) {
+        if (x + ox + w < 0 || x + ox > 256) continue;
+        roundRectFill(pctx, x + ox + 2, y + 2, w, h, 5);
+      }
+    }
+  }
+
+  const pavingMap = new THREE.CanvasTexture(pavingCanvas);
+  pavingMap.wrapS = pavingMap.wrapT = THREE.RepeatWrapping;
+  pavingMap.repeat.set(3, 3);
+  pavingMap.colorSpace = THREE.SRGBColorSpace;
+
+  return { meadowMap, classicMap, pavingMap };
 }
 
 export function createArenaRuneTexture(THREE) {
