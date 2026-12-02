@@ -330,7 +330,11 @@ export class SharedWarmWindowKit {
         varying float vPhase;
         void main() {
           vUv = uv;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec4 localPos = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            localPos = instanceMatrix * localPos;
+          #endif
+          vec4 wp = modelMatrix * localPos;
           vPhase = wp.x * 1.7 + wp.z * 2.3;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
@@ -351,9 +355,11 @@ export class SharedWarmWindowKit {
       `,
     });
 
-    this.eavesHaloMat = new THREE.SpriteMaterial({
+    this.eavesHaloMat = new THREE.PointsMaterial({
       map: glowTex,
       color: 0xffb84d,
+      size: 2.35,
+      sizeAttenuation: true,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -389,38 +395,65 @@ export class SharedWarmWindowKit {
     return tex;
   }
 
-  createForLandmark(spec) {
-    if (!spec?.districtId) return null;
+  createForChunkBuildings(buildings) {
+    if (!Array.isArray(buildings) || buildings.length === 0) return null;
+    const winBuildings = buildings.filter((b) => Boolean(b[5]));
+    if (winBuildings.length === 0) return null;
+
     const { THREE } = this;
     const root = new THREE.Group();
-    root.position.set(spec.x, 0, spec.z);
-    root.rotation.y = spec.yaw || 0;
+    const dummy = new THREE.Object3D();
+    const pivot = new THREE.Object3D();
+    const localPane = new THREE.Object3D();
+    pivot.add(localPane);
 
-    const r = Math.max(1.25, Math.min(2.15, (spec.scale || 2.8) * 0.56));
-    const slots = [
-      [-0.68, 1.48, r, 0],
-      [0.68, 1.48, r, 0],
-      [0, 2.32, r * 0.92, 0],
-      [r * 0.92, 1.48, 0, Math.PI * 0.5],
-    ];
-    for (const [lx, ly, lz, ry] of slots) {
-      const pane = new THREE.Mesh(this.paneGeo, this.paneMat);
-      pane.position.set(lx, ly, lz);
-      pane.rotation.y = ry;
-      root.add(pane);
-    }
+    const paneMatrices = [];
+    const haloPos = new Float32Array(winBuildings.length * 3);
 
-    const halo = new THREE.Sprite(this.eavesHaloMat);
-    halo.position.set(0, 1.75, r * 1.12);
-    halo.scale.setScalar(2.6);
-    root.add(halo);
+    winBuildings.forEach(([, bx, bz, bScale, bYaw], idx) => {
+      const r = Math.max(1.25, Math.min(2.15, (bScale || 2.8) * 0.56));
+      pivot.position.set(bx, 0, bz);
+      pivot.rotation.set(0, bYaw || 0, 0);
+      pivot.updateMatrixWorld(true);
+
+      for (const [lx, ly, lz, ry] of [
+        [-0.68, 1.48, r, 0],
+        [0.68, 1.48, r, 0],
+        [0, 2.32, r * 0.92, 0],
+        [r * 0.92, 1.48, 0, Math.PI * 0.5],
+      ]) {
+        localPane.position.set(lx, ly, lz);
+        localPane.rotation.set(0, ry, 0);
+        localPane.updateMatrixWorld(true);
+        paneMatrices.push(localPane.matrixWorld.clone());
+      }
+
+      dummy.position.set(0, 1.75, r * 1.1).applyMatrix4(pivot.matrixWorld);
+      haloPos[idx * 3] = dummy.position.x;
+      haloPos[idx * 3 + 1] = dummy.position.y;
+      haloPos[idx * 3 + 2] = dummy.position.z;
+    });
+
+    const paneInst = new THREE.InstancedMesh(this.paneGeo, this.paneMat, paneMatrices.length);
+    paneMatrices.forEach((m, i) => paneInst.setMatrixAt(i, m));
+    paneInst.instanceMatrix.needsUpdate = true;
+    paneInst.frustumCulled = false;
+    root.add(paneInst);
+
+    const haloGeo = new THREE.BufferGeometry();
+    haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPos, 3));
+    const haloPts = new THREE.Points(haloGeo, this.eavesHaloMat);
+    haloPts.frustumCulled = false;
+    root.add(haloPts);
+
+    root.visible = false;
     return root;
   }
 
   update(nowSec, windowGlow) {
     this.uniforms.uTime.value = nowSec;
     this.uniforms.uWindowGlow.value = windowGlow;
-    this.eavesHaloMat.opacity = windowGlow * 0.56;
+    this.eavesHaloMat.opacity = windowGlow * 0.62;
   }
 }
 

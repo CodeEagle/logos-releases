@@ -53,18 +53,26 @@ async function loadThreeModules(rev = "1") {
 
 export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine = null, rev = "1" }) {
   const { THREE, GLTFLoader, SkeletonUtils } = await loadThreeModules(rev);
+  const isMobile = Boolean(
+    window.matchMedia?.("(pointer: coarse)")?.matches ||
+      window.innerWidth <= 840 ||
+      /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
+  );
+  const maxNativeDpr = isMobile
+    ? Math.min(1.2, window.devicePixelRatio || 1)
+    : Math.min(1.6, window.devicePixelRatio || 1);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: !isMobile,
     alpha: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(maxNativeDpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -83,7 +91,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const sunLight = new THREE.DirectionalLight(0xfff6dc, 2.38);
   sunLight.position.set(-14, 24, 15);
-  sunLight.castShadow = true;
+  sunLight.castShadow = !isMobile;
   sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 68;
@@ -191,19 +199,17 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const atmosphereBlender = new DiurnalAtmosphereBlender(THREE);
   const windowKit = new SharedWarmWindowKit(THREE, glowTex);
   const fireflyKit = new SharedFireflyKit(THREE);
-  const rainCurtain = createGpuRainCurtain(THREE, 280);
-  const snowfall = createGpuSnowfall(THREE, 240);
-  const soaringBirds = createSoaringBirds(THREE, 7);
-  townGroup.add(rainCurtain.mesh);
-  townGroup.add(snowfall.mesh);
-  townGroup.add(soaringBirds.mesh);
+  const rainCurtain = createGpuRainCurtain(THREE, isMobile ? 110 : 260);
+  const snowfall = createGpuSnowfall(THREE, isMobile ? 96 : 220);
+  const soaringBirds = createSoaringBirds(THREE, isMobile ? 5 : 7);
+  townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh);
 
   const townscape = createTownscapeInfrastructure({
-    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached,
+    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile,
   });
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
-    glowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit,
+    glowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
   });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 11.6);
 
@@ -537,18 +543,28 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let fpsWindowStart = performance.now();
   let measuredFps = 60;
   let measuredDrawCalls = 0;
+  let qualityMode = "auto";
+  let adaptiveEco = false;
+
+  function resolveEffectiveTier(guestTier = "high") {
+    if (qualityMode === "eco" || guestTier === "eco" || adaptiveEco) return "eco";
+    if (qualityMode === "high") return "high";
+    return isMobile ? "mobile" : guestTier;
+  }
 
   function applyPerformanceTier(tier = "high", artStyle = "watercolor") {
-    const key = `${tier}_${artStyle}`;
+    const eff = resolveEffectiveTier(tier);
+    const key = `${eff}_${artStyle}`;
     if (key === currentPerfTier) return;
     currentPerfTier = key;
-    const isEco = tier === "eco";
-    renderer.setPixelRatio(isEco ? 1 : Math.min(1.65, window.devicePixelRatio || 1));
-    renderer.shadowMap.enabled = !isEco;
-    sunLight.castShadow = !isEco;
-    bridgeWarmLight.visible = !isEco;
-    if (combatTorchLight) combatTorchLight.visible = !isEco;
-    const showOutline = !isEco && artStyle !== "miniature_pbr";
+    const useShadows = eff === "high";
+    const targetDpr = eff === "eco" ? (isMobile ? 0.92 : 1.0) : eff === "mobile" ? maxNativeDpr : Math.min(1.6, window.devicePixelRatio || 1);
+    renderer.setPixelRatio(targetDpr);
+    renderer.shadowMap.enabled = useShadows;
+    sunLight.castShadow = useShadows;
+    bridgeWarmLight.visible = useShadows;
+    if (combatTorchLight) combatTorchLight.visible = useShadows;
+    const showOutline = eff !== "eco" && artStyle !== "miniature_pbr";
     townPlayerActor?.setOutlineVisible(showOutline);
     combatPlayerActor?.setOutlineVisible(showOutline);
     combatEnemyActor?.setOutlineVisible(showOutline);
@@ -560,9 +576,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const hour = optics?.hour ?? 16;
     const weather = optics?.weather ?? "clear";
     const artStyle = optics?.artStyle ?? "watercolor";
-    const perfTier = optics?.perfTier ?? "high";
     currentArtStyle = artStyle;
-    applyPerformanceTier(perfTier, artStyle);
+    applyPerformanceTier(optics?.perfTier ?? "high", artStyle);
     atmosphereBlender.setTarget(artStyle, hour, weather);
   }
 
@@ -711,7 +726,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     if (latestSnapshot?.layout === "hidden") return;
 
     const optics = latestSnapshot?.optics;
-    const isEco = optics?.perfTier === "eco";
+    const effTier = resolveEffectiveTier(optics?.perfTier || "high");
+    const isEco = effTier === "eco";
     const weather = optics?.weather || "clear";
 
     matPool.uniforms.uTime.value = nowSec;
@@ -877,16 +893,26 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
     fpsFrameCount += 1;
     const elapsedMs = now - fpsWindowStart;
-    if (elapsedMs >= 500) {
+    if (elapsedMs >= 800) {
       measuredFps = Math.min(120, Math.max(1, Math.round((fpsFrameCount * 1000) / elapsedMs)));
       fpsFrameCount = 0;
       fpsWindowStart = now;
+      if (qualityMode === "auto" && measuredFps < 42 && !adaptiveEco) {
+        adaptiveEco = true;
+        applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+      }
     }
   }
   requestAnimationFrame(animate);
 
   return {
     resize,
+    cycleQualityMode() {
+      qualityMode = qualityMode === "auto" ? "high" : qualityMode === "high" ? "eco" : "auto";
+      adaptiveEco = false;
+      applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+      return qualityMode;
+    },
     addOrbitDelta(dyaw, dpitch, dzoom) {
       pendingInput.cameraYawDelta += dyaw;
       pendingInput.cameraPitchDelta += dpitch;
@@ -914,7 +940,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       latestSnapshot = snapshot;
       if (snapshot?.optics) {
         applyAtmosphereAndStyle(snapshot.optics);
-        updateOpticsDomOverlay(opticsEls, snapshot.optics, snapshot.layout);
+        const eff = resolveEffectiveTier(snapshot.optics.perfTier);
+        const safeOptics = eff !== "high" ? { ...snapshot.optics, perfTier: "eco", aperture: "f11" } : snapshot.optics;
+        updateOpticsDomOverlay(opticsEls, safeOptics, snapshot.layout);
       }
       if (snapshot?.town) syncTownActors(snapshot.town);
       if (snapshot?.combat && snapshot.stageMode === "combat") syncCombatStage(snapshot.combat);

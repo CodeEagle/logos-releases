@@ -540,7 +540,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 雾桥四域立体城邦、旋转风车水车与群山环谷典藏版 V2.3"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 雾桥立体城邦全合批与手机端 60FPS 丝滑满帧典藏版 V2.4"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

@@ -118,7 +118,6 @@
         border-radius: 50%;
         cursor: pointer;
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-        backdrop-filter: blur(4px);
       }
       #satchel-toggle:hover {
         background: rgba(68, 42, 24, 0.95);
@@ -341,6 +340,7 @@
         </div>
         <div class="satchel-row">
           <button id="btn-mute" class="btn" type="button">🔊 音景+语音开</button>
+          <button id="btn-quality" class="btn" type="button">⚡ 画质: 自适应</button>
           <button id="btn-export-save" class="btn" type="button">导出存档</button>
           <button id="btn-import-save" class="btn" type="button">导入存档</button>
           <input id="save-import-input" type="file" accept="application/json,.json" hidden />
@@ -405,7 +405,14 @@
       const satchelToggle = document.getElementById("satchel-toggle");
       const satchelDrawer = document.getElementById("satchel-drawer");
       const btnMute = document.getElementById("btn-mute");
+      const btnQuality = document.getElementById("btn-quality");
       const btnExportSave = document.getElementById("btn-export-save");
+      const IS_MOBILE_SHELL = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 840 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""));
+      if (IS_MOBILE_SHELL) {
+        const cappedHudDpr = Math.min(2, window.devicePixelRatio || 1);
+        window.__pocketBrowserDevicePixelRatio = () => cappedHudDpr;
+        try { Object.defineProperty(window, "devicePixelRatio", { get: () => cappedHudDpr, configurable: true }); } catch {}
+      }
       const btnImportSave = document.getElementById("btn-import-save");
       const saveImportInput = document.getElementById("save-import-input");
       const btnReset = document.getElementById("btn-reset");
@@ -545,6 +552,11 @@
         }
         btnMute.textContent = speechEnabled ? "🔊 音景+语音开" : "🔇 音景+语音关";
         speechStatus.textContent = speechEnabled ? "🔊 奇幻音景与四语配音就绪" : "🔇 已静音（仅字幕模式）";
+      });
+
+      btnQuality?.addEventListener("click", () => {
+        const m = scene3dEngine?.cycleQualityMode?.() || "auto";
+        btnQuality.textContent = m === "high" ? "✨ 画质: 极致光影" : m === "eco" ? "🔋 画质: 极速省电" : "⚡ 画质: 自适应";
       });
 
       btnExportSave.addEventListener("click", () => {

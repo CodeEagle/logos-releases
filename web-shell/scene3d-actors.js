@@ -191,8 +191,8 @@ export class RiggedActorInstance {
   }
 
   updateWithLod(dt, distSq, ecoMode = false) {
-    if (distSq > 576) return;
-    if (ecoMode || distSq > 144) {
+    if (distSq > (ecoMode ? 225 : 400)) return;
+    if (ecoMode || distSq > 81) {
       this.lodAccumDt += dt;
       this.lodTick = (this.lodTick + 1) & 3;
       if (this.lodTick !== 0) return;
@@ -491,7 +491,7 @@ export const FACTION_HEX = {
   zh: 0x38bdf8,
 };
 
-export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool) {
+export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool, castShadows = true) {
   if (!proto || transforms.length === 0) return;
   const subMeshes = [];
   proto.updateMatrixWorld(true);
@@ -508,8 +508,8 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
   const combined = new THREE.Matrix4();
   for (const sub of subMeshes) {
     const im = new THREE.InstancedMesh(sub.geometry, sub.material, transforms.length);
-    im.castShadow = true;
-    im.receiveShadow = true;
+    im.castShadow = castShadows;
+    im.receiveShadow = castShadows;
     for (let i = 0; i < transforms.length; i += 1) {
       const [x, y, z, s, yaw] = transforms[i];
       dummy.position.set(x, y, z);

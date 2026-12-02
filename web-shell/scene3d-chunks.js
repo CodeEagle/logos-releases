@@ -304,6 +304,7 @@ export class ChunkedWorldStreamer {
     loadGlbCached,
     windowKit = null,
     fireflyKit = null,
+    isMobile = false,
   }) {
     this.THREE = THREE;
     this.parentGroup = parentGroup;
@@ -318,6 +319,7 @@ export class ChunkedWorldStreamer {
     this.loadGlbCached = loadGlbCached;
     this.windowKit = windowKit;
     this.fireflyKit = fireflyKit;
+    this.isMobile = Boolean(isMobile);
     this.spinningRotors = [];
 
     this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE, 6.2);
@@ -449,11 +451,11 @@ export class ChunkedWorldStreamer {
 
   syncActiveWindow(activeKeys, playerX = 0, playerZ = 9.5, visibleRadius = 11.6) {
     let desiredSet = null;
-    if (Array.isArray(activeKeys) && activeKeys.length > 0) {
+    if (!this.isMobile && Array.isArray(activeKeys) && activeKeys.length > 0) {
       desiredSet = new Set(activeKeys);
     }
-    const loadR = visibleRadius * 1.65;
-    const unloadR = visibleRadius * 2.0;
+    const loadR = visibleRadius * (this.isMobile ? 1.42 : 1.65);
+    const unloadR = visibleRadius * (this.isMobile ? 1.74 : 2.0);
 
     for (const entry of this.chunks.values()) {
       if (desiredSet) {
@@ -513,8 +515,7 @@ export class ChunkedWorldStreamer {
       group.add(tile);
     }
 
-    // 草叶与野花簇：自动避让中央御道、河滨步道与广场核心圈
-    const grassCount = 26;
+    const grassCount = this.isMobile ? 12 : 24;
     const gm = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, grassCount);
     const dummy = new THREE.Object3D();
     let seed = (entry.cx + 5) * 1973 + (entry.cz + 5) * 997;
@@ -524,7 +525,7 @@ export class ChunkedWorldStreamer {
     };
     let placed = 0;
     let guard = 0;
-    while (placed < grassCount && guard < 110) {
+    while (placed < grassCount && guard < 90) {
       guard += 1;
       const gx = entry.minX + 0.9 + rnd() * (CHUNK_SIZE - 1.8);
       const gz = entry.minZ + 0.9 + rnd() * (CHUNK_SIZE - 1.8);
@@ -543,25 +544,15 @@ export class ChunkedWorldStreamer {
     entry.grassMesh = gm;
 
     if (this.fireflyKit) {
-      entry.fireflies = this.fireflyKit.createChunkSwarm(entry, 28);
+      entry.fireflies = this.fireflyKit.createChunkSwarm(entry, this.isMobile ? 14 : 26);
       group.add(entry.fireflies.points);
     }
 
-    // 为区块内所有带窗建筑挂载傍晚暖黄木棂窗光
     if (this.windowKit && entry.spec?.buildings) {
-      for (const [bGlb, bx, bz, bScale, bYaw, hasWin] of entry.spec.buildings) {
-        if (!hasWin) continue;
-        const winNode = this.windowKit.createForLandmark({
-          districtId: bGlb,
-          x: bx,
-          z: bz,
-          scale: bScale,
-          yaw: bYaw,
-        });
-        if (winNode) {
-          group.add(winNode);
-          entry.warmWindows.push(winNode);
-        }
+      const batchedWin = this.windowKit.createForChunkBuildings(entry.spec.buildings);
+      if (batchedWin) {
+        group.add(batchedWin);
+        entry.warmWindows.push(batchedWin);
       }
     }
 
@@ -612,33 +603,43 @@ export class ChunkedWorldStreamer {
       );
       if (!entry.group) return;
 
+      const batchedBuildings = new Map();
       buildings.forEach(([glbPath, bx, bz, bScale, bYaw], bIdx) => {
         const proto = loadedMap.get(glbPath);
         if (!proto) return;
-        const inst = proto.clone(true);
-        inst.scale.setScalar(bScale);
-        inst.position.set(bx, 0, bz);
-        inst.rotation.y = bYaw || 0;
-        this.matPool.applyToObjectTree(inst);
-        this._registerSpinningSubmeshes(inst);
-
-        // 主地标（以及同街区附属屋舍）支持点击导航触发街区选中
-        if (spec.districtId && bIdx <= 2) {
-          inst.traverse((m) => {
-            if (m.isMesh) {
-              m.userData = { districtId: spec.districtId };
-              entry.clickMeshes.push(m);
-              if (entry.mounted) this.clickableTargets.push(m);
-            }
-          });
+        const hasRotor = glbPath.includes("windmill") || glbPath.includes("watermill");
+        const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
+        if (hasRotor || isPrimaryClickable) {
+          const inst = proto.clone(true);
+          inst.scale.setScalar(bScale);
+          inst.position.set(bx, 0, bz);
+          inst.rotation.y = bYaw || 0;
+          this.matPool.applyToObjectTree(inst, { castShadow: !this.isMobile, receiveShadow: !this.isMobile });
+          if (hasRotor) this._registerSpinningSubmeshes(inst);
+          if (isPrimaryClickable) {
+            inst.traverse((m) => {
+              if (m.isMesh) {
+                m.userData = { districtId: spec.districtId };
+                entry.clickMeshes.push(m);
+                if (entry.mounted) this.clickableTargets.push(m);
+              }
+            });
+          }
+          entry.group.add(inst);
+        } else {
+          if (!batchedBuildings.has(glbPath)) batchedBuildings.set(glbPath, []);
+          batchedBuildings.get(glbPath).push([bx, 0, bz, bScale, bYaw || 0]);
         }
-        entry.group.add(inst);
       });
+      for (const [bGlb, bTransforms] of batchedBuildings) {
+        addInstancedProto(this.THREE, entry.group, loadedMap.get(bGlb), bTransforms, this.matPool, !this.isMobile);
+      }
 
       for (const [propGlb, transforms] of propEntries) {
         const proto = loadedMap.get(propGlb);
         if (proto && transforms.length > 0) {
-          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool);
+          const isBigTree = !this.isMobile && propGlb.includes("tree_");
+          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree);
         }
       }
 
