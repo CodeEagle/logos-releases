@@ -79,11 +79,11 @@ const TOWN_BUILDING_PLACEMENTS = [
   { districtId: "well_plaza", key: "well_plaza", x: 0, z: 8.0, scale: 2.9, yaw: 0 },
   { districtId: "east_market", key: "market_yue", x: 13.8, z: 9.8, scale: 3.1, yaw: -0.45 },
   { districtId: "tavern", key: "tavern_red", x: -13.2, z: 9.6, scale: 3.3, yaw: 0.48 },
-  { districtId: "home", key: "home_wayfarer", x: -17.2, z: 17.4, scale: 3.4, yaw: 0.65 },
-  { districtId: "guild_hall", key: "guild_castle", x: 0, z: -12.0, scale: 2.35, yaw: 0 },
-  { districtId: "herb_clinic", key: "clinic_green", x: -13.6, z: -10.2, scale: 3.25, yaw: 0.4 },
-  { districtId: "washu_shrine", key: "shrine_washu", x: 13.8, z: -10.2, scale: 3.25, yaw: -0.4 },
-  { districtId: "shenzhou_temple", key: "temple_shenzhou", x: 15.2, z: -19.2, scale: 3.4, yaw: -0.55 },
+  { districtId: "blacksmith", key: "home_wayfarer", x: -17.2, z: 17.4, scale: 3.4, yaw: 0.65 },
+  { districtId: "guild", key: "guild_castle", x: 0, z: -12.0, scale: 2.35, yaw: 0 },
+  { districtId: "apothecary", key: "clinic_green", x: -13.6, z: -10.2, scale: 3.25, yaw: 0.4 },
+  { districtId: "cathedral", key: "shrine_washu", x: 13.8, z: -10.2, scale: 3.25, yaw: -0.4 },
+  { districtId: "camp", key: "temple_shenzhou", x: 15.2, z: -19.2, scale: 3.4, yaw: -0.55 },
   { districtId: "outpost", key: "outpost_tower", x: 0, z: -21.8, scale: 2.9, yaw: 0 },
 ];
 
