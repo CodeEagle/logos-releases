@@ -233,3 +233,63 @@ function roundRectFill(ctx, x, y, w, h, r) {
   ctx.closePath();
   ctx.fill();
 }
+
+const npcBillboardCache = new Map();
+const LANG_TAG_STYLE = {
+  en: { badge: "EN", bg: "#854d0e" },
+  yue: { badge: "粤", bg: "#9a3412" },
+  ja: { badge: "日", bg: "#065f46" },
+  zh: { badge: "汉", bg: "#1e40af" },
+};
+
+export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkPreview = "") {
+  const hasQuest = typeof barkPreview === "string" && barkPreview.startsWith("✦");
+  const isCleared = typeof barkPreview === "string" && barkPreview.startsWith("✓");
+  const key = `${label}|${lang}|${hasQuest ? "q" : isCleared ? "c" : "n"}`;
+  const hit = npcBillboardCache.get(key);
+  if (hit) return hit;
+
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 72;
+  const ctx = c.getContext("2d");
+
+  ctx.fillStyle = "rgba(20, 14, 10, 0.88)";
+  roundRectFill(ctx, 8, 16, 240, 44, 22);
+  ctx.strokeStyle = hasQuest ? "#fde047" : isCleared ? "#6ee7b7" : "#c89d46";
+  ctx.lineWidth = hasQuest ? 3 : 2;
+  ctx.beginPath();
+  ctx.moveTo(30, 16);
+  ctx.arcTo(248, 16, 248, 60, 22);
+  ctx.arcTo(248, 60, 8, 60, 22);
+  ctx.arcTo(8, 60, 8, 16, 22);
+  ctx.arcTo(8, 16, 248, 16, 22);
+  ctx.closePath();
+  ctx.stroke();
+
+  const ls = LANG_TAG_STYLE[lang] || LANG_TAG_STYLE.en;
+  ctx.fillStyle = ls.bg;
+  roundRectFill(ctx, 16, 23, 44, 30, 15);
+  ctx.fillStyle = "#fef9c3";
+  ctx.font = "bold 16px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(ls.badge, 38, 38);
+
+  const prefix = hasQuest ? "💬! " : isCleared ? "✓ " : "";
+  ctx.fillStyle = hasQuest ? "#fef08a" : "#fef3c7";
+  ctx.font = "bold 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`${prefix}${String(label || "居民").slice(0, 7)}`, 68, 38);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+  });
+  npcBillboardCache.set(key, mat);
+  return mat;
+}

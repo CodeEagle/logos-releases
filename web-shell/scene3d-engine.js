@@ -26,6 +26,7 @@ import {
   createCobblestoneTextures,
   createSoftGlowTexture,
   createWalnutWoodTexture,
+  getOrCreateNpcBillboardMaterial,
   updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import {
@@ -610,6 +611,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           halo.rotation.x = -Math.PI / 2;
           halo.position.y = 0.03;
           actor.group.add(halo);
+          const tagSprite = new THREE.Sprite(
+            getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview),
+          );
+          tagSprite.position.set(0, 2.35, 0);
+          tagSprite.scale.set(2.35, 0.66, 1);
+          tagSprite.userData = { npcId: npc.id };
+          clickableTargets.push(tagSprite);
+          actor.group.add(tagSprite);
+          actor.tagSprite = tagSprite;
           actor.group.traverse((m) => {
             if (m.isMesh) {
               m.userData = { npcId: npc.id };
@@ -625,6 +635,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         actor.group.position.set(npc.x, npc.y || 0, npc.z);
         actor.group.rotation.y = npc.yaw;
         actor.play(npc.clip || "Idle_A", 0.18);
+        if (actor.tagSprite) {
+          actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview);
+        }
       }
     }
 

@@ -87,11 +87,14 @@ export class ChunkedWorldStreamer {
       vertexShader: `
         uniform float uTime;
         varying float vH;
+        varying float vSeed;
         void main() {
           vH = clamp(position.y / 0.58, 0.0, 1.0);
           vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          vSeed = fract(sin(wb.x * 12.9898 + wb.z * 78.233) * 43758.5453);
           vec3 p = position;
-          p.x += sin(uTime * 2.4 + wb.x * 0.35 + wb.z * 0.28) * 0.15 * vH * vH;
+          p.x += sin(uTime * 2.4 + wb.x * 0.35 + wb.z * 0.28) * 0.16 * vH * vH;
+          p.z += cos(uTime * 1.9 + wb.z * 0.31) * 0.06 * vH * vH;
           gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
         }
       `,
@@ -99,8 +102,15 @@ export class ChunkedWorldStreamer {
         uniform vec3 uTipColor;
         uniform vec3 uBaseColor;
         varying float vH;
+        varying float vSeed;
         void main() {
-          gl_FragColor = vec4(mix(uBaseColor, uTipColor, vH), 1.0);
+          vec3 tip = uTipColor;
+          if (vSeed > 0.84) {
+            tip = mix(tip, vec3(1.0, 0.94, 0.48), smoothstep(0.68, 0.98, vH));
+          } else if (vSeed > 0.74) {
+            tip = mix(tip, vec3(0.98, 0.78, 0.90), smoothstep(0.70, 0.98, vH));
+          }
+          gl_FragColor = vec4(mix(uBaseColor, tip, vH), 1.0);
         }
       `,
     });
