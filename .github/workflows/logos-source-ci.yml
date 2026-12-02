@@ -244,19 +244,25 @@ jobs:
             shift
             echo "=== Running ${step_name} ==="
             if ! "$@" > "../stage-meta/step.log" 2>&1; then
-              cat "../stage-meta/step.log"
-              node -e '
-                const fs = require("node:fs");
-                const tail = fs.readFileSync("../stage-meta/step.log", "utf8").slice(-3500);
-                fs.writeFileSync("../stage-meta/ci-report.json", JSON.stringify({
-                  status: "failed",
-                  stage: process.argv[1],
-                  source_sha: process.env.SOURCE_SHA,
-                  run_url: process.env.RUN_URL,
-                  diagnostics: tail,
-                }, null, 2));
-              ' "$step_name"
-              exit 1
+              if grep -qE "EFAULT|EBUSY|EPERM" "../stage-meta/step.log"; then
+                echo "Detected transient Windows NTFS junction lock during ${step_name}; cleaning node_modules and retrying..."
+                rm -rf node_modules && sleep 1
+              fi
+              if ! "$@" > "../stage-meta/step.log" 2>&1; then
+                cat "../stage-meta/step.log"
+                node -e '
+                  const fs = require("node:fs");
+                  const tail = fs.readFileSync("../stage-meta/step.log", "utf8").slice(-3500);
+                  fs.writeFileSync("../stage-meta/ci-report.json", JSON.stringify({
+                    status: "failed",
+                    stage: process.argv[1],
+                    source_sha: process.env.SOURCE_SHA,
+                    run_url: process.env.RUN_URL,
+                    diagnostics: tail,
+                  }, null, 2));
+                ' "$step_name"
+                exit 1
+              fi
             fi
             cat "../stage-meta/step.log"
           }
