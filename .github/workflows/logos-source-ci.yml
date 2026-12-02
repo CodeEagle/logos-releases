@@ -222,19 +222,20 @@ jobs:
           };
           const fsImportRe = /(import\s*\{[\s\S]*?)\brmSync\b([\s\S]*?\}\s*from\s*["']node:fs["'];?)/;
           const safeHelper = [
+            'import * as _rawFs from "node:fs";',
             'import { spawnSync as _rmSpawnSync } from "node:child_process";',
-            'function rmSync(p: any, opts?: any): void {',
+            'function rmSync(p, opts) {',
             '  const s = String(p);',
             '  if (process.platform === "win32") {',
-            '    let st: any; try { st = lstatSync(s); } catch { return; }',
+            '    let st; try { st = _rawFs.lstatSync(s); } catch { return; }',
             '    if (st.isDirectory() || st.isSymbolicLink()) {',
             '      _rmSpawnSync("cmd.exe", ["/d", "/s", "/c", "rmdir", "/s", "/q", s], { stdio: "ignore" });',
-            '      if (!existsSync(s)) return;',
+            '      if (!_rawFs.existsSync(s)) return;',
             '    } else {',
-            '      try { unlinkSync(s); return; } catch {}',
+            '      try { _rawFs.unlinkSync(s); return; } catch {}',
             '    }',
             '  }',
-            '  try { _rawRmSync(p, opts); } catch (e: any) { if (!opts?.force && e?.code !== "ENOENT") throw e; }',
+            '  try { _rawRmSync(p, opts); } catch (e) { if (!(opts && opts.force) && (!e || e.code !== "ENOENT")) throw e; }',
             '}',
           ].join("\n");
           let patchedCount = 0;
