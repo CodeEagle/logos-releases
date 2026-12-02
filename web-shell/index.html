@@ -276,8 +276,8 @@
       <header id="topbar">
         <div class="brand">
           <span class="brand-title">言灵大陆：异乡旅人</span>
-          <span id="meta-badge" class="badge">3D 微缩移轴 ARPG</span>
-          <span id="speech-status" class="speech-pill">🔊 四语 TTS · WASD 行走 · 拖拽旋转镜头</span>
+          <span id="meta-badge" class="badge">吉卜力水彩 3D ARPG</span>
+          <span id="speech-status" class="speech-pill">🎐 听风拾语 · WASD 漫游 · 点选 3D 语灵风铃</span>
         </div>
         <div class="controls">
           <button class="btn hide-mobile" data-vp="phone" type="button">手机竖屏</button>
@@ -662,11 +662,19 @@
         return URL.createObjectURL(new Blob([patched], { type: "application/wasm" }));
       }
 
-      // 将软件光栅中的 #010302 (R=1, G=3, B=2) 视窗镂空色键转为 alpha=0 透明通道
+      // 零分配缓存视图 + 帧指纹脏检测：当上层 HUD 静止无变化时跳过整幅色键扫描与 putImageData 带宽上传
       function installChromaTransparentDraw(runtime) {
         const hostObj = runtime.host;
         if (!hostObj || typeof hostObj.draw !== "function") return;
         const CHROMA_U32_LE = 0xff020301 >>> 0;
+        let cachedImageBuf = null;
+        let cachedImageU32 = null;
+        let cachedWasmBuf = null;
+        let cachedWasmPtr = 0;
+        let cachedWasmLen = 0;
+        let cachedWasmU32 = null;
+        let lastFrameHash = -1;
+
         hostObj.draw = function patchedTransparentDraw() {
           if (this.headless) {
             this.system?.childFrame(this);
@@ -678,16 +686,37 @@
             ? this.logicalWidth * this.logicalHeight * this.scale * this.scale * 4
             : this.exports.web_pixels_len(this.host);
           if (!pointer || length !== this.imageData.data.length) return;
-          this.imageData.data.set(new Uint8ClampedArray(this.exports.memory.buffer, pointer, length));
-          const u32 = new Uint32Array(
-            this.imageData.data.buffer,
-            this.imageData.data.byteOffset,
-            this.imageData.data.byteLength >>> 2,
-          );
-          for (let i = 0; i < u32.length; i += 1) {
-            if (u32[i] === CHROMA_U32_LE) {
-              u32[i] = 0;
-            }
+
+          const memBuf = this.exports.memory.buffer;
+          if (memBuf !== cachedWasmBuf || pointer !== cachedWasmPtr || length !== cachedWasmLen) {
+            cachedWasmBuf = memBuf;
+            cachedWasmPtr = pointer;
+            cachedWasmLen = length;
+            cachedWasmU32 = new Uint32Array(memBuf, pointer, length >>> 2);
+          }
+          if (this.imageData.data.buffer !== cachedImageBuf) {
+            cachedImageBuf = this.imageData.data.buffer;
+            cachedImageU32 = new Uint32Array(
+              cachedImageBuf,
+              this.imageData.data.byteOffset,
+              this.imageData.data.byteLength >>> 2,
+            );
+          }
+
+          const n = cachedWasmU32.length;
+          let h = 2166136261;
+          const stride = Math.max(1, (n / 1024) | 0);
+          for (let s = 0; s < n; s += stride) {
+            h = Math.imul(h ^ cachedWasmU32[s], 16777619) | 0;
+          }
+          if (h === lastFrameHash && latestHudImageData === this.imageData) {
+            return;
+          }
+          lastFrameHash = h;
+
+          for (let i = 0; i < n; i += 1) {
+            const px = cachedWasmU32[i];
+            cachedImageU32[i] = px === CHROMA_U32_LE ? 0 : px;
           }
           latestHudImageData = this.imageData;
           this.context.putImageData(this.imageData, 0, 0);

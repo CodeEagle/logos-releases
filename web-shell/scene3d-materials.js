@@ -1,33 +1,32 @@
 /**
- * 言灵大陆 · WebGL2 微缩拟物 PBR 贴图与移轴光学滤镜库 (`web-shell/scene3d-materials.js`)
+ * 言灵大陆 · WebGL2 吉卜力水彩草甸石径贴图与低开销移轴光学滤镜库 (`web-shell/scene3d-materials.js`)
  *
- * 生成：
- * 1. 胡桃木微缩沙盘底座木纹贴图 (`createWalnutWoodTexture`)
- * 2. 雾桥青苔鹅卵石路面反照率 + 凹凸高度贴图 (`createCobblestoneTextures`)
- * 3. 演武台玄武岩烫金/秘银言灵法阵贴图 (`createArenaRuneTexture`)
- * 4. 暖色纸灯笼 / 火把柔光精灵贴图 (`createSoftGlowTexture`)
- * 5. 基于硬件合成器的移轴浅景深 (`f/1.8 · f/4.0 · f/11`) 与 IOR=1.54 水晶放大镜更新器
+ * 优化要点：
+ * 1. 新增 `createGhibliMeadowCobbleTexture`：手绘青翠苔草与暖米色石板交织的水彩地面贴图；
+ * 2. 将程序化贴图分辨率从 512x512 精简至 256x256（显存占用立降 75%，配合赛璐珞着色器反而更具手绘柔和笔触）；
+ * 3. `updateOpticsDomOverlay`：在 `perfTier === "eco"` 或 `f/11` 时彻底关闭 CSS `backdrop-filter`，避免移动端双层高斯模糊合成开销；
+ *    仅在参数实际变化时写入 DOM style，消除每帧重复样式重算。
  */
 
 export function createWalnutWoodTexture(THREE) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, "#2b190f");
-  grad.addColorStop(0.5, "#3a2214");
-  grad.addColorStop(1, "#22130b");
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, "#3b2416");
+  grad.addColorStop(0.5, "#4d2f1c");
+  grad.addColorStop(1, "#2b190f");
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 180; i += 1) {
-    const y = (i / 180) * 512;
-    ctx.strokeStyle = i % 3 === 0 ? "rgba(18, 9, 4, 0.34)" : "rgba(92, 56, 32, 0.18)";
-    ctx.lineWidth = 1 + (i % 4) * 0.7;
+  for (let i = 0; i < 90; i += 1) {
+    const y = (i / 90) * 256;
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(24, 12, 6, 0.32)" : "rgba(120, 76, 44, 0.2)";
+    ctx.lineWidth = 1 + (i % 3) * 0.6;
     ctx.beginPath();
-    for (let x = 0; x <= 512; x += 32) {
-      const wave = Math.sin(x * 0.02 + i * 0.35) * 5;
+    for (let x = 0; x <= 256; x += 24) {
+      const wave = Math.sin(x * 0.04 + i * 0.35) * 3;
       if (x === 0) ctx.moveTo(x, y + wave);
       else ctx.lineTo(x, y + wave);
     }
@@ -42,18 +41,18 @@ export function createWalnutWoodTexture(THREE) {
 }
 
 export function createCobblestoneTextures(THREE) {
-  const albedo = document.createElement("canvas");
-  const bump = document.createElement("canvas");
-  albedo.width = bump.width = 512;
-  albedo.height = bump.height = 512;
-  const actx = albedo.getContext("2d");
-  const bctx = bump.getContext("2d");
+  const ghibliCanvas = document.createElement("canvas");
+  const classicCanvas = document.createElement("canvas");
+  ghibliCanvas.width = classicCanvas.width = 256;
+  ghibliCanvas.height = classicCanvas.height = 256;
+  const gctx = ghibliCanvas.getContext("2d");
+  const cctx = classicCanvas.getContext("2d");
 
-  // 青苔泥缝底色
-  actx.fillStyle = "#2b3329";
-  actx.fillRect(0, 0, 512, 512);
-  bctx.fillStyle = "#181818";
-  bctx.fillRect(0, 0, 512, 512);
+  // 吉卜力底色：手绘春草绿茵；微缩底座底色：深青苔泥缝
+  gctx.fillStyle = "#4d8b46";
+  gctx.fillRect(0, 0, 256, 256);
+  cctx.fillStyle = "#2b3329";
+  cctx.fillRect(0, 0, 256, 256);
 
   let seed = 4217;
   const rnd = () => {
@@ -61,68 +60,81 @@ export function createCobblestoneTextures(THREE) {
     return seed / 4294967296;
   };
 
-  const rows = 12;
-  const cols = 10;
-  const cellH = 512 / rows;
-  const cellW = 512 / cols;
+  // 吉卜力水彩草地深浅笔触斑块
+  for (let i = 0; i < 48; i += 1) {
+    const px = rnd() * 256;
+    const py = rnd() * 256;
+    const pr = 16 + rnd() * 28;
+    gctx.fillStyle = i % 2 === 0 ? "rgba(116, 184, 76, 0.36)" : "rgba(52, 118, 58, 0.30)";
+    gctx.beginPath();
+    gctx.arc(px, py, pr, 0, Math.PI * 2);
+    gctx.fill();
+  }
+
+  const rows = 8;
+  const cols = 7;
+  const cellH = 256 / rows;
+  const cellW = 256 / cols;
 
   for (let r = 0; r < rows; r += 1) {
     const rowShift = (r % 2) * (cellW * 0.5);
     for (let c = -1; c <= cols; c += 1) {
-      const cx = c * cellW + rowShift + (rnd() - 0.5) * 4;
-      const cy = r * cellH + (rnd() - 0.5) * 3;
-      const w = cellW * (0.82 + rnd() * 0.1);
-      const h = cellH * (0.78 + rnd() * 0.12);
-      const shade = Math.floor(82 + rnd() * 42);
-      const warm = Math.floor((rnd() - 0.45) * 14);
-      const moss = rnd() > 0.78;
+      const cx = c * cellW + rowShift + (rnd() - 0.5) * 3;
+      const cy = r * cellH + (rnd() - 0.5) * 2;
+      const w = cellW * (0.72 + rnd() * 0.12);
+      const h = cellH * (0.68 + rnd() * 0.14);
+      const shade = Math.floor(86 + rnd() * 38);
+      const warm = Math.floor((rnd() - 0.4) * 16);
 
-      actx.fillStyle = moss
-        ? `rgb(${shade - 10}, ${shade + 8}, ${shade - 12})`
-        : `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 4})`;
-      bctx.fillStyle = `rgb(${185 + Math.floor(rnd() * 55)}, ${185 + Math.floor(rnd() * 55)}, ${185 + Math.floor(rnd() * 55)})`;
+      cctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 4})`;
+      // 吉卜力暖米灰手绘踏脚石（留出更多翠绿草缝）
+      const gStone = rnd() > 0.28;
+      const gs = Math.floor(178 + rnd() * 36);
+      gctx.fillStyle = `rgb(${gs + 10}, ${gs + 6}, ${gs - 10})`;
 
-      for (const ox of [0, 512, -512]) {
-        if (cx + ox + w < 0 || cx + ox > 512) continue;
-        roundRectFill(actx, cx + ox + 2, cy + 2, w, h, 7);
-        roundRectFill(bctx, cx + ox + 3, cy + 3, w - 2, h - 2, 7);
+      for (const ox of [0, 256, -256]) {
+        if (cx + ox + w < 0 || cx + ox > 256) continue;
+        roundRectFill(cctx, cx + ox + 2, cy + 2, w, h, 5);
+        if (gStone) {
+          roundRectFill(gctx, cx + ox + 4, cy + 4, w * 0.84, h * 0.82, 6);
+        }
       }
     }
   }
 
-  const map = new THREE.CanvasTexture(albedo);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(9, 9);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  const ghibliMap = new THREE.CanvasTexture(ghibliCanvas);
+  ghibliMap.wrapS = ghibliMap.wrapT = THREE.RepeatWrapping;
+  ghibliMap.repeat.set(8, 8);
+  ghibliMap.colorSpace = THREE.SRGBColorSpace;
 
-  const bumpMap = new THREE.CanvasTexture(bump);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(9, 9);
+  const classicMap = new THREE.CanvasTexture(classicCanvas);
+  classicMap.wrapS = classicMap.wrapT = THREE.RepeatWrapping;
+  classicMap.repeat.set(8, 8);
+  classicMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { map, bumpMap };
+  return { ghibliMap, classicMap };
 }
 
 export function createArenaRuneTexture(THREE) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d");
 
-  const bg = ctx.createRadialGradient(256, 256, 24, 256, 256, 256);
-  bg.addColorStop(0, "#1c2230");
-  bg.addColorStop(0.65, "#121620");
-  bg.addColorStop(1, "#0a0d14");
+  const bg = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+  bg.addColorStop(0, "#27364f");
+  bg.addColorStop(0.65, "#1b2538");
+  bg.addColorStop(1, "#111827");
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
   ctx.save();
-  ctx.translate(256, 256);
+  ctx.translate(128, 128);
   for (const [r, stroke, width] of [
-    [224, "rgba(180, 138, 62, 0.72)", 5],
-    [206, "rgba(56, 189, 248, 0.45)", 2],
-    [152, "rgba(245, 158, 11, 0.55)", 3],
-    [88, "rgba(96, 165, 250, 0.5)", 2.5],
+    [112, "rgba(250, 204, 21, 0.72)", 3],
+    [102, "rgba(56, 189, 248, 0.48)", 1.5],
+    [76, "rgba(245, 158, 11, 0.55)", 2],
+    [44, "rgba(110, 231, 183, 0.55)", 1.8],
   ]) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = width;
@@ -130,94 +142,71 @@ export function createArenaRuneTexture(THREE) {
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
   }
-
-  // 16 道星盘言灵刻度线
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i * Math.PI) / 8;
-    ctx.strokeStyle = i % 4 === 0 ? "rgba(251, 191, 36, 0.75)" : "rgba(148, 163, 184, 0.28)";
-    ctx.lineWidth = i % 4 === 0 ? 3 : 1.5;
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i * Math.PI) / 6;
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(251, 191, 36, 0.72)" : "rgba(148, 163, 184, 0.28)";
+    ctx.lineWidth = i % 3 === 0 ? 2 : 1;
     ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 88, Math.sin(a) * 88);
-    ctx.lineTo(Math.cos(a) * 222, Math.sin(a) * 222);
+    ctx.moveTo(Math.cos(a) * 44, Math.sin(a) * 44);
+    ctx.lineTo(Math.cos(a) * 110, Math.sin(a) * 110);
     ctx.stroke();
   }
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
   return tex;
 }
 
 export function createSoftGlowTexture(THREE) {
   const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
+  c.width = 64;
+  c.height = 64;
   const ctx = c.getContext("2d");
-  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
-  g.addColorStop(0, "rgba(255, 250, 225, 1)");
-  g.addColorStop(0.35, "rgba(251, 191, 36, 0.68)");
+  const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+  g.addColorStop(0, "rgba(255, 252, 235, 1)");
+  g.addColorStop(0.38, "rgba(251, 191, 36, 0.65)");
   g.addColorStop(1, "rgba(251, 191, 36, 0)");
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-export function createStudioEnvironmentTexture(THREE, renderer) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x1e293b);
-
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(20, 24, 16),
-    new THREE.MeshBasicMaterial({ color: 0x3b5278, side: THREE.BackSide }),
-  );
-  envScene.add(skyDome);
-
-  const warmKey = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 10),
-    new THREE.MeshBasicMaterial({ color: 0xffedd5, side: THREE.DoubleSide }),
-  );
-  warmKey.position.set(-8, 11, 8);
-  warmKey.lookAt(0, 0, 0);
-  envScene.add(warmKey);
-
-  const coolRim = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 8),
-    new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide }),
-  );
-  coolRim.position.set(9, 7, -9);
-  coolRim.lookAt(0, 0, 0);
-  envScene.add(coolRim);
-
-  const target = pmrem.fromScene(envScene, 0.04);
-  pmrem.dispose();
-  return target.texture;
-}
+let lastOpticsSig = "";
 
 export function updateOpticsDomOverlay(els, optics, layout) {
   if (!els?.root) return;
+  const eco = optics?.perfTier === "eco";
+  const ap = eco ? "f11" : optics?.aperture || "f4.0";
+  const loupe = !eco && Boolean(optics?.loupeActive);
+  const lx = Math.round((optics?.loupeNormalizedX ?? 0.72) * 100);
+  const ly = Math.round((optics?.loupeNormalizedY ?? 0.38) * 100);
+  const sig = `${layout}|${ap}|${loupe ? 1 : 0}|${lx}|${ly}`;
+  if (sig === lastOpticsSig) return;
+  lastOpticsSig = sig;
+
   if (layout === "hidden") {
     els.root.style.display = "none";
     return;
   }
   els.root.style.display = "block";
-  const ap = optics?.aperture || "f1.8";
-  const blurPx = ap === "f1.8" ? 9.5 : ap === "f4.0" ? 4.8 : 0;
-  const bandPct = ap === "f1.8" ? 24 : ap === "f4.0" ? 16 : 0;
+  const blurPx = ap === "f1.8" ? 7.5 : ap === "f4.0" ? 3.5 : 0;
+  const bandPct = ap === "f1.8" ? 20 : ap === "f4.0" ? 13 : 0;
 
   if (els.topBlur && els.bottomBlur) {
     if (blurPx <= 0) {
-      els.topBlur.style.opacity = "0";
-      els.bottomBlur.style.opacity = "0";
+      els.topBlur.style.display = "none";
+      els.bottomBlur.style.display = "none";
     } else {
+      els.topBlur.style.display = "block";
+      els.bottomBlur.style.display = "block";
       els.topBlur.style.opacity = "1";
       els.bottomBlur.style.opacity = "1";
       els.topBlur.style.height = `${bandPct}%`;
       els.bottomBlur.style.height = `${bandPct}%`;
-      const f = `blur(${blurPx}px) saturate(1.14)`;
+      const f = `blur(${blurPx}px) saturate(1.12)`;
       els.topBlur.style.backdropFilter = f;
       els.topBlur.style.webkitBackdropFilter = f;
       els.bottomBlur.style.backdropFilter = f;
@@ -226,14 +215,14 @@ export function updateOpticsDomOverlay(els, optics, layout) {
   }
 
   if (els.loupe) {
-    if (optics?.loupeActive) {
+    if (loupe) {
+      els.loupe.style.display = "block";
       els.loupe.style.opacity = "1";
-      const lx = Math.round((optics.loupeNormalizedX ?? 0.72) * 100);
-      const ly = Math.round((optics.loupeNormalizedY ?? 0.38) * 100);
       els.loupe.style.left = `${lx}%`;
       els.loupe.style.top = `${ly}%`;
     } else {
       els.loupe.style.opacity = "0";
+      els.loupe.style.display = "none";
     }
   }
 }

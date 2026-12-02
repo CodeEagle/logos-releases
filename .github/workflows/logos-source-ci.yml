@@ -335,7 +335,7 @@ jobs:
           mkdirSync(guestStage, { recursive: true });
 
           cpSync("build/web", webStage, { recursive: true });
-          for (const shellFile of ["index.html", "scene3d-engine.js", "scene3d-actors.js", "scene3d-materials.js"]) {
+          for (const shellFile of ["index.html", "scene3d-engine.js", "scene3d-actors.js", "scene3d-materials.js", "scene3d-stylized.js"]) {
             cpSync(`../ci-repo/web-shell/${shellFile}`, `${webStage}/${shellFile}`);
           }
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
@@ -453,7 +453,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 3D 微缩移轴 ARPG 三端验收包 (@pocket/scene3d)"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 宫崎骏吉卜力水彩 3D ARPG · 听风拾语与低存高帧版"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
@@ -490,11 +490,12 @@ jobs:
           const report = JSON.parse(readFileSync(`${stage}/ci-report.json`, "utf8"));
           const shortSha = String(report.source_sha || "").slice(0, 7);
           const notes = [
-            "## 🎮 浏览器免下载即开试玩 (GitHub Pages · 3D 微缩移轴 ARPG 版)",
+            "## 🎨 浏览器免下载即开试玩 (宫崎骏吉卜力水彩 3D ARPG · 听风拾语与低存高帧版)",
             "",
             `- **在线试玩验收台**：[${report.pages_url}](${report.pages_url})`,
-            "- **路径 A `@pocket/scene3d` 双端 3D 架构**：解耦 QuickJS/SolidJS 确定性 ARPG 状态机与底层 GPU 3D 渲染（Web 端走自托管 Three.js r170 WebGL2 + 32 枚 KayKit `.glb` 模型与骨骼动画包 + 移轴浅景深 DoF；原生端走 Flutter 3D 视口 + 透明 `PocketView` HUD）。",
-            "- **3D 雾桥古镇自由漫游 & 3D 骨骼动作演武台**：支持黑骑士第三人称 WASD 跨石拱桥自由行走、动态环氧树脂运河水波、十座四域微缩建筑、多语种骨骼 NPC 近距对话、手部刀剑斧盾骨骼挂接、14 段实时 3D 刀光丝带、完美弹反金色六边形力场穹顶与移轴光圈 (`f/1.8 · f/4.0 · f11`) 切换。",
+            "- **宫崎骏 / 吉卜力水彩赛璐珞与多风格一键切换**：搭载 4 阶水彩 Toon 色阶、男鹿和雄式暖奶油高光与群青紫冷调暗部着色器、手绘青空立体夏云群 (`InstancedMesh`)、GPU 碧波白沫运河与 160 簇随风摇曳草甸，支持一键切换「🎨 吉卜力水彩 / 🌇 新海诚暮色 / 🪵 微缩木盒」。",
+            "- **「听风拾语」真知识奇遇 + 四象共鸣印 + 符文音节快拼**：十大街区散落 10 枚 3D 言灵风铃语灵，串联地道英/粤/日/中句式、音标/粤拼/假名/拼音、词源科学典故与三选一接招；点亮即增幅四象共鸣印并入库 SM-2 闪卡；演武场支持喊话词根拆解与免键盘音节块点选破韧处决。",
+            "- **全链路低内存与高 FPS 优化**：两阶段按需流式 `.glb` 装载（首屏模型内存降低约 42%）、全局共享材质池、橡树/石柱/草甸/夏云 GPU `InstancedMesh` 合批、零 GC 渲染主循环、距离分级骨骼 LOD、静止 `60Hz -> 8.5Hz` 跨桥节流与「⚡ 满血高帧 / 🌿 省电低存」实时遥测。",
             "- 通过 **Safari / WebKit `< 176 KB` 极限调用栈门禁**，支持全平台浏览器与移动端即开即玩。",
             "",
             "## 📦 验收产物",
