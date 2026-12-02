@@ -1,0 +1,585 @@
+/**
+ * 言灵大陆 · 昼夜天象平滑插值器、屋舍暖黄窗光、GPU 斜雨幕与流式区块草甸萤火虫群 (`web-shell/scene3d-weather.js`)
+ *
+ * 核心能力：
+ * 1. `DiurnalAtmosphereBlender`：帧率无关指数阻尼 (`1 - exp(-dt * 2.5)`) 平滑插值天空三段色、云层、远景雾、
+ *    太阳/半球光、赛璐珞冷暖色阶、傍晚暖黄窗光 (`uWindowGlow`)、运河同心雨环 (`uRainIntensity`) 与草甸流萤 (`uFireflyGlow`)；
+ * 2. `SharedWarmWindowKit`：单张 `64×64` 手绘木棂暖琥珀窗格贴图 + 全局共享着色器，于 `16:00` 渐亮、`19:00–05:00` 长明、`05:00–07:00` 渐隐；
+ * 3. `SharedFireflyKit`：每 `16m×16m` 流式区块独立挂载 `28` 只 GPU 轨迹漂浮 + 异步呼吸闪烁萤火虫点精灵，随 `1.65x~2.0x` 区块自动淡入卸载，白昼 0 Draw Call；
+ * 4. `createGpuRainCurtain`：跟随主角的 `280` 缕 GPU 顶点循环斜雨丝 (`LineSegments`, 单次 Draw Call, `0ms` CPU)。
+ */
+
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothRange(x, e0, e1) {
+  const t = clamp01((x - e0) / (e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+export function computeDiurnalTargets(hour = 16, weather = "clear") {
+  const h = ((hour % 24) + 24) % 24;
+  let windowGlow = 0;
+  if (h >= 19 || h < 5) windowGlow = 1;
+  else if (h >= 16) windowGlow = smoothRange(h, 16, 19);
+  else if (h < 7.5) windowGlow = 1 - smoothRange(h, 4.8, 7.2);
+  if (weather === "rain" || weather === "thunder") {
+    windowGlow = Math.max(windowGlow, 0.34);
+  }
+
+  const rainIntensity = weather === "thunder" ? 1.0 : weather === "rain" ? 0.78 : 0.0;
+
+  let nightFactor = 0;
+  if (h >= 19.5 || h < 4.5) nightFactor = 1;
+  else if (h >= 17.2) nightFactor = smoothRange(h, 17.2, 19.8);
+  else if (h < 6.5) nightFactor = 1 - smoothRange(h, 4.3, 6.4);
+
+  const weatherFireflyScale =
+    weather === "thunder" || weather === "sandstorm"
+      ? 0
+      : weather === "rain" || weather === "snow"
+        ? 0.18
+        : weather === "fog"
+          ? 0.86
+          : 1.0;
+
+  return {
+    windowGlow,
+    rainIntensity,
+    fireflyGlow: nightFactor * weatherFireflyScale,
+    isNight: h >= 19.5 || h < 5,
+    isDusk: (h >= 5 && h < 8) || (h >= 16.5 && h < 19.5),
+  };
+}
+
+function resolveAtmospherePreset(artStyle, hour, weather) {
+  const eco = computeDiurnalTargets(hour, weather);
+  const isStorm = weather === "rain" || weather === "thunder";
+  const isFog = weather === "fog";
+
+  if (artStyle === "miniature_pbr") {
+    const n = eco.isNight;
+    return {
+      ...eco,
+      skyZenith: n ? 0x090d18 : 0x162236,
+      skyMid: n ? 0x111a2e : 0x243650,
+      skyHorizon: n ? 0x1b2842 : 0x384d6b,
+      cloudTop: 0x94a3b8,
+      cloudShade: 0x334155,
+      mistHex: n ? 0x0d1526 : 0x1c2d44,
+      fogDensity: isFog ? 0.021 : isStorm ? 0.015 : 0.01,
+      sunHex: n ? 0x7dd3fc : 0xfff1d6,
+      sunIntensity: n ? 0.82 : isStorm ? 1.55 : 2.38,
+      hemiSky: n ? 0x60a5fa : 0xe2e8f0,
+      hemiGround: n ? 0x1e293b : 0x3b2f26,
+      hemiIntensity: n ? 0.45 : 0.82,
+      toonSun: n ? 0x93c5fd : 0xffeed4,
+      toonShadow: n ? 0x24344d : 0x4b3b32,
+      toonRim: 0xfde68a,
+      stylizedMix: 0.24,
+      saturation: 1.06,
+      waterDeep: n ? 0x0b3b52 : 0x0f5c6e,
+      waterShallow: n ? 0x1d6b87 : 0x38bdf8,
+      grassTip: n ? 0x38bdf8 : 0x84cc16,
+      grassBase: n ? 0x0f3d3e : 0x166534,
+    };
+  }
+
+  if (eco.isNight) {
+    return {
+      ...eco,
+      skyZenith: 0x09132c,
+      skyMid: 0x152952,
+      skyHorizon: isStorm ? 0x1e3354 : 0x284376,
+      cloudTop: 0x64748b,
+      cloudShade: 0x1e293b,
+      mistHex: isStorm ? 0x152542 : 0x172b56,
+      fogDensity: isFog ? 0.017 : isStorm ? 0.012 : 0.0076,
+      sunHex: 0x93c5fd,
+      sunIntensity: isStorm ? 0.68 : 0.96,
+      hemiSky: 0x60a5fa,
+      hemiGround: 0x17253b,
+      hemiIntensity: 0.64,
+      toonSun: 0xbae6fd,
+      toonShadow: 0x243861,
+      toonRim: 0x7dd3fc,
+      stylizedMix: 0.92,
+      saturation: 1.2,
+      waterDeep: 0x09354a,
+      waterShallow: 0x1b6582,
+      grassTip: 0x34d399,
+      grassBase: 0x0d3b38,
+    };
+  }
+
+  if (artStyle === "twilight_anime" || eco.isDusk) {
+    return {
+      ...eco,
+      skyZenith: isStorm ? 0x27264f : 0x2d2463,
+      skyMid: isStorm ? 0x7c4b78 : 0xb84a7c,
+      skyHorizon: isStorm ? 0xe09f67 : 0xffbe76,
+      cloudTop: 0xffe4c4,
+      cloudShade: 0x7c5295,
+      mistHex: isStorm ? 0xc08c7e : 0xfdba74,
+      fogDensity: isFog ? 0.015 : isStorm ? 0.0105 : 0.0064,
+      sunHex: 0xffbe76,
+      sunIntensity: isStorm ? 1.55 : 2.32,
+      hemiSky: 0xf9a8d4,
+      hemiGround: 0x4c1d95,
+      hemiIntensity: 0.92,
+      toonSun: 0xffcf91,
+      toonShadow: 0x57418a,
+      toonRim: 0x67e8f9,
+      stylizedMix: 0.9,
+      saturation: 1.26,
+      waterDeep: 0x1e4e79,
+      waterShallow: isStorm ? 0x60a5fa : 0xf59e0b,
+      grassTip: 0xfbbf24,
+      grassBase: 0x166534,
+    };
+  }
+
+  if (isStorm) {
+    return {
+      ...eco,
+      skyZenith: weather === "thunder" ? 0x243b53 : 0x334e68,
+      skyMid: weather === "thunder" ? 0x486581 : 0x627d98,
+      skyHorizon: 0x9fb3c8,
+      cloudTop: 0xcbd5e1,
+      cloudShade: 0x475569,
+      mistHex: 0x94a3b8,
+      fogDensity: weather === "thunder" ? 0.014 : 0.011,
+      sunHex: 0xe2e8f0,
+      sunIntensity: weather === "thunder" ? 1.25 : 1.58,
+      hemiSky: 0x93c5fd,
+      hemiGround: 0x334155,
+      hemiIntensity: 0.95,
+      toonSun: 0xe2e8f0,
+      toonShadow: 0x475569,
+      toonRim: 0xbae6fd,
+      stylizedMix: 0.92,
+      saturation: 1.12,
+      waterDeep: 0x134e5e,
+      waterShallow: 0x38bdf8,
+      grassTip: 0x86efac,
+      grassBase: 0x14532d,
+    };
+  }
+
+  return {
+    ...eco,
+    skyZenith: isFog ? 0x5b86a8 : 0x1d72c9,
+    skyMid: isFog ? 0x9ec1d9 : 0x6ec9f7,
+    skyHorizon: isFog ? 0xe2edf5 : 0xfef5d4,
+    cloudTop: isFog ? 0xf8fafc : 0xffffff,
+    cloudShade: isFog ? 0xcbd5e1 : 0xbfdbfe,
+    mistHex: isFog ? 0xcbd5e1 : 0xdcf4ff,
+    fogDensity: isFog ? 0.0165 : 0.0052,
+    sunHex: 0xfffbeb,
+    sunIntensity: 2.48,
+    hemiSky: 0xbae6fd,
+    hemiGround: 0x4d7c4f,
+    hemiIntensity: 1.12,
+    toonSun: 0xfff7df,
+    toonShadow: 0x607db3,
+    toonRim: 0xbef5d0,
+    stylizedMix: 0.93,
+    saturation: 1.24,
+    waterDeep: 0x0d8a8a,
+    waterShallow: 0x38d9d6,
+    grassTip: 0xa3e635,
+    grassBase: 0x15803d,
+  };
+}
+
+/** 连续指数阻尼昼夜与天象混合器（消除切换时辰/天气时的色彩阶跃） */
+export class DiurnalAtmosphereBlender {
+  constructor(THREE) {
+    this.THREE = THREE;
+    this.initialized = false;
+    this.target = resolveAtmospherePreset("ghibli", 16, "clear");
+    this.tmpCol = new THREE.Color();
+
+    this.windowGlow = 0;
+    this.rainIntensity = 0;
+    this.fireflyGlow = 0;
+  }
+
+  setTarget(artStyle = "ghibli", hour = 16, weather = "clear") {
+    this.target = resolveAtmospherePreset(artStyle, hour, weather);
+  }
+
+  step(dt, refs) {
+    const k = this.initialized ? 1 - Math.exp(-Math.min(0.1, dt) * 2.5) : 1.0;
+    this.initialized = true;
+    const t = this.target;
+    const c = this.tmpCol;
+
+    this.windowGlow += (t.windowGlow - this.windowGlow) * k;
+    this.rainIntensity += (t.rainIntensity - this.rainIntensity) * k;
+    this.fireflyGlow += (t.fireflyGlow - this.fireflyGlow) * k;
+
+    if (refs.skyAndClouds) {
+      refs.skyAndClouds.skyUniforms.uZenith.value.lerp(c.setHex(t.skyZenith), k);
+      refs.skyAndClouds.skyUniforms.uMid.value.lerp(c.setHex(t.skyMid), k);
+      refs.skyAndClouds.skyUniforms.uHorizon.value.lerp(c.setHex(t.skyHorizon), k);
+      refs.skyAndClouds.puffUniforms.uCloudTop.value.lerp(c.setHex(t.cloudTop), k);
+      refs.skyAndClouds.puffUniforms.uCloudShade.value.lerp(c.setHex(t.cloudShade), k);
+    }
+
+    if (refs.sceneFog) {
+      refs.sceneFog.color.lerp(c.setHex(t.mistHex), k);
+      refs.sceneFog.density += (t.fogDensity - refs.sceneFog.density) * k;
+    }
+
+    if (refs.sunLight) {
+      refs.sunLight.color.lerp(c.setHex(t.sunHex), k);
+      refs.sunLight.intensity += (t.sunIntensity - refs.sunLight.intensity) * k;
+    }
+
+    if (refs.hemiLight) {
+      refs.hemiLight.color.lerp(c.setHex(t.hemiSky), k);
+      refs.hemiLight.groundColor.lerp(c.setHex(t.hemiGround), k);
+      refs.hemiLight.intensity += (t.hemiIntensity - refs.hemiLight.intensity) * k;
+    }
+
+    if (refs.matPool) {
+      const u = refs.matPool.uniforms;
+      u.uMistColor.value.lerp(c.setHex(t.mistHex), k);
+      u.uSunTint.value.lerp(c.setHex(t.toonSun), k);
+      u.uShadowTint.value.lerp(c.setHex(t.toonShadow), k);
+      u.uRimTint.value.lerp(c.setHex(t.toonRim), k);
+      u.uStylizedMix.value += (t.stylizedMix - u.uStylizedMix.value) * k;
+      u.uSaturation.value += (t.saturation - u.uSaturation.value) * k;
+      u.uWindowGlow.value = this.windowGlow;
+    }
+
+    if (refs.chunkStreamer) {
+      const cs = refs.chunkStreamer;
+      cs.waterProto.uniforms.uDeepColor.value.lerp(c.setHex(t.waterDeep), k);
+      cs.waterProto.uniforms.uShallowColor.value.lerp(c.setHex(t.waterShallow), k);
+      cs.waterProto.uniforms.uRainIntensity.value = this.rainIntensity;
+      cs.grassUniforms.uTipColor.value.lerp(c.setHex(t.grassTip), k);
+      cs.grassUniforms.uBaseColor.value.lerp(c.setHex(t.grassBase), k);
+    }
+
+    if (refs.bridgeWarmLight) {
+      const targetBridge = 1.3 + this.windowGlow * 5.2;
+      refs.bridgeWarmLight.intensity += (targetBridge - refs.bridgeWarmLight.intensity) * k;
+    }
+    if (refs.lanternSpriteMat) {
+      refs.lanternSpriteMat.opacity = 0.28 + this.windowGlow * 0.66;
+    }
+  }
+}
+
+/** 傍晚屋舍手绘十字木棂暖黄窗格与屋檐暖金光晕套件（全场景共享单一材质与纹理） */
+export class SharedWarmWindowKit {
+  constructor(THREE, glowTex) {
+    this.THREE = THREE;
+    this.glowTex = glowTex;
+    this.paneGeo = new THREE.PlaneGeometry(0.62, 0.76);
+    this.uniforms = {
+      uTime: { value: 0 },
+      uWindowGlow: { value: 0 },
+      uPaneMap: { value: this._buildMullionTexture(THREE) },
+    };
+    this.paneMat = new THREE.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.NormalBlending,
+      vertexShader: `
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vPhase = wp.x * 1.7 + wp.z * 2.3;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uWindowGlow;
+        uniform sampler2D uPaneMap;
+        varying vec2 vUv;
+        varying float vPhase;
+        void main() {
+          if (uWindowGlow < 0.01) discard;
+          vec4 tex = texture2D(uPaneMap, vUv);
+          float candle = 0.93 + 0.07 * sin(uTime * 3.6 + vPhase);
+          vec3 warmCol = tex.rgb * candle * (0.85 + uWindowGlow * 0.45);
+          gl_FragColor = vec4(warmCol, tex.a * uWindowGlow);
+        }
+      `,
+    });
+
+    this.eavesHaloMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xffb84d,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+  }
+
+  _buildMullionTexture(THREE) {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(32, 28, 4, 32, 32, 36);
+    g.addColorStop(0, "#fffef0");
+    g.addColorStop(0.45, "#ffd166");
+    g.addColorStop(1, "#f59e0b");
+    ctx.fillStyle = g;
+    ctx.fillRect(4, 4, 56, 56);
+
+    // 胡桃木外框与十字窗棂
+    ctx.strokeStyle = "#3b2314";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(3, 3, 58, 58);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(32, 4);
+    ctx.lineTo(32, 60);
+    ctx.moveTo(4, 32);
+    ctx.lineTo(60, 32);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  createForLandmark(spec) {
+    if (!spec?.districtId) return null;
+    const { THREE } = this;
+    const root = new THREE.Group();
+    root.position.set(spec.x, 0, spec.z);
+    root.rotation.y = spec.yaw || 0;
+
+    const r = Math.max(1.25, Math.min(2.15, (spec.scale || 2.8) * 0.56));
+    const slots = [
+      [-0.68, 1.48, r, 0],
+      [0.68, 1.48, r, 0],
+      [0, 2.32, r * 0.92, 0],
+      [r * 0.92, 1.48, 0, Math.PI * 0.5],
+    ];
+    for (const [lx, ly, lz, ry] of slots) {
+      const pane = new THREE.Mesh(this.paneGeo, this.paneMat);
+      pane.position.set(lx, ly, lz);
+      pane.rotation.y = ry;
+      root.add(pane);
+    }
+
+    const halo = new THREE.Sprite(this.eavesHaloMat);
+    halo.position.set(0, 1.75, r * 1.12);
+    halo.scale.setScalar(2.6);
+    root.add(halo);
+    return root;
+  }
+
+  update(nowSec, windowGlow) {
+    this.uniforms.uTime.value = nowSec;
+    this.uniforms.uWindowGlow.value = windowGlow;
+    this.eavesHaloMat.opacity = windowGlow * 0.56;
+  }
+}
+
+/** 流式区块夜间草甸萤火虫 GPU 粒子群套件（每区块 28 只，零 CPU 顶点遍历，共用同一编译 Shader） */
+export class SharedFireflyKit {
+  constructor(THREE) {
+    this.THREE = THREE;
+    this.sharedTime = { value: 0 };
+    this.sharedGlow = { value: 0 };
+    this.vertexShader = `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uFireflyGlow;
+      uniform float uChunkFade;
+      varying float vSeed;
+      varying float vAlpha;
+      void main() {
+        vSeed = aSeed;
+        float spd = 0.65 + fract(aSeed * 13.7) * 0.75;
+        float ph = aSeed * 62.8318;
+        vec3 p = position;
+        p.x += sin(uTime * spd + ph) * 1.15 + cos(uTime * 0.42 + ph * 0.7) * 0.45;
+        p.y += sin(uTime * (spd * 1.35) + ph * 1.3) * 0.46;
+        p.z += cos(uTime * (spd * 0.92) + ph * 0.9) * 1.15;
+        float blink = 0.5 + 0.5 * sin(uTime * (2.2 + fract(aSeed * 29.3) * 2.4) + ph);
+        vAlpha = pow(blink, 2.1) * uFireflyGlow * uChunkFade;
+        vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = clamp((19.0 + fract(aSeed * 7.1) * 9.0) / max(1.2, -mvPos.z), 2.5, 22.0);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `;
+    this.fragmentShader = `
+      varying float vSeed;
+      varying float vAlpha;
+      void main() {
+        if (vAlpha < 0.015) discard;
+        vec2 d = gl_PointCoord - vec2(0.5);
+        float r = length(d) * 2.0;
+        if (r > 1.0) discard;
+        float halo = pow(1.0 - r, 2.2);
+        float core = smoothstep(0.45, 0.0, r);
+        vec3 lime = vec3(0.68, 0.98, 0.32);
+        vec3 amber = vec3(1.0, 0.90, 0.36);
+        vec3 col = mix(lime, amber, fract(vSeed * 19.1) * 0.55 + core * 0.45);
+        gl_FragColor = vec4(col * (0.75 + core * 0.65), halo * vAlpha);
+      }
+    `;
+  }
+
+  createChunkSwarm(entry, count = 28) {
+    const { THREE } = this;
+    const positions = new Float32Array(count * 3);
+    const seeds = new Float32Array(count);
+    let rngState = ((entry.cx + 7) * 3571 + (entry.cz + 7) * 1879) >>> 0;
+    const rnd = () => {
+      rngState = (rngState * 1664525 + 1013904223) >>> 0;
+      return rngState / 4294967296;
+    };
+
+    let placed = 0;
+    let guard = 0;
+    while (placed < count && guard < count * 5) {
+      guard += 1;
+      const fx = entry.minX + 1.4 + rnd() * 13.2;
+      const fz = entry.minZ + 1.4 + rnd() * 13.2;
+      if (Math.abs(fz) < 3.4) continue;
+      const fy = 0.58 + rnd() * 1.45;
+      const o = placed * 3;
+      positions[o] = fx;
+      positions[o + 1] = fy;
+      positions[o + 2] = fz;
+      seeds[placed] = rnd();
+      placed += 1;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions.subarray(0, placed * 3), 3));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds.subarray(0, placed), 1));
+
+    const chunkFadeUniform = { value: 0 };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: this.sharedTime,
+        uFireflyGlow: this.sharedGlow,
+        uChunkFade: chunkFadeUniform,
+      },
+      vertexShader: this.vertexShader,
+      fragmentShader: this.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false;
+    return { points, chunkFadeUniform };
+  }
+
+  update(nowSec, fireflyGlow) {
+    this.sharedTime.value = nowSec;
+    this.sharedGlow.value = fireflyGlow;
+  }
+}
+
+/** 跟随主角的零 CPU 开销 GPU 斜雨丝幕 (`280` 缕线段, 1 Draw Call) */
+export function createGpuRainCurtain(THREE, dropCount = 280) {
+  const positions = new Float32Array(dropCount * 2 * 3);
+  const ends = new Float32Array(dropCount * 2);
+  const seeds = new Float32Array(dropCount * 2);
+
+  let rng = 20261202;
+  const rnd = () => {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+
+  for (let i = 0; i < dropCount; i += 1) {
+    const ox = (rnd() - 0.5) * 28.0;
+    const oy = rnd() * 14.5;
+    const oz = (rnd() - 0.5) * 28.0;
+    const sd = rnd();
+    const b = i * 6;
+    positions[b] = ox;
+    positions[b + 1] = oy;
+    positions[b + 2] = oz;
+    positions[b + 3] = ox;
+    positions[b + 4] = oy;
+    positions[b + 5] = oz;
+    ends[i * 2] = 0.0;
+    ends[i * 2 + 1] = 1.0;
+    seeds[i * 2] = sd;
+    seeds[i * 2 + 1] = sd;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aEnd", new THREE.BufferAttribute(ends, 1));
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uRainIntensity: { value: 0 },
+    uFocusPos: { value: new THREE.Vector3(0, 0, 9.5) },
+  };
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute float aEnd;
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uRainIntensity;
+      uniform vec3 uFocusPos;
+      varying float vEnd;
+      void main() {
+        vEnd = aEnd;
+        float speed = 13.5 + aSeed * 5.0;
+        float fall = fract((position.y - uTime * speed) / 14.5) * 14.5;
+        float streakLen = (0.48 + uRainIntensity * 0.38) * aEnd;
+        vec3 wp = vec3(
+          uFocusPos.x + position.x - fall * 0.14 - streakLen * 0.14,
+          fall + streakLen,
+          uFocusPos.z + position.z
+        );
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uRainIntensity;
+      varying float vEnd;
+      void main() {
+        float alpha = (1.0 - vEnd * 0.65) * uRainIntensity * 0.46;
+        gl_FragColor = vec4(0.82, 0.93, 1.0, alpha);
+      }
+    `,
+  });
+
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.frustumCulled = false;
+  lines.visible = false;
+
+  return {
+    mesh: lines,
+    update(nowSec, rainIntensity, focusX, focusZ, isEco) {
+      const active = !isEco && rainIntensity > 0.02;
+      lines.visible = active;
+      if (!active) return;
+      uniforms.uTime.value = nowSec;
+      uniforms.uRainIntensity.value = rainIntensity;
+      uniforms.uFocusPos.value.set(focusX, 0, focusZ);
+    },
+  };
+}

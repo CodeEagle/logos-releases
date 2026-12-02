@@ -1,10 +1,11 @@
 /**
- * 言灵大陆 · Three.js WebGL2 吉卜力动态区块流式加载 (`1.65x ~ 2.0x`) 3D 引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 吉卜力动态区块流式加载 (`1.65x ~ 2.0x`) 与昼夜天象平滑生态引擎 (`web-shell/scene3d-engine.js`)
  *
  * 性能与渲染升级：
- * 1. **首屏极速启动 (`5` 个核心 `.glb`)**：启动时仅拉取主角骑士、剑盾与 2 套移动动画，
+ * 1. **首屏极速启动 (`5` 个核心 `.glb`) + 延迟后台预热 NPC**：启动时仅拉取主角骑士、剑盾与 2 套移动动画，
  *    世界地图由 `ChunkedWorldStreamer` 按可见范围 `1.65x` 实时按区块按需拉取、单帧限流平滑升起，超出 `2.0x` 自动渐隐卸载；
- * 2. **吉卜力流云树影斑驳光 + 空气透视远景雾 (`uMistRadius`)**：使 `1.65x~2.0x` 流式区块边界自然融于水彩青空薄雾；
+ * 2. **连续指数阻尼昼夜/天象插值 (`DiurnalAtmosphereBlender`)**：消除整点与天象切换阶跃，平滑驱动傍晚屋舍暖黄窗光、
+ *    雨天运河双层赛璐珞同心涟漪 + GPU 斜雨幕与夜间草甸萤火虫 GPU 粒子群；
  * 3. **万物真名 3D 秘境石碑 (`MysteryAltarsManager`) + 听风语灵风铃 (`WindSpiritOrbsManager`)** 全量 3D 射线交互。
  */
 
@@ -34,18 +35,24 @@ import {
   WindSpiritOrbsManager,
   createGhibliSkyAndClouds,
 } from "./scene3d-stylized.js";
+import {
+  DiurnalAtmosphereBlender,
+  SharedFireflyKit,
+  SharedWarmWindowKit,
+  createGpuRainCurtain,
+} from "./scene3d-weather.js";
 
-async function loadThreeModules() {
+async function loadThreeModules(rev = "1") {
   const [THREE, gltfMod, skelMod] = await Promise.all([
-    import("three"),
-    import("three/addons/loaders/GLTFLoader.js"),
-    import("three/addons/utils/SkeletonUtils.js"),
+    import(`./vendor/three/build/three.module.min.js?v=${rev}`),
+    import(`./vendor/three/examples/jsm/loaders/GLTFLoader.js?v=${rev}`),
+    import(`./vendor/three/examples/jsm/utils/SkeletonUtils.js?v=${rev}`),
   ]);
   return { THREE, GLTFLoader: gltfMod.GLTFLoader, SkeletonUtils: skelMod };
 }
 
 export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" }) {
-  const { THREE, GLTFLoader, SkeletonUtils } = await loadThreeModules();
+  const { THREE, GLTFLoader, SkeletonUtils } = await loadThreeModules(rev);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -107,7 +114,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   bridgeWarmLight.position.set(0, 3.6, 0);
   townGroup.add(bridgeWarmLight);
 
-  // 桥头暖光灯笼精灵
   const lanternSpriteMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: 0xffe096,
@@ -122,7 +128,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     townGroup.add(sp);
   }
 
-  // 主角脚下心流风环（心流倍率升高时焕发翡翠金微光）
   const playerFlowHalo = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.68, 28),
     new THREE.MeshBasicMaterial({
@@ -144,6 +149,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const worldProtos = new Map();
   const clipsByName = new Map();
   let loadedGlbCount = 0;
+  let coreHeroReady = false;
   let npcPackStarted = false;
   let combatPackLoading = false;
   let combatPackReady = false;
@@ -165,7 +171,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     return p;
   };
 
-  // 动态 1.65x ~ 2.0x 区块流式地图管理器
+  const atmosphereBlender = new DiurnalAtmosphereBlender(THREE);
+  const windowKit = new SharedWarmWindowKit(THREE, glowTex);
+  const fireflyKit = new SharedFireflyKit(THREE);
+  const rainCurtain = createGpuRainCurtain(THREE, 280);
+  townGroup.add(rainCurtain.mesh);
+
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE,
     parentGroup: townGroup,
@@ -176,12 +187,23 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     glowTex,
     clickableTargets,
     loadGlbCached,
+    windowKit,
+    fireflyKit,
   });
-  // 首屏预激活出生点附近区块
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 11.6);
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex);
+  const atmosphereRefs = {
+    skyAndClouds,
+    sceneFog: scene.fog,
+    sunLight,
+    hemiLight,
+    matPool,
+    chunkStreamer,
+    bridgeWarmLight,
+    lanternSpriteMat,
+  };
 
   let townPlayerActor = null;
   const townPlayerTargetPos = new THREE.Vector3(0, 0, 9.5);
@@ -201,7 +223,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
   buildCombatDioramaBase();
 
-  // 第一梯队极速启动：仅加载 2 套移动动画 + 主角黑骑士与剑盾（5 个小文件瞬间出画面！）
   void (async () => {
     const [animGen, animMove, knightG, swordG, shieldG] = await Promise.all([
       ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
@@ -232,10 +253,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       townPlayerActor.play("Idle_A", 0.05);
       townGroup.add(townPlayerActor.group);
     }
+    coreHeroReady = true;
+    setTimeout(ensureNpcCharProtosLoaded, 320);
   })();
 
   function ensureNpcCharProtosLoaded() {
-    if (npcPackStarted) return;
+    if (npcPackStarted || !coreHeroReady) return;
     npcPackStarted = true;
     void (async () => {
       for (const [k, p] of Object.entries(TOWN_CHAR_FILES)) {
@@ -422,6 +445,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   window.addEventListener("keyup", (ev) => {
     keysDown.delete(ev.key.toLowerCase());
   });
+  window.addEventListener("blur", () => {
+    keysDown.clear();
+  });
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -485,51 +511,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     const artStyle = optics?.artStyle ?? "ghibli";
     const perfTier = optics?.perfTier ?? "high";
     currentArtStyle = artStyle;
-
     applyPerformanceTier(perfTier, artStyle);
-    matPool.applyPalette(artStyle, hour);
-
-    const isNight = hour >= 20 || hour < 5;
-    const isDusk = (hour >= 5 && hour < 8) || (hour >= 17 && hour < 20);
-    let mistHex = 0xe0f2fe;
-
-    if (artStyle === "miniature_pbr") {
-      mistHex = isNight ? 0x0d1526 : 0x1c2d44;
-      scene.fog.density = weather === "fog" ? 0.022 : 0.01;
-      sunLight.color.setHex(isNight ? 0x7dd3fc : 0xfff1d6);
-      sunLight.intensity = isNight ? 0.8 : 2.4;
-      hemiLight.intensity = isNight ? 0.42 : 0.8;
-    } else if (isNight) {
-      mistHex = 0x172b56;
-      scene.fog.density = weather === "fog" ? 0.018 : 0.008;
-      sunLight.color.setHex(0x93c5fd);
-      sunLight.intensity = 0.95;
-      hemiLight.color.setHex(0x60a5fa);
-      hemiLight.groundColor.setHex(0x1e293b);
-      hemiLight.intensity = 0.65;
-    } else if (artStyle === "twilight_anime" || isDusk) {
-      mistHex = 0xfdba74;
-      scene.fog.density = weather === "fog" ? 0.015 : 0.0065;
-      sunLight.color.setHex(0xffbe76);
-      sunLight.intensity = 2.35;
-      sunLight.position.set(-18, 13, 14);
-      hemiLight.color.setHex(0xf9a8d4);
-      hemiLight.groundColor.setHex(0x4c1d95);
-      hemiLight.intensity = 0.92;
-    } else {
-      mistHex = weather === "fog" ? 0xcbd5e1 : 0xdcf4ff;
-      scene.fog.density = weather === "fog" ? 0.017 : 0.0052;
-      sunLight.color.setHex(0xfffbeb);
-      sunLight.intensity = 2.48;
-      sunLight.position.set(-13, 24, 14);
-      hemiLight.color.setHex(0xbae6fd);
-      hemiLight.groundColor.setHex(0x4d7c4f);
-      hemiLight.intensity = 1.12;
-    }
-
-    scene.fog.color.setHex(mistHex);
-    matPool.uniforms.uMistColor.value.setHex(mistHex);
-    bridgeWarmLight.intensity = isNight ? 6.5 : isDusk ? 4.5 : 1.4;
+    atmosphereBlender.setTarget(artStyle, hour, weather);
   }
 
   function syncTownActors(town) {
@@ -540,7 +523,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     townPlayerTargetYaw = town.playerYaw;
     townPlayerActor?.play(town.playerClip || "Idle_A", 0.14);
 
-    // 驱动动态 1.65x~2.0x 区块流式加载与着色器远景雾半径
     chunkStreamer.syncActiveWindow(
       town.activeChunkKeys,
       town.playerX,
@@ -590,7 +572,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       }
     }
 
-    // 超出活跃流式区块范围的居民自动隐藏，跳过骨骼与渲染遍历
     for (const [id, actor] of townNpcActors.entries()) {
       if (!activeNpcIds.has(id)) {
         actor.group.visible = false;
@@ -673,17 +654,19 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
     const optics = latestSnapshot?.optics;
     const isEco = optics?.perfTier === "eco";
-    const hour = optics?.hour ?? 16;
-    const weather = optics?.weather ?? "clear";
 
     matPool.uniforms.uTime.value = nowSec;
-    skyAndClouds.updateStyleAndTime(currentArtStyle, hour, weather, nowSec);
+    atmosphereBlender.step(rawDt, atmosphereRefs);
+    skyAndClouds.spinClouds(currentArtStyle, nowSec);
+    windowKit.update(nowSec, atmosphereBlender.windowGlow);
+    fireflyKit.update(nowSec, atmosphereBlender.fireflyGlow);
 
     const isCombat = latestSnapshot?.stageMode === "combat";
     townGroup.visible = !isCombat;
     combatGroup.visible = isCombat;
 
     if (isCombat) {
+      rainCurtain.mesh.visible = false;
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
       matPool.uniforms.uMistRadius.value = 38.0;
       ensureCombatAssetsLoaded();
@@ -723,7 +706,21 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
     } else {
-      chunkStreamer.step(rawDt, nowSec, optics?.perfTier || "high", currentArtStyle, hour);
+      chunkStreamer.step(
+        rawDt,
+        nowSec,
+        optics?.perfTier || "high",
+        currentArtStyle,
+        atmosphereBlender.fireflyGlow,
+        atmosphereBlender.windowGlow,
+      );
+      rainCurtain.update(
+        nowSec,
+        atmosphereBlender.rainIntensity,
+        townPlayerTargetPos.x,
+        townPlayerTargetPos.z,
+        isEco,
+      );
       spiritOrbs.update(nowSec, rawDt);
       mysteryAltars.update(nowSec, rawDt);
 
@@ -742,7 +739,6 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       }
       playerFlowHalo.rotation.z = nowSec * 1.2;
 
-      // 太阳阴影相机跟随主角平移，确保 64m×64m 全谷任意区块均有锐利柔和树影
       sunLight.target.position.set(townPlayerTargetPos.x, 0, townPlayerTargetPos.z);
       sunLight.target.updateMatrixWorld();
       sunLight.position.set(townPlayerTargetPos.x - 13, 24, townPlayerTargetPos.z + 14);

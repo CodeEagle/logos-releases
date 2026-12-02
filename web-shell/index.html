@@ -2,20 +2,21 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/build/three.module.min.js?v=__LOGOS_REV__",
+          "three/addons/": "./vendor/three/examples/jsm/"
+        }
+      }
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#14100C" />
     <title>言灵大陆：异乡旅人 · 宫崎骏吉卜力水彩 3D 奇幻 ARPG</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "./vendor/three/build/three.module.js",
-          "three/addons/": "./vendor/three/examples/jsm/"
-        }
-      }
-    </script>
+    <link rel="modulepreload" href="./pocket-web.js?v=__LOGOS_REV__" />
     <style>
       :root {
         color-scheme: dark;
@@ -87,7 +88,6 @@
           display: none;
         }
       }
-      /* 折叠式古铜行囊设置浮钮（彻底取代生硬的网页管理顶栏） */
       #satchel-root {
         position: fixed;
         right: 12px;
@@ -235,25 +235,25 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 14px;
+        gap: 12px;
         padding: 24px;
         background: radial-gradient(circle at 50% 38%, #1e3a5f 0%, #12100e 78%);
         z-index: 20;
         text-align: center;
-        transition: opacity 0.28s ease;
+        transition: opacity 0.24s ease;
       }
       #boot-overlay.hidden {
         opacity: 0;
         pointer-events: none;
       }
       .astrolabe-ring {
-        width: 54px;
-        height: 54px;
+        width: 48px;
+        height: 48px;
         border-radius: 50%;
-        border: 3px solid rgba(250, 204, 21, 0.28);
+        border: 3px solid rgba(250, 204, 21, 0.26);
         border-top-color: #fde047;
         border-right-color: #34d399;
-        animation: spin 1.1s linear infinite;
+        animation: spin 1s linear infinite;
       }
       @keyframes spin {
         to {
@@ -266,6 +266,21 @@
         letter-spacing: 0.08em;
         color: #fef3c7;
       }
+      #boot-bar {
+        width: min(260px, 72vw);
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(200, 157, 70, 0.55);
+        overflow: hidden;
+      }
+      #boot-bar-fill {
+        width: 12%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #f59e0b 0%, #fde047 55%, #34d399 100%);
+        transition: width 0.16s ease-out;
+      }
       #boot-msg {
         font-size: 13px;
         color: #e2e8f0;
@@ -275,6 +290,10 @@
       #boot-sub {
         font-size: 11px;
         color: #fcd34d;
+      }
+      #boot-retry {
+        display: none;
+        margin-top: 4px;
       }
     </style>
   </head>
@@ -291,18 +310,19 @@
         <div id="boot-overlay">
           <div class="astrolabe-ring" id="boot-spinner"></div>
           <div id="boot-title">言灵大陆 · 异乡旅人</div>
-          <div id="boot-msg">正在唤醒吉卜力水彩山谷与 1.65x 动态区块流式星盘…</div>
-          <div id="boot-sub">🎐 听风拾语 · 🔮 万物真名 · ⚔ 四洲言灵连携</div>
+          <div id="boot-bar"><div id="boot-bar-fill"></div></div>
+          <div id="boot-msg">正在并行唤醒言灵星盘与吉卜力流式山谷 (12%)…</div>
+          <div id="boot-sub">🏮 暮窗暖灯 · 🌧 烟雨涟漪 · ✨ 暗夜流萤 · 🔮 万物真名</div>
+          <button id="boot-retry" class="btn" type="button">🔄 重新连接星盘</button>
         </div>
       </div>
     </main>
 
-    <!-- 极简右下角折叠式古铜行囊菜单（默认收起，保证 100% 纯粹游戏画面） -->
     <div id="satchel-root">
       <div id="satchel-drawer">
         <div class="satchel-header">
           <span>🧭 旅人行囊与存档匣</span>
-          <span id="meta-badge">3D</span>
+          <span id="meta-badge">__LOGOS_REV__</span>
         </div>
         <div id="speech-status">🔊 四语 TTS 就绪 · WASD 行走</div>
         <div class="satchel-row hide-mobile">
@@ -326,21 +346,51 @@
       <button id="satchel-toggle" type="button">⚙ 旅人行囊</button>
     </div>
 
+    <script>
+      (function installBootErrorGuard() {
+        var retryBtn = document.getElementById("boot-retry");
+        var overlay = document.getElementById("boot-overlay");
+        var msg = document.getElementById("boot-msg");
+        var spinner = document.getElementById("boot-spinner");
+        if (retryBtn) {
+          retryBtn.addEventListener("click", function () {
+            location.href = location.pathname + "?r=" + Date.now();
+          });
+        }
+        window.__logosReportBootFatal = function (errText) {
+          if (!overlay || overlay.classList.contains("hidden")) return;
+          if (spinner) spinner.style.display = "none";
+          if (msg) msg.textContent = "启动异常：" + errText;
+          if (retryBtn) retryBtn.style.display = "inline-block";
+        };
+        window.addEventListener("error", function (ev) {
+          if (overlay && !overlay.classList.contains("hidden") && ev && ev.message) {
+            window.__logosReportBootFatal(ev.message);
+          }
+        });
+        setTimeout(function () {
+          if (overlay && !overlay.classList.contains("hidden") && retryBtn) {
+            retryBtn.style.display = "inline-block";
+          }
+        }, 9000);
+      })();
+    </script>
+
     <script type="module">
-      import {
-        PocketWebRuntime,
-        registerCapability,
-        setPermissionHandler,
-      } from "./pocket-web.js";
-      import { createLogosScene3DEngine } from "./scene3d-engine.js";
+      const RAW_REV = "__LOGOS_REV__";
+      const IS_STAMPED = !RAW_REV.includes("LOGOS_REV");
+      const REV = encodeURIComponent(IS_STAMPED ? RAW_REV : String(Date.now()));
+      const CACHE_MODE = IS_STAMPED ? "force-cache" : "no-store";
 
       const stageWrap = document.getElementById("stage-wrap");
       const scene3dCanvas = document.getElementById("scene3d");
       const canvas = document.getElementById("pocket");
       const overlay = document.getElementById("boot-overlay");
       const spinner = document.getElementById("boot-spinner");
+      const bootBarFill = document.getElementById("boot-bar-fill");
       const bootMsg = document.getElementById("boot-msg");
       const bootSub = document.getElementById("boot-sub");
+      const bootRetry = document.getElementById("boot-retry");
       const metaBadge = document.getElementById("meta-badge");
       const speechStatus = document.getElementById("speech-status");
       const satchelToggle = document.getElementById("satchel-toggle");
@@ -359,6 +409,8 @@
         loupe: document.getElementById("crystal-loupe"),
       };
 
+      if (!IS_STAMPED) metaBadge.textContent = "DEV · 3D";
+
       satchelToggle.addEventListener("click", () => {
         satchelDrawer.classList.toggle("open");
       });
@@ -370,6 +422,40 @@
 
       const SAVE_NAMESPACE = "logos";
       const SAVE_STORAGE_KEY = "logos_save_v6";
+
+      function setBootProgress(pct, label) {
+        const clamped = Math.max(8, Math.min(100, Math.round(pct)));
+        bootBarFill.style.width = `${clamped}%`;
+        if (label) bootMsg.textContent = `${label} (${clamped}%)`;
+      }
+
+      async function fetchBytesWithProgress(url, fallbackTotal, onChunk) {
+        const res = await fetch(url, { cache: CACHE_MODE });
+        if (!res.ok) throw new Error(`拉取资源失败 (${url.split("?")[0]} HTTP ${res.status})`);
+        if (!res.body || typeof res.body.getReader !== "function") {
+          const buf = new Uint8Array(await res.arrayBuffer());
+          onChunk(buf.byteLength, buf.byteLength);
+          return buf;
+        }
+        const total = Number(res.headers.get("content-length")) || fallbackTotal;
+        const reader = res.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.byteLength;
+          onChunk(received, Math.max(received, total));
+        }
+        const out = new Uint8Array(received);
+        let offset = 0;
+        for (const c of chunks) {
+          out.set(c, offset);
+          offset += c.byteLength;
+        }
+        return out;
+      }
 
       function findSaveStorageKey() {
         const expected = `pocketjs:v1:${runtimeAppId}:${SAVE_NAMESPACE}:${SAVE_STORAGE_KEY}`;
@@ -526,6 +612,7 @@
       stageWrap.addEventListener(
         "pointerdown",
         (ev) => {
+          if (ev.button !== 0 && ev.pointerType === "mouse") return;
           if (!scene3dEngine || !isClientPointOnTransparent3D(ev.clientX, ev.clientY)) return;
           orbitPointerId = ev.pointerId;
           orbitStartX = orbitLastX = ev.clientX;
@@ -552,17 +639,19 @@
         true,
       );
 
-      window.addEventListener(
-        "pointerup",
-        (ev) => {
-          if (orbitPointerId === null || ev.pointerId !== orbitPointerId) return;
-          orbitPointerId = null;
-          if (!orbitMoved && scene3dEngine) {
-            scene3dEngine.handleTap(ev.clientX, ev.clientY);
-          }
-        },
-        true,
-      );
+      const clearOrbitPointer = (ev) => {
+        if (orbitPointerId === null) return;
+        if (ev && ev.pointerId !== undefined && ev.pointerId !== orbitPointerId) return;
+        const wasTap = !orbitMoved && ev && ev.type === "pointerup";
+        orbitPointerId = null;
+        if (wasTap && scene3dEngine) {
+          scene3dEngine.handleTap(ev.clientX, ev.clientY);
+        }
+      };
+
+      window.addEventListener("pointerup", clearOrbitPointer, true);
+      window.addEventListener("pointercancel", clearOrbitPointer, true);
+      window.addEventListener("blur", () => clearOrbitPointer(null));
 
       stageWrap.addEventListener(
         "wheel",
@@ -574,108 +663,6 @@
         },
         { capture: true, passive: false },
       );
-
-      setPermissionHandler((capability) => {
-        return (
-          capability.startsWith("platform.storage.") ||
-          capability.startsWith("scene3d.") ||
-          capability === "logos.speech.speak" ||
-          capability === "logos.speech.listen"
-        );
-      });
-
-      registerCapability("scene3d.configure", async () => ({ ok: true }));
-      registerCapability("scene3d.command", async (params) => {
-        return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
-      });
-      registerCapability("scene3d.sync", async (params) => {
-        return scene3dEngine
-          ? scene3dEngine.syncFromGuest(params)
-          : { backend: "initializing", loadedGlbCount: 0 };
-      });
-
-      registerCapability("logos.speech.speak", async (params) => {
-        const text = String(params?.text || "").trim();
-        const lang = String(params?.lang || "en-US");
-        const speed = Math.max(0.5, Math.min(2.0, Number(params?.speed) || 1.0));
-        speechStatus.textContent = `🔊 [${lang}] ${text}`;
-        if (!speechEnabled || !("speechSynthesis" in window) || !text) {
-          return { ok: true, spoken: false };
-        }
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          utter.lang = lang;
-          utter.rate = speed;
-          const voices = window.speechSynthesis.getVoices?.() || [];
-          const matched =
-            voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
-            voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
-          if (matched) utter.voice = matched;
-          window.speechSynthesis.speak(utter);
-          return { ok: true, spoken: true };
-        } catch {
-          return { ok: true, spoken: false };
-        }
-      });
-
-      registerCapability("logos.speech.listen", async (params) => {
-        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!Recognition) return { ok: false, transcript: "", reason: "unsupported" };
-        return new Promise((resolve) => {
-          let settled = false;
-          const finish = (p) => {
-            if (!settled) {
-              settled = true;
-              resolve(p);
-            }
-          };
-          try {
-            const rec = new Recognition();
-            rec.lang = String(params?.lang || "en-US");
-            rec.interimResults = false;
-            rec.maxAlternatives = 1;
-            const timer = setTimeout(() => {
-              try { rec.stop(); } catch {}
-              finish({ ok: false, transcript: "", reason: "timeout" });
-            }, 6000);
-            rec.onresult = (ev) => {
-              clearTimeout(timer);
-              finish({ ok: true, transcript: String(ev.results?.[0]?.[0]?.transcript || "") });
-            };
-            rec.onerror = () => {
-              clearTimeout(timer);
-              finish({ ok: false, transcript: "", reason: "error" });
-            };
-            rec.start();
-          } catch {
-            finish({ ok: false, transcript: "", reason: "exception" });
-          }
-        });
-      });
-
-      function patchWebBootAdmissionBytes(rawBuffer) {
-        const bytes = new Uint8Array(rawBuffer);
-        const enc = new TextEncoder();
-        const sigOld = enc.encode("featurestext.layout.nativesurfaceswechat");
-        const sigNew = enc.encode("featuresinput.analog.rightsurfaceswechat");
-        outer: for (let i = 0; i <= bytes.length - sigOld.length; i += 1) {
-          if (bytes[i] !== sigOld[0]) continue;
-          for (let j = 1; j < sigOld.length; j += 1) {
-            if (bytes[i + j] !== sigOld[j]) continue outer;
-          }
-          bytes.set(sigNew, i);
-          break;
-        }
-        return bytes;
-      }
-
-      async function prepareEngineUrl(rawUrl) {
-        const res = await fetch(rawUrl, { cache: "no-store" });
-        if (!res.ok) throw new Error(`读取 WebAssembly 引擎失败 (HTTP ${res.status})`);
-        const patched = patchWebBootAdmissionBytes(await res.arrayBuffer());
-        return URL.createObjectURL(new Blob([patched], { type: "application/wasm" }));
-      }
 
       function installChromaTransparentDraw(runtime) {
         const hostObj = runtime.host;
@@ -739,30 +726,119 @@
 
       async function boot() {
         try {
-          const meta = await fetch(`./release-meta.json?t=${Date.now()}`, { cache: "no-store" })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null);
-          if (meta?.release_tag) metaBadge.textContent = meta.release_tag;
-          if (meta?.release_url) releaseLink.href = meta.release_url;
-          const rev = encodeURIComponent(
-            meta?.release_tag || (meta?.source_sha ? String(meta.source_sha).slice(0, 8) : String(Date.now())),
-          );
+          setBootProgress(16, "正在并行拉取言灵引擎与手绘贴图包");
 
-          createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, rev })
-            .then((eng) => {
-              scene3dEngine = eng;
-            })
-            .catch((err) => {
-              console.warn("[Logos Scene3D fallback]", err);
-            });
+          let qjbcFrac = 0;
+          let pakFrac = 0;
+          let wasmFrac = 0;
+          const refreshPct = () => {
+            const combined = qjbcFrac * 0.24 + pakFrac * 0.26 + wasmFrac * 0.5;
+            setBootProgress(16 + combined * 68, "正在装载言灵字节码与 WebAssembly 引擎");
+          };
 
-          const [config, engineBlobUrl] = await Promise.all([
-            fetch(`./pocket.config.json?v=${rev}`, { cache: "no-store" }).then((r) => {
+          // 单级全并行拉取：消除原 3 级串行等待瀑布流，并配合版本指纹命中浏览器磁盘缓存秒开！
+          const wasmUrl = `./engine/pocketjs.wasm?v=${REV}`;
+          const [pocketMod, config, qjbcBytes, pakBytes] = await Promise.all([
+            import(`./pocket-web.js?v=${REV}`),
+            fetch(`./pocket.config.json?v=${REV}`, { cache: CACHE_MODE }).then((r) => {
               if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
               return r.json();
             }),
-            prepareEngineUrl(`./engine/pocketjs.wasm?v=${rev}`),
+            fetchBytesWithProgress(`./app.qjbc?v=${REV}`, 830000, (got, tot) => {
+              qjbcFrac = got / tot;
+              refreshPct();
+            }),
+            fetchBytesWithProgress(`./app.pak?v=${REV}`, 620000, (got, tot) => {
+              pakFrac = got / tot;
+              refreshPct();
+            }),
+            fetchBytesWithProgress(wasmUrl, 2850000, (got, tot) => {
+              wasmFrac = got / tot;
+              refreshPct();
+            }),
           ]);
+
+          const { PocketWebRuntime, registerCapability, setPermissionHandler } = pocketMod;
+
+          setPermissionHandler((capability) => {
+            return (
+              capability.startsWith("platform.storage.") ||
+              capability.startsWith("scene3d.") ||
+              capability === "logos.speech.speak" ||
+              capability === "logos.speech.listen"
+            );
+          });
+
+          registerCapability("scene3d.configure", async () => ({ ok: true }));
+          registerCapability("scene3d.command", async (params) => {
+            return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
+          });
+          registerCapability("scene3d.sync", async (params) => {
+            return scene3dEngine
+              ? scene3dEngine.syncFromGuest(params)
+              : { backend: "正在流式展开山谷…", loadedGlbCount: 0 };
+          });
+
+          registerCapability("logos.speech.speak", async (params) => {
+            const text = String(params?.text || "").trim();
+            const lang = String(params?.lang || "en-US");
+            const speed = Math.max(0.5, Math.min(2.0, Number(params?.speed) || 1.0));
+            speechStatus.textContent = `🔊 [${lang}] ${text}`;
+            if (!speechEnabled || !("speechSynthesis" in window) || !text) {
+              return { ok: true, spoken: false };
+            }
+            try {
+              window.speechSynthesis.cancel();
+              const utter = new SpeechSynthesisUtterance(text);
+              utter.lang = lang;
+              utter.rate = speed;
+              const voices = window.speechSynthesis.getVoices?.() || [];
+              const matched =
+                voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
+                voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+              if (matched) utter.voice = matched;
+              window.speechSynthesis.speak(utter);
+              return { ok: true, spoken: true };
+            } catch {
+              return { ok: true, spoken: false };
+            }
+          });
+
+          registerCapability("logos.speech.listen", async (params) => {
+            const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!Recognition) return { ok: false, transcript: "", reason: "unsupported" };
+            return new Promise((resolve) => {
+              let settled = false;
+              const finish = (p) => {
+                if (!settled) {
+                  settled = true;
+                  resolve(p);
+                }
+              };
+              try {
+                const rec = new Recognition();
+                rec.lang = String(params?.lang || "en-US");
+                rec.interimResults = false;
+                rec.maxAlternatives = 1;
+                const timer = setTimeout(() => {
+                  try { rec.stop(); } catch {}
+                  finish({ ok: false, transcript: "", reason: "timeout" });
+                }, 6000);
+                rec.onresult = (ev) => {
+                  clearTimeout(timer);
+                  finish({ ok: true, transcript: String(ev.results?.[0]?.[0]?.transcript || "") });
+                };
+                rec.onerror = () => {
+                  clearTimeout(timer);
+                  finish({ ok: false, transcript: "", reason: "error" });
+                };
+                rec.start();
+              } catch {
+                finish({ ok: false, transcript: "", reason: "exception" });
+              }
+            });
+          });
+
           if (config?.id || config?.appId) {
             runtimeAppId = String(config.id || config.appId);
           }
@@ -780,14 +856,20 @@
             "scene3d.command",
           ];
           config.optional = Array.from(new Set([...(config.optional || []), ...extraOptional]));
+          config.externalGuest = {
+            qjbc: qjbcBytes,
+            pak: pakBytes,
+            tickHz: Number(config.tickHz || 60),
+            hostAbi: Number(config.bindingGeneration || config.metadata?.bindingGeneration || 12),
+          };
+
+          setBootProgress(90, "正在点亮手绘星盘 HUD");
 
           const runtime = new PocketWebRuntime({
             canvas,
-            engineUrl: engineBlobUrl,
-            qjbcUrl: `./app.qjbc?v=${rev}`,
-            pakUrl: `./app.pak?v=${rev}`,
-            gameInput: true,
-            cache: "no-store",
+            engineUrl: wasmUrl,
+            gameInput: false,
+            cache: CACHE_MODE,
             config,
             onError: (err) => {
               console.error("[Logos PocketWebRuntime]", err);
@@ -797,15 +879,36 @@
           await runtime.mount();
           installChromaTransparentDraw(runtime);
           runtime.host?.draw?.();
+          setBootProgress(100, "雾桥山谷已就绪");
           overlay.classList.add("hidden");
+
           window.addEventListener("resize", () => {
             runtime.host?.resize?.(runtime.width(), runtime.height());
             scene3dEngine?.resize?.();
           });
+
+          // HUD 解锁后立即异步唤醒 Three.js WebGL2 流式 3D 山谷，零阻塞首屏交互！
+          import(`./scene3d-engine.js?v=${REV}`)
+            .then((m) => m.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, rev: REV }))
+            .then((eng) => {
+              scene3dEngine = eng;
+            })
+            .catch((err) => {
+              console.warn("[Logos Scene3D fallback]", err);
+            });
+
+          fetch(`./release-meta.json?v=${REV}`, { cache: CACHE_MODE })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((meta) => {
+              if (meta?.release_tag) metaBadge.textContent = meta.release_tag;
+              if (meta?.release_url) releaseLink.href = meta.release_url;
+            })
+            .catch(() => {});
         } catch (err) {
           spinner.style.display = "none";
           bootMsg.textContent = `启动失败：${err instanceof Error ? err.message : String(err)}`;
-          bootSub.textContent = "请通过 HTTPS / GitHub Pages 或本地 HTTP 服务访问此目录。";
+          bootSub.textContent = "可点击下方按钮强制刷新缓存重试。";
+          bootRetry.style.display = "inline-block";
           console.error(err);
         }
       }

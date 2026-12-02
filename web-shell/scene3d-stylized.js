@@ -1,13 +1,12 @@
 /**
- * 言灵大陆 · 宫崎骏吉卜力水彩赛璐珞着色器、手绘云海、GPU 碧波草甸与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
+ * 言灵大陆 · 宫崎骏吉卜力水彩赛璐珞着色器、手绘云海、雨滴涟漪运河与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
  *
  * 视觉风格化与 GPU 零 CPU 开销优化核心模块：
  * 1. `StylizedMaterialPool`：全局材质去重缓存 + 4 阶柔边水彩 Toon 色阶 + 男鹿和雄式「暖奶油阳光 / 群青紫冷调暗部 / 逆光翡翠边缘光」
- *    自定义 GLSL 着色器，O(1) 无重编译切换 `ghibli` / `twilight_anime` / `miniature_pbr` 三大画风；
+ *    自定义 GLSL 着色器，内置傍晚/暗夜屋舍深蓝窗格暖黄烛火自发光 (`uWindowGlow`)；
  * 2. `createGhibliSkyAndClouds`：手绘三段青空渐变穹顶 + 单次 `InstancedMesh` 绘制的 42 团蓬松积雨云海；
- * 3. `createStylizedWaterMesh`：纯 GPU 顶点/片元着色器驱动的吉卜力青碧运河水波、岸边赛璐珞白沫与阳光碎钻星芒（0ms CPU）；
- * 4. `createSwayingMeadowAndWind`：单次 `InstancedMesh` 绘制的 160 簇 GPU 随风摇曳草甸 + 3D 微风流线丝带；
- * 5. `WindSpiritOrbsManager`：十大街区 3D 言灵风铃光球与祈愿短册，支持 3D 射线点选交互与点亮花瓣绽放特效。
+ * 3. `createStylizedWaterMesh`：纯 GPU 顶点/片元着色器驱动的吉卜力青碧运河水波、岸边赛璐珞白沫、阳光碎钻星芒与雨天双层同心涟漪 (`uRainIntensity`)；
+ * 4. `WindSpiritOrbsManager`：十大街区 3D 言灵风铃光球与祈愿短册，支持 3D 射线点选交互与点亮花瓣绽放特效。
  */
 
 const LANG_HEX = {
@@ -18,7 +17,6 @@ const LANG_HEX = {
 };
 
 export function createToonRampTexture(THREE) {
-  // 16x1 柔边 4 阶水彩明暗色阶（保留手绘水粉笔触过渡，拒绝生硬塑料断层）
   const stops = [68, 72, 78, 96, 134, 140, 146, 168, 208, 214, 220, 236, 250, 253, 255, 255];
   const data = new Uint8Array(stops.length * 4);
   for (let i = 0; i < stops.length; i += 1) {
@@ -52,6 +50,7 @@ export class StylizedMaterialPool {
       uRimTint: { value: new THREE.Color(0xbef5d0) },
       uSaturation: { value: 1.24 },
       uStylizedMix: { value: 0.92 },
+      uWindowGlow: { value: 0.0 },
     };
     this.outlineUniforms = {
       uOutlineWidth: { value: 0.017 },
@@ -118,6 +117,7 @@ export class StylizedMaterialPool {
       shader.uniforms.uRimTint = uniforms.uRimTint;
       shader.uniforms.uSaturation = uniforms.uSaturation;
       shader.uniforms.uStylizedMix = uniforms.uStylizedMix;
+      shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
 
       shader.vertexShader =
         "varying vec3 vLogosWorldPos;\n" +
@@ -144,6 +144,7 @@ export class StylizedMaterialPool {
         uniform vec3 uRimTint;
         uniform float uSaturation;
         uniform float uStylizedMix;
+        uniform float uWindowGlow;
         varying vec3 vLogosWorldPos;
         ` +
         shader.fragmentShader.replace(
@@ -161,6 +162,11 @@ export class StylizedMaterialPool {
           vec3 nDir = normalize(vNormal);
           float fresnelRim = pow(clamp(1.0 - abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
           watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.38;
+          // KayKit 建筑深蓝灰窗格在傍晚/夜间平滑点亮吉卜力暖黄烛火自发光
+          float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
+          float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(nDir.y)));
+          float winFlicker = 0.92 + 0.08 * sin(uTime * 3.4 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
+          watercolorRgb += vec3(1.0, 0.76, 0.30) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.48);
           float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
           watercolorRgb = mix(vec3(wcGray), watercolorRgb, uSaturation);
           float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
@@ -171,7 +177,7 @@ export class StylizedMaterialPool {
           `,
         );
     };
-    toon.customProgramCacheKey = () => "logos-ghibli-toon-v1";
+    toon.customProgramCacheKey = () => "logos-ghibli-toon-v2";
     this.cache.set(key, toon);
     return toon;
   }
@@ -184,42 +190,6 @@ export class StylizedMaterialPool {
         n.material = this.getStylizedMaterial(n.material);
       }
     });
-  }
-
-  applyPalette(artStyle = "ghibli", hour = 16) {
-    const isNight = hour >= 20 || hour < 5;
-    const isDusk = (hour >= 5 && hour < 8) || (hour >= 17 && hour < 20);
-
-    if (artStyle === "miniature_pbr") {
-      this.uniforms.uStylizedMix.value = 0.24;
-      this.uniforms.uSaturation.value = 1.06;
-      this.uniforms.uSunTint.value.setHex(isNight ? 0x93c5fd : 0xffeed4);
-      this.uniforms.uShadowTint.value.setHex(isNight ? 0x24344d : 0x4b3b32);
-      this.uniforms.uRimTint.value.setHex(0xfde68a);
-      return;
-    }
-
-    if (artStyle === "twilight_anime" || isDusk) {
-      this.uniforms.uStylizedMix.value = 0.90;
-      this.uniforms.uSaturation.value = 1.26;
-      this.uniforms.uSunTint.value.setHex(isNight ? 0xa5b4fc : 0xffcf91);
-      this.uniforms.uShadowTint.value.setHex(isNight ? 0x2e2a5e : 0x57418a);
-      this.uniforms.uRimTint.value.setHex(0x67e8f9);
-      return;
-    }
-
-    // 默认宫崎骏 / 吉卜力水彩晴空模式
-    this.uniforms.uStylizedMix.value = 0.93;
-    this.uniforms.uSaturation.value = 1.24;
-    if (isNight) {
-      this.uniforms.uSunTint.value.setHex(0xbae6fd);
-      this.uniforms.uShadowTint.value.setHex(0x283e68);
-      this.uniforms.uRimTint.value.setHex(0x7dd3fc);
-    } else {
-      this.uniforms.uSunTint.value.setHex(0xfff7df);
-      this.uniforms.uShadowTint.value.setHex(0x607db3);
-      this.uniforms.uRimTint.value.setHex(0xbef5d0);
-    }
   }
 }
 
@@ -264,7 +234,6 @@ export function createGhibliSkyAndClouds(THREE) {
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(96, 24, 16), skyMat);
   skyDome.frustumCulled = false;
 
-  // 42 团手绘感立体夏云（合并为 1 个 InstancedMesh，仅 1 次 Draw Call）
   const puffCount = 42;
   const puffGeo = new THREE.IcosahedronGeometry(1, 1);
   const puffUniforms = {
@@ -326,43 +295,11 @@ export function createGhibliSkyAndClouds(THREE) {
   return {
     group,
     clouds,
-    updateStyleAndTime(artStyle, hour, weather, nowSec) {
+    skyUniforms,
+    puffUniforms,
+    spinClouds(artStyle, nowSec) {
       clouds.rotation.y = nowSec * 0.008;
-      const isNight = hour >= 20 || hour < 5;
-      const isDusk = (hour >= 5 && hour < 8) || (hour >= 17 && hour < 20);
       clouds.visible = artStyle !== "miniature_pbr";
-
-      if (artStyle === "miniature_pbr") {
-        skyUniforms.uZenith.value.setHex(isNight ? 0x090d18 : 0x162236);
-        skyUniforms.uMid.value.setHex(isNight ? 0x111a2e : 0x243650);
-        skyUniforms.uHorizon.value.setHex(isNight ? 0x1b2842 : 0x384d6b);
-        return;
-      }
-      if (isNight) {
-        skyUniforms.uZenith.value.setHex(0x0b1530);
-        skyUniforms.uMid.value.setHex(0x172b56);
-        skyUniforms.uHorizon.value.setHex(0x2b4578);
-        puffUniforms.uCloudTop.value.setHex(0x64748b);
-        puffUniforms.uCloudShade.value.setHex(0x1e293b);
-      } else if (artStyle === "twilight_anime" || isDusk) {
-        skyUniforms.uZenith.value.setHex(0x2d2463);
-        skyUniforms.uMid.value.setHex(0xb84a7c);
-        skyUniforms.uHorizon.value.setHex(0xffbe76);
-        puffUniforms.uCloudTop.value.setHex(0xffe4c4);
-        puffUniforms.uCloudShade.value.setHex(0x7c5295);
-      } else if (weather === "fog") {
-        skyUniforms.uZenith.value.setHex(0x5b86a8);
-        skyUniforms.uMid.value.setHex(0x9ec1d9);
-        skyUniforms.uHorizon.value.setHex(0xe2edf5);
-        puffUniforms.uCloudTop.value.setHex(0xf8fafc);
-        puffUniforms.uCloudShade.value.setHex(0xcbd5e1);
-      } else {
-        skyUniforms.uZenith.value.setHex(0x1d72c9);
-        skyUniforms.uMid.value.setHex(0x6ec9f7);
-        skyUniforms.uHorizon.value.setHex(0xfef5d4);
-        puffUniforms.uCloudTop.value.setHex(0xffffff);
-        puffUniforms.uCloudShade.value.setHex(0xbfdbfe);
-      }
     },
   };
 }
@@ -370,6 +307,7 @@ export function createGhibliSkyAndClouds(THREE) {
 export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
   const uniforms = {
     uTime: { value: 0 },
+    uRainIntensity: { value: 0 },
     uDeepColor: { value: new THREE.Color(0x0d8a8a) },
     uShallowColor: { value: new THREE.Color(0x38bdf8) },
     uFoamColor: { value: new THREE.Color(0xf0fdfa) },
@@ -393,6 +331,7 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
     `,
     fragmentShader: `
       uniform float uTime;
+      uniform float uRainIntensity;
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uFoamColor;
@@ -404,148 +343,37 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
         float ripple = sin(vWPos.x * 1.7 - uTime * 2.6 + sin(vWPos.z * 2.2 + uTime)) * 0.5 + 0.5;
         float celBand = step(0.76, ripple);
         base = mix(base, uShallowColor * 1.18, celBand * 0.35);
-        // 河岸手绘赛璐珞白沫线
         float foamWave = bankDist + sin(vWPos.x * 2.4 + uTime * 3.0) * 0.045;
         float foam = step(0.84, foamWave);
-        // 阳光水面碎钻星芒
-        float sparkle = step(0.965, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9));
-        vec3 finalCol = mix(base, uFoamColor, clamp(foam * 0.88 + sparkle * 0.95, 0.0, 1.0));
-        gl_FragColor = vec4(finalCol, 0.90);
+        float sparkle = step(0.965, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);
+        // 雨天双层错位扩散的吉卜力赛璐珞同心雨滴水环
+        float rainRing = 0.0;
+        if (uRainIntensity > 0.01) {
+          for (int layer = 0; layer < 2; layer++) {
+            float fl = float(layer);
+            vec2 uvCell = vWPos.xz * (1.35 + fl * 0.55) + vec2(fl * 7.3, fl * 4.1);
+            vec2 cellId = floor(uvCell);
+            vec2 cellUv = fract(uvCell) - 0.5;
+            float h = fract(sin(dot(cellId, vec2(127.1, 311.7))) * 43758.5453);
+            vec2 jitter = (vec2(h, fract(h * 17.3)) - 0.5) * 0.42;
+            float life = fract(uTime * (1.15 + fl * 0.28) + h);
+            float rad = life * 0.44;
+            float d = length(cellUv - jitter);
+            float rOuter = (1.0 - smoothstep(0.0, 0.038, abs(d - rad))) * (1.0 - life);
+            float rInner = (1.0 - smoothstep(0.0, 0.028, abs(d - rad * 0.56))) * (1.0 - life) * 0.68;
+            rainRing += rOuter + rInner;
+          }
+        }
+        float whiteMix = clamp(foam * 0.88 + sparkle * 0.95 + rainRing * uRainIntensity * 0.92, 0.0, 1.0);
+        vec3 finalCol = mix(base, uFoamColor, whiteMix);
+        gl_FragColor = vec4(finalCol, 0.91);
       }
     `,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = -0.22;
-  return {
-    mesh,
-    update(nowSec, artStyle, hour) {
-      uniforms.uTime.value = nowSec;
-      const isNight = hour >= 20 || hour < 5;
-      if (isNight) {
-        uniforms.uDeepColor.value.setHex(0x0b3b52);
-        uniforms.uShallowColor.value.setHex(0x1d6b87);
-      } else if (artStyle === "twilight_anime") {
-        uniforms.uDeepColor.value.setHex(0x1e4e79);
-        uniforms.uShallowColor.value.setHex(0xf59e0b);
-      } else {
-        uniforms.uDeepColor.value.setHex(0x0d8a8a);
-        uniforms.uShallowColor.value.setHex(0x38d9d6);
-      }
-    },
-  };
-}
-
-export function createSwayingMeadowAndWind(THREE) {
-  // 160 簇吉卜力翠绿草叶（GPU 顶点风摆，1 次 Draw Call）
-  const bladeGeo = new THREE.ConeGeometry(0.14, 0.62, 3);
-  bladeGeo.translate(0, 0.31, 0);
-  const grassUniforms = {
-    uTime: { value: 0 },
-    uTipColor: { value: new THREE.Color(0xa3e635) },
-    uBaseColor: { value: new THREE.Color(0x15803d) },
-  };
-  const grassMat = new THREE.ShaderMaterial({
-    uniforms: grassUniforms,
-    vertexShader: `
-      uniform float uTime;
-      varying float vH;
-      void main() {
-        vH = clamp(position.y / 0.62, 0.0, 1.0);
-        vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vec3 p = position;
-        float gust = sin(uTime * 2.4 + worldBase.x * 0.35 + worldBase.z * 0.28) * 0.16;
-        p.x += gust * vH * vH;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uTipColor;
-      uniform vec3 uBaseColor;
-      varying float vH;
-      void main() {
-        gl_FragColor = vec4(mix(uBaseColor, uTipColor, vH), 1.0);
-      }
-    `,
-  });
-
-  const count = 160;
-  const grassMesh = new THREE.InstancedMesh(bladeGeo, grassMat, count);
-  const dummy = new THREE.Object3D();
-  let seed = 9137;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  let placed = 0;
-  while (placed < count) {
-    const gx = (rnd() - 0.5) * 43;
-    const gz = (rnd() - 0.5) * 43;
-    // 避开中央水道与石桥主路
-    if (Math.abs(gz) < 3.6 || (Math.abs(gx) < 3.2 && Math.abs(gz) < 22)) continue;
-    dummy.position.set(gx, 0.0, gz);
-    dummy.rotation.y = rnd() * Math.PI * 2;
-    const sc = 0.75 + rnd() * 0.75;
-    dummy.scale.set(sc, sc * (0.85 + rnd() * 0.5), sc);
-    dummy.updateMatrix();
-    grassMesh.setMatrixAt(placed, dummy.matrix);
-    placed += 1;
-  }
-  grassMesh.instanceMatrix.needsUpdate = true;
-
-  // 3D 微风流线丝带（空中轻盈掠过的白色微风弧）
-  const windUniforms = { uTime: { value: 0 } };
-  const windGroup = new THREE.Group();
-  const ribbonMat = new THREE.ShaderMaterial({
-    uniforms: windUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vUv;
-      void main() {
-        float pulse = fract(vUv.x * 1.4 - uTime * 0.42);
-        float streak = smoothstep(0.0, 0.18, pulse) * (1.0 - smoothstep(0.22, 0.62, pulse));
-        float edge = sin(vUv.y * 3.14159);
-        gl_FragColor = vec4(vec3(0.95, 1.0, 0.96), streak * edge * 0.48);
-      }
-    `,
-  });
-  for (const [wx, wy, wz, wyaw] of [
-    [-2, 2.4, 2.0, 0.2],
-    [8.5, 3.1, 6.5, -0.35],
-    [-9.5, 2.9, -6.2, 0.4],
-    [7.2, 3.4, -8.8, -0.2],
-  ]) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 0.22, 12, 1), ribbonMat);
-    plane.position.set(wx, wy, wz);
-    plane.rotation.y = wyaw;
-    plane.rotation.x = 0.18;
-    windGroup.add(plane);
-  }
-
-  return {
-    grassMesh,
-    windGroup,
-    update(nowSec, perfTier, artStyle, hour) {
-      grassUniforms.uTime.value = nowSec;
-      windUniforms.uTime.value = nowSec;
-      const showNature = perfTier !== "eco" && artStyle !== "miniature_pbr";
-      grassMesh.visible = showNature;
-      windGroup.visible = showNature;
-      const isNight = hour >= 20 || hour < 5;
-      grassUniforms.uTipColor.value.setHex(isNight ? 0x38bdf8 : artStyle === "twilight_anime" ? 0xfbbf24 : 0xa3e635);
-      grassUniforms.uBaseColor.value.setHex(isNight ? 0x0f3d3e : 0x15803d);
-    },
-  };
+  return { mesh, uniforms };
 }
 
 export class WindSpiritOrbsManager {
@@ -576,7 +404,9 @@ export class WindSpiritOrbsManager {
   sync(spirits) {
     if (!Array.isArray(spirits)) return;
     const { THREE } = this;
+    const activeIds = new Set();
     for (const sp of spirits) {
+      activeIds.add(sp.id);
       let entry = this.nodes.get(sp.id);
       if (!entry) {
         const hex = LANG_HEX[sp.lang] || 0xfacc15;
@@ -626,12 +456,20 @@ export class WindSpiritOrbsManager {
         entry = { root, core, strip, halo, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: false };
         this.nodes.set(sp.id, entry);
       }
+      entry.root.visible = true;
       entry.collected = Boolean(sp.collected);
       const scale = entry.collected ? 0.45 : 1.0;
       entry.root.scale.setScalar(scale);
       entry.core.material.opacity = entry.collected ? 0.32 : 0.95;
       entry.halo.material.opacity = entry.collected ? 0.22 : 0.82;
       entry.groundRing.visible = !entry.collected;
+    }
+
+    for (const [id, entry] of this.nodes.entries()) {
+      if (!activeIds.has(id)) {
+        entry.root.visible = false;
+        entry.groundRing.visible = false;
+      }
     }
   }
 
@@ -642,6 +480,7 @@ export class WindSpiritOrbsManager {
 
   update(nowSec, dt) {
     for (const entry of this.nodes.values()) {
+      if (!entry.root.visible) continue;
       entry.root.position.y = 1.32 + Math.sin(nowSec * 2.4 + entry.phase) * 0.16;
       entry.core.rotation.y = nowSec * 1.4 + entry.phase;
       entry.strip.rotation.z = Math.sin(nowSec * 3.1 + entry.phase) * 0.22;

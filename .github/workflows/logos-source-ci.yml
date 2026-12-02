@@ -335,13 +335,43 @@ jobs:
           mkdirSync(guestStage, { recursive: true });
 
           cpSync("build/web", webStage, { recursive: true });
-          for (const shellFile of ["index.html", "scene3d-engine.js", "scene3d-actors.js", "scene3d-materials.js", "scene3d-stylized.js", "scene3d-chunks.js"]) {
-            cpSync(`../ci-repo/web-shell/${shellFile}`, `${webStage}/${shellFile}`);
+          const shellFiles = [
+            "index.html",
+            "scene3d-engine.js",
+            "scene3d-actors.js",
+            "scene3d-materials.js",
+            "scene3d-stylized.js",
+            "scene3d-chunks.js",
+            "scene3d-weather.js",
+          ];
+          for (const shellFile of shellFiles) {
+            let txt = readFileSync(`../ci-repo/web-shell/${shellFile}`, "utf8").replaceAll("__LOGOS_REV__", releaseTag);
+            if (shellFile.endsWith(".js")) {
+              txt = txt.replace(/from\s+"(\.\/scene3d-[a-z0-9-]+\.js)"/g, `from "$1?v=${releaseTag}"`);
+            }
+            writeFileSync(`${webStage}/${shellFile}`, txt);
           }
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
+          mkdirSync(`${webStage}/vendor/three/build`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/examples`, { recursive: true });
-          cpSync("../stage-meta/three-pkg/package/build", `${webStage}/vendor/three/build`, { recursive: true });
+          cpSync(
+            "../stage-meta/three-pkg/package/build/three.module.min.js",
+            `${webStage}/vendor/three/build/three.module.min.js`,
+          );
           cpSync("../stage-meta/three-pkg/package/examples/jsm", `${webStage}/vendor/three/examples/jsm`, { recursive: true });
+          const patchJsm = (dir, depth = 0) => {
+            const rel = "../".repeat(depth + 2) + `build/three.module.min.js?v=${releaseTag}`;
+            for (const ent of readdirSync(dir, { withFileTypes: true })) {
+              const fp = `${dir}/${ent.name}`;
+              if (ent.isDirectory()) patchJsm(fp, depth + 1);
+              else if (ent.name.endsWith(".js")) {
+                const src = readFileSync(fp, "utf8");
+                const next = src.replace(/from\s+['"]three['"]/g, `from '${rel}'`);
+                if (next !== src) writeFileSync(fp, next);
+              }
+            }
+          };
+          patchJsm(`${webStage}/vendor/three/examples/jsm`, 0);
           writeFileSync(`${webStage}/.nojekyll`, "");
           writeFileSync(
             `${webStage}/release-meta.json`,
@@ -453,7 +483,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — Nano Banana 2 手绘游戏 UI · 1.65x 动态流式地图与四洲连携版"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 首屏秒开加速 · 暮窗暖灯、烟雨涟漪与草甸流萤 GPU 粒子版"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

@@ -1,14 +1,14 @@
 /**
- * 言灵大陆 · 可见范围 `1.5x ~ 2.0x` 平滑动态区块流式地图与真名秘境碑引擎 (`web-shell/scene3d-chunks.js`)
+ * 言灵大陆 · 可见范围 `1.5x ~ 2.0x` 平滑动态区块流式地图、暖黄窗光与草甸流萤引擎 (`web-shell/scene3d-chunks.js`)
  *
  * 核心特性：
  * 1. **16 区块无缝大地图 (`64m × 64m`, `CHUNK_SIZE = 16m`)**：
  *    覆盖 `cx, cz ∈ {-2, -1, 0, 1}`，每个区块独立持有草甸/石板地形切片、碧波运河切片、桥梁构件、
- *    地标 `.glb` 建筑、实例化橡树与随风草叶簇；
+ *    地标 `.glb` 建筑、屋舍暖黄窗光组件、实例化橡树、随风草叶簇与夜间草甸萤火虫 GPU 粒子群；
  * 2. **严格 `1.65x` 预加载 / `2.0x` 滞回卸载 + 按需 `.glb` 懒加载**：
- *    仅当区块进入相机可见半径 `1.65x` 圈内时才异步拉取该区块专属 `.glb`，首屏启动仅加载身边 ~5 个区块（首屏 `.glb` 下载量再降 60%+）；
+ *    仅当区块进入相机可见半径 `1.65x` 圈内时才异步拉取该区块专属 `.glb`；
  * 3. **单帧限流挂载 + `0.42s` 柔雾升起/渐隐平滑过渡**：
- *    每帧最多实例化 1 个待载入区块（杜绝冲刺卡顿），进入视野边缘时伴随柔顺缓动升起，超出 `2.0x` 范围平滑下沉消融并从场景树摘除；
+ *    每帧最多实例化 1 个待载入区块，萤火虫粒子群透明度与区块升起系数 `entry.fade` 同步柔和渐变；
  * 4. **万物真名 3D 秘境碑 (`MysteryAltarsManager`)**：支持 3D 点选与解封金青圣环绽放特效。
  */
 
@@ -19,7 +19,6 @@ const CHUNK_SIZE = 16;
 const GRID_MIN = -2;
 const GRID_MAX = 1;
 
-// 16 个 16m×16m 区块的建筑与自然生态蓝图（坐标均为世界坐标，归属对应区块）
 const CHUNK_LANDMARK_SPECS = {
   "0,1": { districtId: "south_gate", glb: "world/south_gate.glb", x: 0, z: 21.6, scale: 1.25, yaw: 0, trees: [[5.5, 22.5, 1.15]] },
   "0,0": { districtId: "well_plaza", glb: "world/well_plaza.glb", x: 2.2, z: 8.2, scale: 2.85, yaw: 0, extraGlb: { glb: "world/chest_gold.glb", x: 4.2, z: 7.4, scale: 0.85, yaw: -0.6 }, trees: [[6.8, 12.2, 1.1]] },
@@ -31,7 +30,6 @@ const CHUNK_LANDMARK_SPECS = {
   "1,-1": { districtId: "cathedral", glb: "world/shrine_washu.glb", x: 12.6, z: -10.2, scale: 3.2, yaw: -0.4, trees: [[14.2, -5.4, 1.25]] },
   "0,-2": { districtId: "camp", glb: "world/temple_shenzhou.glb", x: 11.8, z: -20.5, scale: 3.3, yaw: -0.5, trees: [[5.2, -25.0, 1.2]] },
   "-1,-2": { districtId: "outpost", glb: "world/outpost_tower.glb", x: -1.5, z: -21.6, scale: 2.88, yaw: 0, trees: [[-9.5, -24.5, 1.25], [-5.2, -27.5, 1.15]] },
-  // 6 座外围郊野风景区块（随旅人探索至边缘时平滑流式生成）
   "-2,-2": { glb: "world/rock_moss.glb", x: -22.0, z: -22.0, scale: 2.6, yaw: 0.8, trees: [[-25.5, -25.0, 1.35], [-19.5, -26.5, 1.2]] },
   "1,-2": { glb: "world/rock_moss.glb", x: 22.0, z: -22.5, scale: 2.4, yaw: -0.5, trees: [[24.5, -24.0, 1.3], [19.5, -26.8, 1.18]] },
   "-2,-1": { glb: "world/rock_moss.glb", x: -23.5, z: -9.5, scale: 2.3, yaw: 1.1, trees: [[-26.0, -12.5, 1.3], [-20.5, -6.2, 1.15]] },
@@ -51,7 +49,19 @@ function distToChunkBox(px, pz, cx, cz) {
 }
 
 export class ChunkedWorldStreamer {
-  constructor({ THREE, parentGroup, matPool, bankMaterial, woodMaterial, stoneMaterial, glowTex, clickableTargets, loadGlbCached }) {
+  constructor({
+    THREE,
+    parentGroup,
+    matPool,
+    bankMaterial,
+    woodMaterial,
+    stoneMaterial,
+    glowTex,
+    clickableTargets,
+    loadGlbCached,
+    windowKit = null,
+    fireflyKit = null,
+  }) {
     this.THREE = THREE;
     this.parentGroup = parentGroup;
     this.matPool = matPool;
@@ -61,8 +71,9 @@ export class ChunkedWorldStreamer {
     this.glowTex = glowTex;
     this.clickableTargets = clickableTargets;
     this.loadGlbCached = loadGlbCached;
+    this.windowKit = windowKit;
+    this.fireflyKit = fireflyKit;
 
-    // 共享运河水体与随风草叶着色器材质（零重复 Shader 编译）
     this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE, 6.2);
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
     this.sharedGrassGeo.translate(0, 0.29, 0);
@@ -122,6 +133,8 @@ export class ChunkedWorldStreamer {
           fade: 0,
           group: null,
           grassMesh: null,
+          fireflies: null,
+          warmWindows: null,
           clickMeshes: [],
         });
       }
@@ -129,7 +142,6 @@ export class ChunkedWorldStreamer {
   }
 
   _buildCenterBridges() {
-    // 中央石拱桥跨越 (-1,0) 与 (0,0) 交界 (X ∈ [-3.5, 3.5], Z ∈ [-3.1, 3.1])，合批为 2 次 Draw Call 常驻核心河道
     const { THREE } = this;
     const bridgeRoot = new THREE.Group();
     const segCount = 11;
@@ -159,7 +171,6 @@ export class ChunkedWorldStreamer {
     this.parentGroup.add(bridgeRoot);
   }
 
-  /** 根据 Guest 同步的 `1.65x ~ 2.0x` 活跃区块集合（或相机回退半径）更新目标驻留态 */
   syncActiveWindow(activeKeys, playerX = 0, playerZ = 9.5, visibleRadius = 11.6) {
     let desiredSet = null;
     if (Array.isArray(activeKeys) && activeKeys.length > 0) {
@@ -191,8 +202,6 @@ export class ChunkedWorldStreamer {
     const crossesCanal = entry.cz === 0 || entry.cz === -1;
 
     if (crossesCanal) {
-      // cz === 0 覆盖 Z ∈ [0, 16]（河道占 [0, 3.0]，陆地占 [3.0, 16]）
-      // cz === -1 覆盖 Z ∈ [-16, 0]（陆地占 [-16, -3.0]，河道占 [-3.0, 0]）
       const landDepth = 13.0;
       const landZ = entry.cz === 0 ? 9.5 : -9.5;
       const bank = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, landDepth), this.bankMaterial);
@@ -200,7 +209,6 @@ export class ChunkedWorldStreamer {
       bank.receiveShadow = true;
       group.add(bank);
 
-      // 仅在 cz === 0 生成完整河床与水面切片，避免跨 Z=0 重复绘制
       if (entry.cz === 0) {
         const bed = new THREE.Mesh(
           new THREE.PlaneGeometry(CHUNK_SIZE, 6.4),
@@ -238,7 +246,6 @@ export class ChunkedWorldStreamer {
       group.add(tile);
     }
 
-    // 每区块 22 簇随风摇曳草叶（超出 2.0x 随区块整体摘除，零额外遍历！）
     const grassCount = 22;
     const gm = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, grassCount);
     const dummy = new THREE.Object3D();
@@ -266,6 +273,16 @@ export class ChunkedWorldStreamer {
     gm.instanceMatrix.needsUpdate = true;
     group.add(gm);
     entry.grassMesh = gm;
+
+    // 挂载本区块专属夜间草甸萤火虫 GPU 粒子群与傍晚屋舍暖黄窗光
+    if (this.fireflyKit) {
+      entry.fireflies = this.fireflyKit.createChunkSwarm(entry, 28);
+      group.add(entry.fireflies.points);
+    }
+    if (this.windowKit && entry.spec?.districtId) {
+      entry.warmWindows = this.windowKit.createForLandmark(entry.spec);
+      if (entry.warmWindows) group.add(entry.warmWindows);
+    }
 
     entry.group = group;
     entry.built = true;
@@ -348,8 +365,7 @@ export class ChunkedWorldStreamer {
     }
   }
 
-  step(dt, nowSec, perfTier, artStyle, hour) {
-    // 单帧最多构建 1 个新区块，确保 60 FPS 零掉帧
+  step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0) {
     if (this.buildQueue.length > 0) {
       const nextEntry = this.buildQueue.shift();
       nextEntry.queued = false;
@@ -358,18 +374,17 @@ export class ChunkedWorldStreamer {
       }
     }
 
-    this.waterProto.update(nowSec, artStyle, hour);
+    this.waterProto.uniforms.uTime.value = nowSec;
     this.grassUniforms.uTime.value = nowSec;
-    const isNight = hour >= 20 || hour < 5;
-    this.grassUniforms.uTipColor.value.setHex(
-      isNight ? 0x38bdf8 : artStyle === "twilight_anime" ? 0xfbbf24 : 0xa3e635,
-    );
-    this.grassUniforms.uBaseColor.value.setHex(isNight ? 0x0f3d3e : 0x15803d);
-    const showGrass = perfTier !== "eco" && artStyle !== "miniature_pbr";
+    const isEco = perfTier === "eco";
+    const showGrass = !isEco && artStyle !== "miniature_pbr";
+    const showFireflies = !isEco && fireflyGlow > 0.015;
+    const showWarmWindows = windowGlow > 0.015;
 
     for (const entry of this.chunks.values()) {
       if (!entry.built) continue;
       if (entry.grassMesh) entry.grassMesh.visible = showGrass;
+      if (entry.warmWindows) entry.warmWindows.visible = showWarmWindows;
 
       if (entry.targetActive) {
         if (!entry.mounted) this._mountChunk(entry);
@@ -388,6 +403,11 @@ export class ChunkedWorldStreamer {
           this._unmountChunk(entry);
         }
       }
+
+      if (entry.fireflies) {
+        entry.fireflies.points.visible = showFireflies && entry.mounted;
+        entry.fireflies.chunkFadeUniform.value = entry.fade;
+      }
     }
   }
 
@@ -400,7 +420,6 @@ export class ChunkedWorldStreamer {
   }
 }
 
-/** 万物真名 3D 秘境石碑渲染与交互器 */
 export class MysteryAltarsManager {
   constructor(THREE, parentGroup, clickableTargets, glowTex) {
     this.THREE = THREE;
@@ -490,7 +509,6 @@ export class MysteryAltarsManager {
       node.ringMat.color.setHex(node.solved ? 0x34d399 : 0x38bdf8);
     }
 
-    // 超出活跃区块范围的秘境碑自动隐藏，避免冗余绘制
     for (const [id, node] of this.nodes.entries()) {
       if (!activeIds.has(id)) {
         node.root.visible = false;
