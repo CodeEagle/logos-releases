@@ -96,25 +96,28 @@
       }
       #satchel-root {
         position: fixed;
-        right: 12px;
-        bottom: 10px;
+        right: 10px;
+        top: 46%;
+        transform: translateY(-50%);
         z-index: 16;
         display: flex;
-        flex-direction: column;
-        align-items: flex-end;
+        flex-direction: row;
+        align-items: center;
         gap: 8px;
       }
       #satchel-toggle {
         appearance: none;
-        border: 1.5px solid var(--brass);
-        background: rgba(36, 22, 14, 0.84);
-        color: #fef08a;
-        font-size: 11px;
+        width: 34px;
+        height: 34px;
+        border: 1.4px solid rgba(200, 157, 70, 0.72);
+        background: rgba(24, 16, 11, 0.72);
+        color: #fde68a;
+        font-size: 14px;
         font-weight: 700;
-        padding: 5px 11px;
-        border-radius: 999px;
+        padding: 0;
+        border-radius: 50%;
         cursor: pointer;
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
         backdrop-filter: blur(4px);
       }
       #satchel-toggle:hover {
@@ -349,7 +352,7 @@
           </a>
         </div>
       </div>
-      <button id="satchel-toggle" type="button">⚙ 旅人行囊</button>
+      <button id="satchel-toggle" type="button" title="系统与存档匣">⚙</button>
     </div>
 
     <script>
@@ -425,6 +428,7 @@
       let runtimeAppId = "com.codeeagle.logos";
       let scene3dEngine = null;
       let audioEngine = null;
+      let virtualStick = null;
       let latestHudImageData = null;
 
       const unlockAudioOnce = () => {
@@ -788,9 +792,22 @@
             return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
           });
           registerCapability("scene3d.sync", async (params) => {
-            return scene3dEngine
+            const showStick =
+              params?.stageMode === "town" &&
+              (window.innerWidth > 760 || params?.optics?.cameraPreset !== "close_duel");
+            virtualStick?.setVisible?.(showStick);
+            const out = scene3dEngine
               ? scene3dEngine.syncFromGuest(params)
-              : { backend: "正在流式展开山谷…", loadedGlbCount: 0 };
+              : { backend: "正在流式展开山谷…", loadedGlbCount: 0, moveX: 0, moveZ: 0, sprint: false };
+            const vs = virtualStick?.readState?.();
+            if (vs && (Math.abs(vs.moveX) > 0.04 || Math.abs(vs.moveZ) > 0.04)) {
+              out.moveX = vs.moveX;
+              out.moveZ = vs.moveZ;
+              out.sprint = Boolean(out.sprint || vs.sprint);
+            } else if (vs?.sprint) {
+              out.sprint = true;
+            }
+            return out;
           });
 
           registerCapability("logos.speech.speak", async (params) => {
@@ -903,10 +920,12 @@
 
           // HUD 解锁后立即异步唤醒程序化奇幻音景与 Three.js WebGL2 流式 3D 山谷，零阻塞首屏交互！
           Promise.all([
+            import(`./virtual-stick.js?v=${REV}`),
             import(`./logos-audio.js?v=${REV}`),
             import(`./scene3d-engine.js?v=${REV}`),
           ])
-            .then(([audioMod, sceneMod]) => {
+            .then(([stickMod, audioMod, sceneMod]) => {
+              virtualStick = stickMod.createVirtualStickController(stageWrap);
               audioEngine = audioMod.createLogosAudioEngine();
               audioEngine.setEnabled(speechEnabled);
               return sceneMod.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, audioEngine, rev: REV });

@@ -388,6 +388,7 @@ jobs:
           const shellFiles = [
             "index.html",
             "manifest.webmanifest",
+            "virtual-stick.js",
             "logos-audio.js",
             "scene3d-engine.js",
             "scene3d-actors.js",
@@ -538,7 +539,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 商业典藏版 · 3D 环绕序幕、奇幻音景、瑞雪覆檐与真题授勋"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 主机级极简 HUD、3D 实景符文拼铸与听声一闪 V2.0"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
