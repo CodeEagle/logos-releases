@@ -436,6 +436,7 @@
       let scene3dEngine = null;
       let audioEngine = null;
       let virtualStick = null;
+      let desiredStickVisible = false;
       let latestHudImageData = null;
 
       const unlockAudioOnce = () => {
@@ -632,6 +633,9 @@
         return latestHudImageData.data[(py * latestHudImageData.width + px) * 4 + 3] === 0;
       }
 
+      const isStickOrOverlayTarget = (target) =>
+        Boolean(target && typeof target.closest === "function" && target.closest("#virtual-stick-root, #boot-overlay"));
+
       let orbitPointerId = null;
       let orbitStartX = 0;
       let orbitStartY = 0;
@@ -642,6 +646,7 @@
       stageWrap.addEventListener(
         "pointerdown",
         (ev) => {
+          if (isStickOrOverlayTarget(ev.target)) return;
           if (ev.button !== 0 && ev.pointerType === "mouse") return;
           if (!scene3dEngine || !isClientPointOnTransparent3D(ev.clientX, ev.clientY)) return;
           orbitPointerId = ev.pointerId;
@@ -686,6 +691,7 @@
       stageWrap.addEventListener(
         "wheel",
         (ev) => {
+          if (isStickOrOverlayTarget(ev.target)) return;
           if (!scene3dEngine || !isClientPointOnTransparent3D(ev.clientX, ev.clientY)) return;
           ev.preventDefault();
           ev.stopPropagation();
@@ -804,10 +810,8 @@
             return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
           });
           registerCapability("scene3d.sync", async (params) => {
-            const showStick =
-              params?.stageMode === "town" &&
-              (window.innerWidth > 760 || params?.optics?.cameraPreset !== "close_duel");
-            virtualStick?.setVisible?.(showStick);
+            desiredStickVisible = Boolean(params?.stageMode === "town" && !params?.stickHidden);
+            virtualStick?.setVisible?.(desiredStickVisible);
             const out = scene3dEngine
               ? scene3dEngine.syncFromGuest(params)
               : { backend: "正在流式展开山谷…", loadedGlbCount: 0, moveX: 0, moveZ: 0, sprint: false };
@@ -938,6 +942,7 @@
           ])
             .then(([stickMod, audioMod, sceneMod]) => {
               virtualStick = stickMod.createVirtualStickController(stageWrap);
+              virtualStick.setVisible(desiredStickVisible);
               audioEngine = audioMod.createLogosAudioEngine();
               audioEngine.setEnabled(speechEnabled);
               return sceneMod.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, audioEngine, rev: REV });

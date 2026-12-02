@@ -1,8 +1,9 @@
 /**
  * 言灵大陆 · 原生主机级左下角半透触控虚拟摇杆 + 疾风冲刺按钮 (`web-shell/virtual-stick.js`)
  *
- * 仅在 `stageMode === "town"` 大世界漫游态自动平滑显现，在标题序幕、剑印战斗或图鉴浮窗态自动隐藏，
- * 同时支持触屏拇指拖拽与鼠标拖拽连续模拟输入 (`[-1, 1]`)，与键盘 `WASD` 及 3D 点地寻路无缝共存。
+ * 仅在 `stageMode === "town"` 且无底部拼铸抽屉遮挡时平滑显现，
+ * 同时支持多点触控拇指连续拖拽（PointerEvent + TouchEvent 双通道兜底，滑出圆盘外仍持续跟随）
+ * 与桌面鼠标模拟输入 (`[-1, 1]`)，与右半屏单指旋转镜头、3D 点地寻路及键盘 `WASD` 无缝共存。
  */
 
 export function createVirtualStickController(stageWrap) {
@@ -12,17 +13,19 @@ export function createVirtualStickController(stageWrap) {
     <style>
       #virtual-stick-root {
         position: absolute;
-        left: 16px;
-        bottom: 54px;
-        z-index: 9;
+        left: 18px;
+        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+        z-index: 12;
         display: flex;
         align-items: flex-end;
         gap: 10px;
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.2s ease;
+        transition: opacity 0.18s ease;
+        touch-action: none;
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       #virtual-stick-root.visible {
         opacity: 1;
@@ -33,62 +36,77 @@ export function createVirtualStickController(stageWrap) {
         width: 96px;
         height: 96px;
         border-radius: 50%;
-        background: radial-gradient(circle, rgba(24, 17, 12, 0.42) 0%, rgba(16, 11, 8, 0.72) 100%);
-        border: 1.6px solid rgba(212, 163, 89, 0.62);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), inset 0 0 12px rgba(253, 224, 71, 0.12);
+        background: radial-gradient(circle, rgba(24, 17, 12, 0.46) 0%, rgba(16, 11, 8, 0.76) 100%);
+        border: 1.8px solid rgba(212, 163, 89, 0.68);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 0 12px rgba(253, 224, 71, 0.14);
         touch-action: none;
         cursor: grab;
+      }
+      #vstick-pad::before {
+        content: "";
+        position: absolute;
+        inset: -12px;
+        border-radius: 50%;
       }
       #vstick-pad::after {
         content: "";
         position: absolute;
         inset: 14px;
         border-radius: 50%;
-        border: 1px dashed rgba(212, 163, 89, 0.26);
+        border: 1px dashed rgba(212, 163, 89, 0.3);
         pointer-events: none;
+      }
+      #vstick-pad.dragging {
+        border-color: rgba(254, 240, 138, 0.95);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(250, 204, 21, 0.28);
       }
       #vstick-knob {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 38px;
-        height: 38px;
-        margin-left: -19px;
-        margin-top: -19px;
+        width: 40px;
+        height: 40px;
+        margin-left: -20px;
+        margin-top: -20px;
         border-radius: 50%;
         background: radial-gradient(circle at 35% 30%, #fef08a 0%, #c89d46 58%, #78350f 100%);
-        border: 1.5px solid #fef9c3;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        border: 1.6px solid #fef9c3;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
         pointer-events: none;
-        transition: transform 0.05s linear;
+        transition: transform 0.1s ease-out;
+      }
+      #vstick-pad.dragging #vstick-knob {
+        transition: none;
       }
       #vstick-sprint {
         appearance: none;
-        width: 44px;
-        height: 44px;
+        width: 46px;
+        height: 46px;
         border-radius: 50%;
-        background: rgba(20, 48, 34, 0.78);
-        border: 1.5px solid rgba(110, 231, 183, 0.72);
+        background: rgba(20, 48, 34, 0.82);
+        border: 1.6px solid rgba(110, 231, 183, 0.78);
         color: #ecfdf5;
         font-size: 11px;
         font-weight: 700;
         cursor: pointer;
         touch-action: none;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+        user-select: none;
+        -webkit-user-select: none;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
       }
       #vstick-sprint.active {
-        background: rgba(5, 150, 105, 0.92);
+        background: rgba(5, 150, 105, 0.94);
         border-color: #fef08a;
         color: #fef9c3;
       }
-      @media (max-width: 480px) {
+      @media (max-width: 640px) {
         #virtual-stick-root {
-          left: 12px;
-          bottom: 50px;
+          left: 14px;
+          bottom: calc(96px + env(safe-area-inset-bottom, 0px));
         }
         #vstick-pad {
-          width: 84px;
-          height: 84px;
+          width: 90px;
+          height: 90px;
         }
       }
     </style>
@@ -104,6 +122,7 @@ export function createVirtualStickController(stageWrap) {
   const sprintBtn = root.querySelector("#vstick-sprint");
 
   let activePointerId = null;
+  let activeTouchId = null;
   let stickX = 0;
   let stickZ = 0;
   let sprintLatched = false;
@@ -130,52 +149,118 @@ export function createVirtualStickController(stageWrap) {
 
   function resetStick() {
     activePointerId = null;
+    activeTouchId = null;
     stickX = 0;
     stickZ = 0;
+    pad.classList.remove("dragging");
     knob.style.transform = "translate(0px, 0px)";
   }
 
   pad.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0 && ev.pointerType === "mouse") return;
     ev.preventDefault();
     ev.stopPropagation();
     activePointerId = ev.pointerId;
-    pad.setPointerCapture?.(ev.pointerId);
+    activeTouchId = null;
+    pad.classList.add("dragging");
+    try {
+      pad.setPointerCapture?.(ev.pointerId);
+    } catch {}
     updateKnobFromClient(ev.clientX, ev.clientY);
   });
 
-  pad.addEventListener("pointermove", (ev) => {
+  const onWindowPointerMove = (ev) => {
     if (activePointerId === null || ev.pointerId !== activePointerId) return;
     ev.preventDefault();
-    ev.stopPropagation();
     updateKnobFromClient(ev.clientX, ev.clientY);
-  });
+  };
 
-  const endPad = (ev) => {
+  const onWindowPointerEnd = (ev) => {
     if (activePointerId === null) return;
     if (ev && ev.pointerId !== undefined && ev.pointerId !== activePointerId) return;
     resetStick();
   };
-  pad.addEventListener("pointerup", endPad);
-  pad.addEventListener("pointercancel", endPad);
+
+  window.addEventListener("pointermove", onWindowPointerMove, { passive: false });
+  window.addEventListener("pointerup", onWindowPointerEnd);
+  window.addEventListener("pointercancel", onWindowPointerEnd);
+
+  // iOS Safari / 移动端 WebView 原生 TouchEvent 双重保障与防边缘滑动手势穿透
+  pad.addEventListener(
+    "touchstart",
+    (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (activePointerId !== null) return;
+      const t = ev.changedTouches?.[0];
+      if (!t) return;
+      activeTouchId = t.identifier;
+      pad.classList.add("dragging");
+      updateKnobFromClient(t.clientX, t.clientY);
+    },
+    { passive: false },
+  );
+
+  window.addEventListener(
+    "touchmove",
+    (ev) => {
+      if (activeTouchId === null) return;
+      for (let i = 0; i < ev.changedTouches.length; i += 1) {
+        const t = ev.changedTouches[i];
+        if (t && t.identifier === activeTouchId) {
+          ev.preventDefault();
+          updateKnobFromClient(t.clientX, t.clientY);
+          break;
+        }
+      }
+    },
+    { passive: false },
+  );
+
+  const onWindowTouchEnd = (ev) => {
+    if (activeTouchId === null) return;
+    for (let i = 0; i < ev.changedTouches.length; i += 1) {
+      const t = ev.changedTouches[i];
+      if (t && t.identifier === activeTouchId) {
+        resetStick();
+        break;
+      }
+    }
+  };
+  window.addEventListener("touchend", onWindowTouchEnd);
+  window.addEventListener("touchcancel", onWindowTouchEnd);
   window.addEventListener("blur", resetStick);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) resetStick();
+  });
 
   sprintBtn.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
     ev.stopPropagation();
     sprintHeld = true;
     sprintLatched = !sprintLatched;
     sprintBtn.classList.toggle("active", sprintLatched || sprintHeld);
   });
+  sprintBtn.addEventListener(
+    "touchstart",
+    (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    },
+    { passive: false },
+  );
   const endSprint = () => {
     sprintHeld = false;
     sprintBtn.classList.toggle("active", sprintLatched);
   };
-  sprintBtn.addEventListener("pointerup", endSprint);
-  sprintBtn.addEventListener("pointercancel", endSprint);
+  window.addEventListener("pointerup", endSprint);
+  window.addEventListener("pointercancel", endSprint);
+  window.addEventListener("touchend", endSprint);
 
   return {
     setVisible(show) {
       root.classList.toggle("visible", Boolean(show));
-      if (!show && activePointerId !== null) {
+      if (!show && (activePointerId !== null || activeTouchId !== null)) {
         resetStick();
       }
     },

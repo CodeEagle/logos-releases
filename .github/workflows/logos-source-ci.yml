@@ -332,6 +332,7 @@ jobs:
           WASM_EOF
 
           run_gate "wasm:safari-stack-gate" node --stack-size=176 "../ci-repo/scripts/verify-safari-stack.mjs" build/web build/pocket
+          run_gate "web:virtual-stick-gate" node "../ci-repo/scripts/verify-virtual-stick.mjs"
 
           mkdir -p "../stage-meta/three-pkg"
           (cd "../stage-meta/three-pkg" && npm pack three@0.170.0 --quiet && tar -xzf three-0.170.0.tgz)

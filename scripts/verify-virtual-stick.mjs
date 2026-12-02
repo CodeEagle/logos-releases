@@ -1,0 +1,236 @@
+#!/usr/bin/env node
+/**
+ * 移动端虚拟摇杆与 `#stage-wrap` 捕获层零冲突门禁校验 (`scripts/verify-virtual-stick.mjs`)
+ *
+ * 验证：
+ * 1. `web-shell/index.html` 在 `#stage-wrap` 捕获阶段已放行 `#virtual-stick-root`，不再调用 `stopPropagation()` 吞掉摇杆触控；
+ * 2. `createVirtualStickController` 支持 `PointerEvent` 与移动端 `TouchEvent`（含手指滑出圆盘外继续追踪、满推自动疾跑、松手归零）；
+ * 3. 左手拇指按住摇杆移动的同时，右手拇指仍可在 3D 透明视口独立旋转镜头，互不串扰。
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const rootDir = resolve(import.meta.dirname, "..");
+const indexHtml = readFileSync(`${rootDir}/web-shell/index.html`, "utf8");
+
+assert.match(
+  indexHtml,
+  /closest\("#virtual-stick-root,\s*#boot-overlay"\)/,
+  "index.html capture listener must bypass #virtual-stick-root so thumbstick touches are never swallowed",
+);
+assert.match(
+  indexHtml,
+  /if\s*\(isStickOrOverlayTarget\(ev\.target\)\)\s*return;/,
+  "stageWrap pointerdown capture handler must guard with isStickOrOverlayTarget(ev.target)",
+);
+assert.doesNotMatch(
+  indexHtml,
+  /cameraPreset\s*!==\s*"close_duel"/,
+  "index.html must not hide the mobile thumbstick merely because cameraPreset is close_duel",
+);
+
+class FakeClassList {
+  constructor() {
+    this.set = new Set();
+  }
+  add(...tokens) {
+    for (const t of tokens) this.set.add(t);
+  }
+  remove(...tokens) {
+    for (const t of tokens) this.set.delete(t);
+  }
+  toggle(token, force) {
+    const shouldHave = force === undefined ? !this.set.has(token) : Boolean(force);
+    if (shouldHave) this.set.add(token);
+    else this.set.delete(token);
+    return shouldHave;
+  }
+  contains(token) {
+    return this.set.has(token);
+  }
+}
+
+class FakeElement {
+  constructor(tagName = "div", id = "") {
+    this.tagName = tagName.toUpperCase();
+    this.id = id;
+    this.parentElement = null;
+    this.children = [];
+    this.style = { transform: "" };
+    this.classList = new FakeClassList();
+    this.listeners = [];
+    this._rect = { left: 14, top: 680, width: 90, height: 90 };
+    this._innerHTML = "";
+  }
+  set innerHTML(val) {
+    this._innerHTML = String(val);
+    const pad = new FakeElement("div", "vstick-pad");
+    const knob = new FakeElement("div", "vstick-knob");
+    const sprint = new FakeElement("button", "vstick-sprint");
+    sprint._rect = { left: 114, top: 724, width: 46, height: 46 };
+    pad.appendChild(knob);
+    this.children = [pad, sprint];
+    pad.parentElement = this;
+    sprint.parentElement = this;
+  }
+  appendChild(child) {
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+  querySelector(sel) {
+    const wantId = sel.startsWith("#") ? sel.slice(1) : "";
+    const visit = (node) => {
+      if (wantId && node.id === wantId) return node;
+      for (const c of node.children) {
+        const found = visit(c);
+        if (found) return found;
+      }
+      return null;
+    };
+    return visit(this);
+  }
+  closest(selectorList) {
+    const ids = selectorList
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith("#"))
+      .map((s) => s.slice(1));
+    let cur = this;
+    while (cur) {
+      if (ids.includes(cur.id)) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+  getBoundingClientRect() {
+    return this._rect;
+  }
+  addEventListener(type, fn, opts) {
+    const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+    this.listeners.push({ type, fn, capture });
+  }
+  dispatch(ev) {
+    const path = [];
+    let cur = this;
+    while (cur) {
+      path.push(cur);
+      cur = cur.parentElement;
+    }
+    path.push(globalThis.window);
+    ev.target = this;
+    let stopped = false;
+    ev.stopPropagation = () => {
+      stopped = true;
+    };
+    ev.preventDefault = () => {
+      ev.defaultPrevented = true;
+    };
+    for (let i = path.length - 1; i >= 1 && !stopped; i -= 1) {
+      for (const l of path[i].listeners || []) {
+        if (l.capture && l.type === ev.type) l.fn(ev);
+      }
+    }
+    if (!stopped) {
+      for (const l of this.listeners) {
+        if (!l.capture && l.type === ev.type) l.fn(ev);
+      }
+    }
+    for (let i = 1; i < path.length && !stopped; i += 1) {
+      for (const l of path[i].listeners || []) {
+        if (!l.capture && l.type === ev.type) l.fn(ev);
+      }
+    }
+  }
+}
+
+const winListeners = [];
+globalThis.window = {
+  listeners: winListeners,
+  addEventListener(type, fn, opts) {
+    const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+    winListeners.push({ type, fn, capture });
+  },
+  dispatch(ev) {
+    ev.preventDefault = () => {
+      ev.defaultPrevented = true;
+    };
+    for (const l of winListeners) {
+      if (l.type === ev.type) l.fn(ev);
+    }
+  },
+};
+globalThis.document = {
+  hidden: false,
+  listeners: [],
+  createElement(tag) {
+    return new FakeElement(tag);
+  },
+  addEventListener(type, fn) {
+    this.listeners.push({ type, fn, capture: false });
+  },
+};
+
+const { createVirtualStickController } = await import(`${rootDir}/web-shell/virtual-stick.js`);
+
+const stageWrap = new FakeElement("div", "stage-wrap");
+let orbitCapturedCount = 0;
+stageWrap.addEventListener(
+  "pointerdown",
+  (ev) => {
+    if (ev.target?.closest?.("#virtual-stick-root, #boot-overlay")) return;
+    orbitCapturedCount += 1;
+    ev.stopPropagation();
+  },
+  true,
+);
+
+const controller = createVirtualStickController(stageWrap);
+controller.setVisible(true);
+
+const stickRoot = stageWrap.querySelector("#virtual-stick-root");
+const pad = stageWrap.querySelector("#vstick-pad");
+const sprintBtn = stageWrap.querySelector("#vstick-sprint");
+assert.equal(stickRoot.classList.contains("visible"), true);
+
+// 1. 模拟手指按下摇杆中心偏上并拖出圆盘外（PointerEvent 通道）
+pad.dispatch({ type: "pointerdown", pointerId: 7, pointerType: "touch", button: 0, clientX: 59, clientY: 710 });
+assert.equal(orbitCapturedCount, 0, "stageWrap capture must not hijack thumbstick pointerdown");
+assert.ok(controller.readState().moveZ < -0.4, "upward touch on pad should yield negative moveZ");
+
+globalThis.window.dispatch({ type: "pointermove", pointerId: 7, clientX: 59, clientY: 610 });
+const fullUp = controller.readState();
+assert.equal(fullUp.moveZ, -1, "dragging outside top of ring should clamp moveZ to -1");
+assert.equal(fullUp.sprint, true, "full deflection (>0.92) should engage auto-sprint");
+
+// 2. 左手按住摇杆同时，右手在 stageWrap 透明 3D 区域滑动镜头互不干扰
+const sceneCanvas = new FakeElement("canvas", "pocket");
+stageWrap.appendChild(sceneCanvas);
+sceneCanvas.dispatch({ type: "pointerdown", pointerId: 8, pointerType: "touch", button: 0, clientX: 300, clientY: 400 });
+assert.equal(orbitCapturedCount, 1, "right-hand touch on 3D viewport should still trigger camera orbit");
+assert.equal(controller.readState().moveZ, -1, "right-hand pointer must not reset left-hand thumbstick");
+globalThis.window.dispatch({ type: "pointerup", pointerId: 8, clientX: 300, clientY: 400 });
+assert.equal(controller.readState().moveZ, -1, "releasing right-hand pointer must keep left-hand thumbstick active");
+
+globalThis.window.dispatch({ type: "pointerup", pointerId: 7, clientX: 59, clientY: 610 });
+assert.deepEqual(controller.readState(), { moveX: 0, moveZ: 0, sprint: false });
+
+// 3. 模拟纯 TouchEvent 通道（旧版 WebView 兜底）与疾跑锁定键
+pad.dispatch({
+  type: "touchstart",
+  changedTouches: [{ identifier: 3, clientX: 91, clientY: 725 }],
+});
+assert.equal(controller.readState().moveX, 1, "TouchEvent fallback should drive moveX to +1");
+globalThis.window.dispatch({
+  type: "touchend",
+  changedTouches: [{ identifier: 3, clientX: 91, clientY: 725 }],
+});
+assert.equal(controller.readState().moveX, 0);
+
+sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", button: 0 });
+globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
+assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
+
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb verified!");
