@@ -207,6 +207,38 @@ jobs:
           set -euo pipefail
           SDK_DEST="$(node -e 'console.log(require("node:path").resolve("pocket-sdk"))')"
           node pocket-installer/scripts/install_studio.mjs --dir="$SDK_DEST" --no-start
+          node - "$SDK_DEST" <<'PATCH_BUN_RM'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const sdk = process.argv[2];
+          for (const rel of ["scripts/build_guest.ts", "scripts/build_web.ts"]) {
+            const fp = path.join(sdk, rel);
+            if (!fs.existsSync(fp)) continue;
+            let src = fs.readFileSync(fp, "utf8");
+            if (!src.includes("rmSync,") || src.includes("_rawRmSync")) continue;
+            src = src.replace("rmSync,", "rmSync as _rawRmSync, rmdirSync,");
+            const safeHelper = [
+              "function rmSync(p: string, opts?: any): void {",
+              "  try { _rawRmSync(p, opts); return; } catch (e: any) {",
+              "    if (!e || !['EFAULT','EBUSY','EPERM','ENOTEMPTY'].includes(e.code)) { if (opts?.force) return; throw e; }",
+              "  }",
+              "  const walk = (t: string) => {",
+              "    let st: any; try { st = lstatSync(t); } catch { return; }",
+              "    if (st.isSymbolicLink()) { try { unlinkSync(t); } catch { try { rmdirSync(t); } catch {} } return; }",
+              "    if (st.isDirectory()) { for (const k of readdirSync(t)) walk(join(t, k)); try { rmdirSync(t); } catch {} return; }",
+              "    try { unlinkSync(t); } catch {}",
+              "  };",
+              "  walk(p);",
+              "}",
+            ].join("\n");
+            const insertAt = src.indexOf("\nconst root =");
+            if (insertAt > 0) {
+              src = src.slice(0, insertAt) + "\n" + safeHelper + src.slice(insertAt);
+              fs.writeFileSync(fp, src);
+              console.log("Patched Windows Bun safe rmSync in", rel);
+            }
+          }
+          PATCH_BUN_RM
           rm -rf -- pocket-installer
 
       - name: Checkout CodeEagle/Logos via SSH Key
