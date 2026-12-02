@@ -337,6 +337,8 @@ jobs:
           cpSync("build/web", webStage, { recursive: true });
           const shellFiles = [
             "index.html",
+            "manifest.webmanifest",
+            "logos-audio.js",
             "scene3d-engine.js",
             "scene3d-actors.js",
             "scene3d-materials.js",
@@ -347,9 +349,12 @@ jobs:
           for (const shellFile of shellFiles) {
             let txt = readFileSync(`../ci-repo/web-shell/${shellFile}`, "utf8").replaceAll("__LOGOS_REV__", releaseTag);
             if (shellFile.endsWith(".js")) {
-              txt = txt.replace(/from\s+"(\.\/scene3d-[a-z0-9-]+\.js)"/g, `from "$1?v=${releaseTag}"`);
+              txt = txt.replace(/from\s+"(\.\/(?:scene3d|logos)-[a-z0-9-]+\.js)"/g, `from "$1?v=${releaseTag}"`);
             }
             writeFileSync(`${webStage}/${shellFile}`, txt);
+          }
+          for (const iconFile of ["icon-512.png", "icon-192.png", "apple-touch-icon.png"]) {
+            cpSync(`../ci-repo/web-shell/${iconFile}`, `${webStage}/${iconFile}`);
           }
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/build`, { recursive: true });
@@ -483,7 +488,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 首屏秒开加速 · 暮窗暖灯、烟雨涟漪与草甸流萤 GPU 粒子版"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 商业典藏版 · 3D 环绕序幕、奇幻音景、瑞雪覆檐与真题授勋"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
@@ -520,13 +525,12 @@ jobs:
           const report = JSON.parse(readFileSync(`${stage}/ci-report.json`, "utf8"));
           const shortSha = String(report.source_sha || "").slice(0, 7);
           const notes = [
-            "## 🎨 浏览器免下载即开试玩 (宫崎骏吉卜力水彩 3D ARPG · 听风拾语与低存高帧版)",
+            "## 🎨 浏览器免下载即开畅玩 (青空水彩 3D 奇幻言灵 ARPG · 商业典藏版)",
             "",
-            `- **在线试玩验收台**：[${report.pages_url}](${report.pages_url})`,
-            "- **宫崎骏 / 吉卜力水彩赛璐珞与多风格一键切换**：搭载 4 阶水彩 Toon 色阶、男鹿和雄式暖奶油高光与群青紫冷调暗部着色器、手绘青空立体夏云群 (`InstancedMesh`)、GPU 碧波白沫运河与 160 簇随风摇曳草甸，支持一键切换「🎨 吉卜力水彩 / 🌇 新海诚暮色 / 🪵 微缩木盒」。",
-            "- **「听风拾语」真知识奇遇 + 四象共鸣印 + 符文音节快拼**：十大街区散落 10 枚 3D 言灵风铃语灵，串联地道英/粤/日/中句式、音标/粤拼/假名/拼音、词源科学典故与三选一接招；点亮即增幅四象共鸣印并入库 SM-2 闪卡；演武场支持喊话词根拆解与免键盘音节块点选破韧处决。",
-            "- **全链路低内存与高 FPS 优化**：两阶段按需流式 `.glb` 装载（首屏模型内存降低约 42%）、全局共享材质池、橡树/石柱/草甸/夏云 GPU `InstancedMesh` 合批、零 GC 渲染主循环、距离分级骨骼 LOD、静止 `60Hz -> 8.5Hz` 跨桥节流与「⚡ 满血高帧 / 🌿 省电低存」实时遥测。",
-            "- 通过 **Safari / WebKit `< 176 KB` 极限调用栈门禁**，支持全平台浏览器与移动端即开即玩。",
+            `- **在线畅玩入口 (支持 PWA 添加至主屏全屏运行)**：[${report.pages_url}](${report.pages_url})`,
+            "- **手绘青空水彩赛璐珞、昼夜五态天象与多画风一键切换**：搭载 4 阶柔边水彩 Toon 色阶、暖阳高光与群青冷调暗部着色器、傍晚屋舍暖黄窗光 (`uWindowGlow`)、雨天双层同心涟漪、瑞雪覆檐积雪 (`uSnowAmount` + GPU 飘雪)、山谷盘旋白鸟与夏夜草甸萤火虫 GPU 粒子群，支持切换「🎨 青空水彩 / 🌇 暮色流霞 / 🪵 微缩木盒」。",
+            "- **零体积 Web Audio 程序化奇幻音景与全套战斗拟音**：实时合成溪流、细雨远雷、冬雪寒风、夏夜虫鸣、五声竖琴留白旋律及草石脚步、风铃清音、真名古碑和弦、四象挥斩与金铁弹反声效。",
+            "- **商业版完整心流闭环**：3D 实景环绕主标题序幕、渐进式旅人指引契约、10 枚可领赏金与专属封号的荣誉勋章、公会考棚三试真题连考、真实语音收音识别、3D 地面/拱桥直接点选自动寻路，以及 `1.65x~2.0x` 可见半径动态流式地图与 Safari `< 176 KB` 极限栈门禁。",
             "",
             "## 📦 验收产物",
             "",

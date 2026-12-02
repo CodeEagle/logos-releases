@@ -1,12 +1,10 @@
 /**
- * 言灵大陆 · Three.js WebGL2 吉卜力动态区块流式加载 (`1.65x ~ 2.0x`) 与昼夜天象平滑生态引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 青空水彩动态区块流式加载 (`1.65x ~ 2.0x`)、地面点选寻路与昼夜瑞雪生态引擎 (`web-shell/scene3d-engine.js`)
  *
- * 性能与渲染升级：
- * 1. **首屏极速启动 (`5` 个核心 `.glb`) + 延迟后台预热 NPC**：启动时仅拉取主角骑士、剑盾与 2 套移动动画，
- *    世界地图由 `ChunkedWorldStreamer` 按可见范围 `1.65x` 实时按区块按需拉取、单帧限流平滑升起，超出 `2.0x` 自动渐隐卸载；
- * 2. **连续指数阻尼昼夜/天象插值 (`DiurnalAtmosphereBlender`)**：消除整点与天象切换阶跃，平滑驱动傍晚屋舍暖黄窗光、
- *    雨天运河双层赛璐珞同心涟漪 + GPU 斜雨幕与夜间草甸萤火虫 GPU 粒子群；
- * 3. **万物真名 3D 秘境石碑 (`MysteryAltarsManager`) + 听风语灵风铃 (`WindSpiritOrbsManager`)** 全量 3D 射线交互。
+ * 性能与体验升级：
+ * 1. **首屏极速启动 (`5` 个核心 `.glb`) + 延迟后台预热 NPC**：世界地图由 `ChunkedWorldStreamer` 按可见范围 `1.65x` 实时按需拉取，超出 `2.0x` 渐隐卸载；
+ * 2. **连续指数阻尼昼夜/五态天象插值 (`DiurnalAtmosphereBlender`)**：平滑驱动傍晚暖窗、雨天双层涟漪、瑞雪覆檐积雪 + GPU 飘雪、山谷白鸟与夏夜流萤；
+ * 3. **3D 地面/拱桥点选自动寻路 + 翡翠风纹落点光环 + Web Audio 动态声景联动**。
  */
 
 import {
@@ -33,13 +31,15 @@ import {
 import {
   StylizedMaterialPool,
   WindSpiritOrbsManager,
-  createGhibliSkyAndClouds,
+  createSkyAndClouds,
 } from "./scene3d-stylized.js";
 import {
   DiurnalAtmosphereBlender,
   SharedFireflyKit,
   SharedWarmWindowKit,
   createGpuRainCurtain,
+  createGpuSnowfall,
+  createSoaringBirds,
 } from "./scene3d-weather.js";
 
 async function loadThreeModules(rev = "1") {
@@ -51,7 +51,7 @@ async function loadThreeModules(rev = "1") {
   return { THREE, GLTFLoader: gltfMod.GLTFLoader, SkeletonUtils: skelMod };
 }
 
-export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" }) {
+export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine = null, rev = "1" }) {
   const { THREE, GLTFLoader, SkeletonUtils } = await loadThreeModules(rev);
 
   const renderer = new THREE.WebGLRenderer({
@@ -75,7 +75,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   camera.position.set(0, 6.5, 17);
 
   const matPool = new StylizedMaterialPool(THREE);
-  const skyAndClouds = createGhibliSkyAndClouds(THREE);
+  const skyAndClouds = createSkyAndClouds(THREE);
   scene.add(skyAndClouds.group);
 
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4d7c4f, 1.08);
@@ -106,10 +106,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   scene.add(combatGroup);
 
   const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
-  const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.ghibliMap }));
+  const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }));
   const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
 
   const clickableTargets = [];
+  const walkableMeshes = [];
   const bridgeWarmLight = new THREE.PointLight(0xffb454, 4.0, 22, 1.5);
   bridgeWarmLight.position.set(0, 3.6, 0);
   townGroup.add(bridgeWarmLight);
@@ -141,6 +142,21 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   playerFlowHalo.rotation.x = -Math.PI / 2;
   playerFlowHalo.position.set(0, 0.04, 9.5);
   townGroup.add(playerFlowHalo);
+
+  // 地面点选自动寻路翡翠风纹光环
+  const walkTargetRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.56, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  walkTargetRing.rotation.x = -Math.PI / 2;
+  townGroup.add(walkTargetRing);
+  let walkTargetTimer = 0;
 
   const loader = new GLTFLoader();
   const glbPromiseCache = new Map();
@@ -175,7 +191,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const windowKit = new SharedWarmWindowKit(THREE, glowTex);
   const fireflyKit = new SharedFireflyKit(THREE);
   const rainCurtain = createGpuRainCurtain(THREE, 280);
+  const snowfall = createGpuSnowfall(THREE, 240);
+  const soaringBirds = createSoaringBirds(THREE, 7);
   townGroup.add(rainCurtain.mesh);
+  townGroup.add(snowfall.mesh);
+  townGroup.add(soaringBirds.mesh);
 
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE,
@@ -186,6 +206,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     stoneMaterial,
     glowTex,
     clickableTargets,
+    walkableMeshes,
     loadGlbCached,
     windowKit,
     fireflyKit,
@@ -208,6 +229,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   let townPlayerActor = null;
   const townPlayerTargetPos = new THREE.Vector3(0, 0, 9.5);
   let townPlayerTargetYaw = Math.PI;
+  let townPlayerClipName = "Idle_A";
   const townNpcActors = new Map();
 
   let combatPlayerActor = null;
@@ -420,6 +442,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     tappedNpcId: null,
     tappedSpiritId: null,
     tappedMysteryId: null,
+    tappedWalkX: null,
+    tappedWalkZ: null,
     combatAction: null,
   };
 
@@ -430,6 +454,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
   window.addEventListener("keydown", (ev) => {
     if (isTypingInDomInput()) return;
+    audioEngine?.unlock?.();
     const k = ev.key.toLowerCase();
     keysDown.add(k);
     if (latestSnapshot?.stageMode === "combat") {
@@ -453,6 +478,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   const ndc = new THREE.Vector2();
 
   function raycastSceneClick(clientX, clientY) {
+    audioEngine?.unlock?.();
     const rect = canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -461,10 +487,39 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     const hits = raycaster.intersectObjects(clickableTargets, false);
     if (hits.length > 0) {
       const ud = hits[0].object.userData || {};
-      if (ud.mysteryId) pendingInput.tappedMysteryId = ud.mysteryId;
-      else if (ud.spiritId) pendingInput.tappedSpiritId = ud.spiritId;
-      else if (ud.npcId) pendingInput.tappedNpcId = ud.npcId;
-      else if (ud.districtId) pendingInput.tappedDistrictId = ud.districtId;
+      if (ud.mysteryId) {
+        pendingInput.tappedMysteryId = ud.mysteryId;
+        audioEngine?.playMysteryChord?.();
+        return;
+      }
+      if (ud.spiritId) {
+        pendingInput.tappedSpiritId = ud.spiritId;
+        audioEngine?.playSpiritChime?.();
+        return;
+      }
+      if (ud.npcId) {
+        pendingInput.tappedNpcId = ud.npcId;
+        return;
+      }
+      if (ud.districtId) {
+        pendingInput.tappedDistrictId = ud.districtId;
+        audioEngine?.playStepTarget?.();
+        return;
+      }
+    }
+
+    if (latestSnapshot?.stageMode === "town") {
+      const groundHits = raycaster.intersectObjects(walkableMeshes, false);
+      if (groundHits.length > 0) {
+        const pt = groundHits[0].point;
+        const wx = Math.max(-27.5, Math.min(27.5, Math.round(pt.x * 100) / 100));
+        const wz = Math.max(-27.5, Math.min(27.5, Math.round(pt.z * 100) / 100));
+        pendingInput.tappedWalkX = wx;
+        pendingInput.tappedWalkZ = wz;
+        walkTargetRing.position.set(wx, Math.max(0.05, pt.y + 0.05), wz);
+        walkTargetTimer = 1.05;
+        audioEngine?.playStepTarget?.();
+      }
     }
   }
 
@@ -472,7 +527,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   let lastHandledCueSeq = 0;
   let parryDomeTimer = 0;
   let shockwaveTimer = 0;
-  let currentArtStyle = "ghibli";
+  let currentArtStyle = "watercolor";
   let currentPerfTier = "";
 
   const smoothCamPos = new THREE.Vector3(0, 7, 17);
@@ -487,7 +542,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
   let measuredFps = 60;
   let measuredDrawCalls = 0;
 
-  function applyPerformanceTier(tier = "high", artStyle = "ghibli") {
+  function applyPerformanceTier(tier = "high", artStyle = "watercolor") {
     const key = `${tier}_${artStyle}`;
     if (key === currentPerfTier) return;
     currentPerfTier = key;
@@ -501,14 +556,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     townPlayerActor?.setOutlineVisible(showOutline);
     combatPlayerActor?.setOutlineVisible(showOutline);
     combatEnemyActor?.setOutlineVisible(showOutline);
-    bankMaterial.map = artStyle === "miniature_pbr" ? cobbleTex.classicMap : cobbleTex.ghibliMap;
+    bankMaterial.map = artStyle === "miniature_pbr" ? cobbleTex.classicMap : cobbleTex.meadowMap;
     bankMaterial.needsUpdate = true;
   }
 
   function applyAtmosphereAndStyle(optics) {
     const hour = optics?.hour ?? 16;
     const weather = optics?.weather ?? "clear";
-    const artStyle = optics?.artStyle ?? "ghibli";
+    const artStyle = optics?.artStyle ?? "watercolor";
     const perfTier = optics?.perfTier ?? "high";
     currentArtStyle = artStyle;
     applyPerformanceTier(perfTier, artStyle);
@@ -521,7 +576,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
     townPlayerTargetPos.set(town.playerX, town.playerY, town.playerZ);
     townPlayerTargetYaw = town.playerYaw;
-    townPlayerActor?.play(town.playerClip || "Idle_A", 0.14);
+    townPlayerClipName = town.playerClip || "Idle_A";
+    townPlayerActor?.play(townPlayerClipName, 0.14);
 
     chunkStreamer.syncActiveWindow(
       town.activeChunkKeys,
@@ -617,16 +673,26 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     if (combat.cueSeq && combat.cueSeq !== lastHandledCueSeq) {
       lastHandledCueSeq = combat.cueSeq;
       const k = combat.cueKind;
-      if (k === "slash_holy") slashRibbon.pulse(0xfde047, 0.36);
-      else if (k === "slash_flame") slashRibbon.pulse(0xf97316, 0.36);
-      else if (k === "slash_wind") slashRibbon.pulse(0x34d399, 0.38);
-      else if (k === "slash_frost") slashRibbon.pulse(0x38bdf8, 0.36);
-      else if (k === "parry_gold" || k === "parry_perfect") {
+      if (k === "slash_holy") {
+        slashRibbon.pulse(0xfde047, 0.36);
+        audioEngine?.playSlash?.(k);
+      } else if (k === "slash_flame") {
+        slashRibbon.pulse(0xf97316, 0.36);
+        audioEngine?.playSlash?.(k);
+      } else if (k === "slash_wind") {
+        slashRibbon.pulse(0x34d399, 0.38);
+        audioEngine?.playSlash?.(k);
+      } else if (k === "slash_frost") {
+        slashRibbon.pulse(0x38bdf8, 0.36);
+        audioEngine?.playSlash?.(k);
+      } else if (k === "parry_gold" || k === "parry_perfect") {
         parryDomeTimer = k === "parry_perfect" ? 0.52 : 0.35;
         slashRibbon.pulse(0xfef08a, 0.32);
+        audioEngine?.playParryClang?.(k === "parry_perfect");
       } else if (k === "execution_burst" || k === "ultimate_cast") {
         shockwaveTimer = 0.68;
         slashRibbon.pulse(0x38bdf8, 0.55);
+        audioEngine?.playExecutionBoom?.();
       }
     }
   }
@@ -654,6 +720,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
 
     const optics = latestSnapshot?.optics;
     const isEco = optics?.perfTier === "eco";
+    const weather = optics?.weather || "clear";
 
     matPool.uniforms.uTime.value = nowSec;
     atmosphereBlender.step(rawDt, atmosphereRefs);
@@ -662,11 +729,24 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
     fireflyKit.update(nowSec, atmosphereBlender.fireflyGlow);
 
     const isCombat = latestSnapshot?.stageMode === "combat";
+    const isMoving = townPlayerClipName.includes("Walk") || townPlayerClipName.includes("Run");
+    audioEngine?.syncEnvironment?.({
+      stageMode: latestSnapshot?.stageMode || "town",
+      weather,
+      fireflyGlow: atmosphereBlender.fireflyGlow,
+      snowAmount: atmosphereBlender.snowAmount,
+      rainIntensity: atmosphereBlender.rainIntensity,
+      isWalking: !isCombat && isMoving,
+      sprint: townPlayerClipName.includes("Run"),
+    });
+
     townGroup.visible = !isCombat;
     combatGroup.visible = isCombat;
 
     if (isCombat) {
       rainCurtain.mesh.visible = false;
+      snowfall.mesh.visible = false;
+      soaringBirds.mesh.visible = false;
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
       matPool.uniforms.uMistRadius.value = 38.0;
       ensureCombatAssetsLoaded();
@@ -721,8 +801,32 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
         townPlayerTargetPos.z,
         isEco,
       );
+      snowfall.update(
+        nowSec,
+        atmosphereBlender.snowAmount,
+        townPlayerTargetPos.x,
+        townPlayerTargetPos.z,
+        isEco,
+      );
+      const showBirds =
+        !isEco &&
+        currentArtStyle !== "miniature_pbr" &&
+        atmosphereBlender.rainIntensity < 0.25 &&
+        atmosphereBlender.snowAmount < 0.25 &&
+        atmosphereBlender.fireflyGlow < 0.5;
+      soaringBirds.update(nowSec, showBirds);
+
       spiritOrbs.update(nowSec, rawDt);
       mysteryAltars.update(nowSec, rawDt);
+
+      if (walkTargetTimer > 0) {
+        walkTargetTimer = Math.max(0, walkTargetTimer - rawDt);
+        const p = 1 - walkTargetTimer / 1.05;
+        walkTargetRing.scale.setScalar(0.75 + p * 1.65);
+        walkTargetRing.material.opacity = (1 - p) * 0.9;
+      } else {
+        walkTargetRing.material.opacity = 0;
+      }
 
       if (townPlayerActor) {
         townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.25);
@@ -805,8 +909,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       if (cmd.type === "teleport_district" && townPlayerActor) {
         townPlayerActor.group.position.set(cmd.x || 0, 0, cmd.z || 0);
       } else if (cmd.type === "pulse_vfx") {
-        if (cmd.cue === "spirit_bloom") spiritOrbs.triggerBloom(cmd.x || 0, cmd.z || 0);
-        else if (cmd.cue === "mystery_awaken") mysteryAltars.triggerAwaken(cmd.x || 0, cmd.z || 0);
+        if (cmd.cue === "spirit_bloom") {
+          spiritOrbs.triggerBloom(cmd.x || 0, cmd.z || 0);
+          audioEngine?.playSpiritChime?.();
+        } else if (cmd.cue === "mystery_awaken") {
+          mysteryAltars.triggerAwaken(cmd.x || 0, cmd.z || 0);
+          audioEngine?.playMysteryChord?.();
+        }
       }
       return { ok: true };
     },
@@ -827,8 +936,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       if (keysDown.has("s") || keysDown.has("arrowdown")) moveZ += 1;
 
       const styleTag =
-        currentArtStyle === "ghibli"
-          ? "吉卜力流式3D"
+        currentArtStyle === "watercolor"
+          ? "青空流式3D"
           : currentArtStyle === "twilight_anime"
             ? "暮色流式3D"
             : "微缩流式3D";
@@ -844,6 +953,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
         tappedNpcId: pendingInput.tappedNpcId,
         tappedSpiritId: pendingInput.tappedSpiritId,
         tappedMysteryId: pendingInput.tappedMysteryId,
+        tappedWalkX: pendingInput.tappedWalkX,
+        tappedWalkZ: pendingInput.tappedWalkZ,
         combatAction: pendingInput.combatAction,
         backend: styleTag,
         loadedGlbCount,
@@ -858,6 +969,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, rev = "1" })
       pendingInput.tappedNpcId = null;
       pendingInput.tappedSpiritId = null;
       pendingInput.tappedMysteryId = null;
+      pendingInput.tappedWalkX = null;
+      pendingInput.tappedWalkZ = null;
       pendingInput.combatAction = null;
       return out;
     },

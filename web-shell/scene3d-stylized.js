@@ -1,11 +1,11 @@
 /**
- * 言灵大陆 · 宫崎骏吉卜力水彩赛璐珞着色器、手绘云海、雨滴涟漪运河与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
+ * 言灵大陆 · 手绘青空水彩赛璐珞着色器、立体夏云海、雨滴涟漪运河、瑞雪覆檐与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
  *
  * 视觉风格化与 GPU 零 CPU 开销优化核心模块：
- * 1. `StylizedMaterialPool`：全局材质去重缓存 + 4 阶柔边水彩 Toon 色阶 + 男鹿和雄式「暖奶油阳光 / 群青紫冷调暗部 / 逆光翡翠边缘光」
- *    自定义 GLSL 着色器，内置傍晚/暗夜屋舍深蓝窗格暖黄烛火自发光 (`uWindowGlow`)；
- * 2. `createGhibliSkyAndClouds`：手绘三段青空渐变穹顶 + 单次 `InstancedMesh` 绘制的 42 团蓬松积雨云海；
- * 3. `createStylizedWaterMesh`：纯 GPU 顶点/片元着色器驱动的吉卜力青碧运河水波、岸边赛璐珞白沫、阳光碎钻星芒与雨天双层同心涟漪 (`uRainIntensity`)；
+ * 1. `StylizedMaterialPool`：全局材质去重缓存 + 4 阶柔边水彩 Toon 色阶 + 「暖奶油阳光 / 群青冷调暗部 / 逆光翡翠边缘光」
+ *    自定义 GLSL 着色器，内置傍晚屋舍暖黄烛火自发光 (`uWindowGlow`) 与瑞雪屋檐朝上法线积雪 (`uSnowAmount`)；
+ * 2. `createSkyAndClouds`：手绘三段青空渐变穹顶 + 单次 `InstancedMesh` 绘制的 42 团蓬松积雨云海；
+ * 3. `createStylizedWaterMesh`：纯 GPU 顶点/片元着色器驱动的青碧运河水波、岸边白沫、阳光碎钻星芒与雨天双层同心涟漪 (`uRainIntensity`)；
  * 4. `WindSpiritOrbsManager`：十大街区 3D 言灵风铃光球与祈愿短册，支持 3D 射线点选交互与点亮花瓣绽放特效。
  */
 
@@ -51,6 +51,7 @@ export class StylizedMaterialPool {
       uSaturation: { value: 1.24 },
       uStylizedMix: { value: 0.92 },
       uWindowGlow: { value: 0.0 },
+      uSnowAmount: { value: 0.0 },
     };
     this.outlineUniforms = {
       uOutlineWidth: { value: 0.017 },
@@ -81,7 +82,7 @@ export class StylizedMaterialPool {
           "vec4 diffuseColor = vec4( uOutlineColor, opacity );",
         );
     };
-    mat.customProgramCacheKey = () => "logos-ghibli-outline-v1";
+    mat.customProgramCacheKey = () => "logos-watercolor-outline-v1";
     return mat;
   }
 
@@ -118,18 +119,22 @@ export class StylizedMaterialPool {
       shader.uniforms.uSaturation = uniforms.uSaturation;
       shader.uniforms.uStylizedMix = uniforms.uStylizedMix;
       shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
+      shader.uniforms.uSnowAmount = uniforms.uSnowAmount;
 
       shader.vertexShader =
-        "varying vec3 vLogosWorldPos;\n" +
+        "varying vec3 vLogosWorldPos;\nvarying vec3 vLogosWorldNormal;\n" +
         shader.vertexShader.replace(
           "#include <project_vertex>",
           `
           #include <project_vertex>
           vec4 logosLocalPos = vec4( transformed, 1.0 );
+          vec3 logosLocalNormal = objectNormal;
           #ifdef USE_INSTANCING
             logosLocalPos = instanceMatrix * logosLocalPos;
+            logosLocalNormal = mat3( instanceMatrix ) * logosLocalNormal;
           #endif
           vLogosWorldPos = ( modelMatrix * logosLocalPos ).xyz;
+          vLogosWorldNormal = normalize( mat3( modelMatrix ) * logosLocalNormal );
           `,
         );
 
@@ -145,7 +150,9 @@ export class StylizedMaterialPool {
         uniform float uSaturation;
         uniform float uStylizedMix;
         uniform float uWindowGlow;
+        uniform float uSnowAmount;
         varying vec3 vLogosWorldPos;
+        varying vec3 vLogosWorldNormal;
         ` +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
@@ -162,9 +169,16 @@ export class StylizedMaterialPool {
           vec3 nDir = normalize(vNormal);
           float fresnelRim = pow(clamp(1.0 - abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
           watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.38;
-          // KayKit 建筑深蓝灰窗格在傍晚/夜间平滑点亮吉卜力暖黄烛火自发光
+          // 瑞雪天象：屋檐、石桥、松冠与草甸朝上法线自动覆上一层柔白积雪
+          if (uSnowAmount > 0.01) {
+            float snowNoise = sin(vLogosWorldPos.x * 1.3) * cos(vLogosWorldPos.z * 1.3) * 0.08;
+            float snowCap = smoothstep(0.42, 0.84, vLogosWorldNormal.y + snowNoise) * uSnowAmount;
+            vec3 snowCol = mix(vec3(0.78, 0.86, 0.96), vec3(0.97, 0.99, 1.0), smoothstep(0.25, 0.85, shadeBand));
+            watercolorRgb = mix(watercolorRgb, snowCol, snowCap * 0.86);
+          }
+          // 建筑深蓝灰窗格在傍晚/夜间/雪天平滑点亮暖黄炉火自发光
           float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
-          float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(nDir.y)));
+          float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
           float winFlicker = 0.92 + 0.08 * sin(uTime * 3.4 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
           watercolorRgb += vec3(1.0, 0.76, 0.30) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.48);
           float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
@@ -177,7 +191,7 @@ export class StylizedMaterialPool {
           `,
         );
     };
-    toon.customProgramCacheKey = () => "logos-ghibli-toon-v2";
+    toon.customProgramCacheKey = () => "logos-watercolor-toon-v3";
     this.cache.set(key, toon);
     return toon;
   }
@@ -193,7 +207,7 @@ export class StylizedMaterialPool {
   }
 }
 
-export function createGhibliSkyAndClouds(THREE) {
+export function createSkyAndClouds(THREE) {
   const skyUniforms = {
     uZenith: { value: new THREE.Color(0x1f6ec4) },
     uMid: { value: new THREE.Color(0x6cc6f5) },
@@ -346,7 +360,7 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
         float foamWave = bankDist + sin(vWPos.x * 2.4 + uTime * 3.0) * 0.045;
         float foam = step(0.84, foamWave);
         float sparkle = step(0.965, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);
-        // 雨天双层错位扩散的吉卜力赛璐珞同心雨滴水环
+        // 雨天双层错位扩散的赛璐珞同心雨滴水环
         float rainRing = 0.0;
         if (uRainIntensity > 0.01) {
           for (int layer = 0; layer < 2; layer++) {

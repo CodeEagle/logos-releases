@@ -1,12 +1,13 @@
 /**
- * 言灵大陆 · 昼夜天象平滑插值器、屋舍暖黄窗光、GPU 斜雨幕与流式区块草甸萤火虫群 (`web-shell/scene3d-weather.js`)
+ * 言灵大陆 · 昼夜天象平滑插值器、屋舍暖黄窗光、瑞雪飘雪、山谷白鸟、GPU 斜雨幕与草甸流萤 (`web-shell/scene3d-weather.js`)
  *
  * 核心能力：
  * 1. `DiurnalAtmosphereBlender`：帧率无关指数阻尼 (`1 - exp(-dt * 2.5)`) 平滑插值天空三段色、云层、远景雾、
- *    太阳/半球光、赛璐珞冷暖色阶、傍晚暖黄窗光 (`uWindowGlow`)、运河同心雨环 (`uRainIntensity`) 与草甸流萤 (`uFireflyGlow`)；
- * 2. `SharedWarmWindowKit`：单张 `64×64` 手绘木棂暖琥珀窗格贴图 + 全局共享着色器，于 `16:00` 渐亮、`19:00–05:00` 长明、`05:00–07:00` 渐隐；
- * 3. `SharedFireflyKit`：每 `16m×16m` 流式区块独立挂载 `28` 只 GPU 轨迹漂浮 + 异步呼吸闪烁萤火虫点精灵，随 `1.65x~2.0x` 区块自动淡入卸载，白昼 0 Draw Call；
- * 4. `createGpuRainCurtain`：跟随主角的 `280` 缕 GPU 顶点循环斜雨丝 (`LineSegments`, 单次 Draw Call, `0ms` CPU)。
+ *    太阳/半球光、赛璐珞冷暖色阶、傍晚暖黄窗光 (`uWindowGlow`)、运河同心雨环 (`uRainIntensity`)、
+ *    瑞雪覆檐积雪 (`uSnowAmount`) 与草甸流萤 (`uFireflyGlow`)；
+ * 2. `SharedWarmWindowKit`：单张 `64×64` 手绘木棂暖琥珀窗格贴图 + 全局共享着色器；
+ * 3. `SharedFireflyKit`：每 `16m×16m` 流式区块独立挂载 `28` 只 GPU 轨迹漂浮萤火虫，白昼 0 Draw Call；
+ * 4. `createGpuRainCurtain` / `createGpuSnowfall` / `createSoaringBirds`：全 GPU 顶点驱动雨丝、飘雪与盘旋白鸟。
  */
 
 function clamp01(v) {
@@ -24,11 +25,12 @@ export function computeDiurnalTargets(hour = 16, weather = "clear") {
   if (h >= 19 || h < 5) windowGlow = 1;
   else if (h >= 16) windowGlow = smoothRange(h, 16, 19);
   else if (h < 7.5) windowGlow = 1 - smoothRange(h, 4.8, 7.2);
-  if (weather === "rain" || weather === "thunder") {
-    windowGlow = Math.max(windowGlow, 0.34);
+  if (weather === "rain" || weather === "thunder" || weather === "snow") {
+    windowGlow = Math.max(windowGlow, weather === "snow" ? 0.56 : 0.34);
   }
 
   const rainIntensity = weather === "thunder" ? 1.0 : weather === "rain" ? 0.78 : 0.0;
+  const snowAmount = weather === "snow" ? 1.0 : 0.0;
 
   let nightFactor = 0;
   if (h >= 19.5 || h < 4.5) nightFactor = 1;
@@ -36,9 +38,9 @@ export function computeDiurnalTargets(hour = 16, weather = "clear") {
   else if (h < 6.5) nightFactor = 1 - smoothRange(h, 4.3, 6.4);
 
   const weatherFireflyScale =
-    weather === "thunder" || weather === "sandstorm"
+    weather === "thunder" || weather === "sandstorm" || weather === "snow"
       ? 0
-      : weather === "rain" || weather === "snow"
+      : weather === "rain"
         ? 0.18
         : weather === "fog"
           ? 0.86
@@ -47,6 +49,7 @@ export function computeDiurnalTargets(hour = 16, weather = "clear") {
   return {
     windowGlow,
     rainIntensity,
+    snowAmount,
     fireflyGlow: nightFactor * weatherFireflyScale,
     isNight: h >= 19.5 || h < 5,
     isDusk: (h >= 5 && h < 8) || (h >= 16.5 && h < 19.5),
@@ -56,6 +59,7 @@ export function computeDiurnalTargets(hour = 16, weather = "clear") {
 function resolveAtmospherePreset(artStyle, hour, weather) {
   const eco = computeDiurnalTargets(hour, weather);
   const isStorm = weather === "rain" || weather === "thunder";
+  const isSnow = weather === "snow";
   const isFog = weather === "fog";
 
   if (artStyle === "miniature_pbr") {
@@ -68,7 +72,7 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       cloudTop: 0x94a3b8,
       cloudShade: 0x334155,
       mistHex: n ? 0x0d1526 : 0x1c2d44,
-      fogDensity: isFog ? 0.021 : isStorm ? 0.015 : 0.01,
+      fogDensity: isFog ? 0.021 : isStorm || isSnow ? 0.015 : 0.01,
       sunHex: n ? 0x7dd3fc : 0xfff1d6,
       sunIntensity: n ? 0.82 : isStorm ? 1.55 : 2.38,
       hemiSky: n ? 0x60a5fa : 0xe2e8f0,
@@ -81,8 +85,8 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       saturation: 1.06,
       waterDeep: n ? 0x0b3b52 : 0x0f5c6e,
       waterShallow: n ? 0x1d6b87 : 0x38bdf8,
-      grassTip: n ? 0x38bdf8 : 0x84cc16,
-      grassBase: n ? 0x0f3d3e : 0x166534,
+      grassTip: isSnow ? 0xe2e8f0 : n ? 0x38bdf8 : 0x84cc16,
+      grassBase: isSnow ? 0x94a3b8 : n ? 0x0f3d3e : 0x166534,
     };
   }
 
@@ -91,25 +95,52 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       ...eco,
       skyZenith: 0x09132c,
       skyMid: 0x152952,
-      skyHorizon: isStorm ? 0x1e3354 : 0x284376,
-      cloudTop: 0x64748b,
+      skyHorizon: isSnow ? 0x334e68 : isStorm ? 0x1e3354 : 0x284376,
+      cloudTop: isSnow ? 0xcbd5e1 : 0x64748b,
       cloudShade: 0x1e293b,
-      mistHex: isStorm ? 0x152542 : 0x172b56,
-      fogDensity: isFog ? 0.017 : isStorm ? 0.012 : 0.0076,
+      mistHex: isSnow ? 0x243b53 : isStorm ? 0x152542 : 0x172b56,
+      fogDensity: isFog ? 0.017 : isSnow ? 0.012 : isStorm ? 0.012 : 0.0076,
       sunHex: 0x93c5fd,
-      sunIntensity: isStorm ? 0.68 : 0.96,
+      sunIntensity: isStorm ? 0.68 : 0.98,
       hemiSky: 0x60a5fa,
-      hemiGround: 0x17253b,
-      hemiIntensity: 0.64,
+      hemiGround: isSnow ? 0x334155 : 0x17253b,
+      hemiIntensity: 0.68,
       toonSun: 0xbae6fd,
       toonShadow: 0x243861,
       toonRim: 0x7dd3fc,
       stylizedMix: 0.92,
-      saturation: 1.2,
+      saturation: 1.18,
       waterDeep: 0x09354a,
       waterShallow: 0x1b6582,
-      grassTip: 0x34d399,
-      grassBase: 0x0d3b38,
+      grassTip: isSnow ? 0xe2e8f0 : 0x34d399,
+      grassBase: isSnow ? 0x64748b : 0x0d3b38,
+    };
+  }
+
+  if (isSnow) {
+    return {
+      ...eco,
+      skyZenith: 0x5c7ea3,
+      skyMid: 0xa3c1dc,
+      skyHorizon: 0xf1f5f9,
+      cloudTop: 0xffffff,
+      cloudShade: 0xcbd5e1,
+      mistHex: 0xe2e8f0,
+      fogDensity: 0.0115,
+      sunHex: 0xfff8eb,
+      sunIntensity: 1.95,
+      hemiSky: 0xe0f2fe,
+      hemiGround: 0x94a3b8,
+      hemiIntensity: 1.08,
+      toonSun: 0xf8fafc,
+      toonShadow: 0x64748b,
+      toonRim: 0xe0f2fe,
+      stylizedMix: 0.92,
+      saturation: 1.08,
+      waterDeep: 0x155e75,
+      waterShallow: 0x7dd3fc,
+      grassTip: 0xf8fafc,
+      grassBase: 0x64748b,
     };
   }
 
@@ -198,15 +229,16 @@ export class DiurnalAtmosphereBlender {
   constructor(THREE) {
     this.THREE = THREE;
     this.initialized = false;
-    this.target = resolveAtmospherePreset("ghibli", 16, "clear");
+    this.target = resolveAtmospherePreset("watercolor", 16, "clear");
     this.tmpCol = new THREE.Color();
 
     this.windowGlow = 0;
     this.rainIntensity = 0;
+    this.snowAmount = 0;
     this.fireflyGlow = 0;
   }
 
-  setTarget(artStyle = "ghibli", hour = 16, weather = "clear") {
+  setTarget(artStyle = "watercolor", hour = 16, weather = "clear") {
     this.target = resolveAtmospherePreset(artStyle, hour, weather);
   }
 
@@ -218,6 +250,7 @@ export class DiurnalAtmosphereBlender {
 
     this.windowGlow += (t.windowGlow - this.windowGlow) * k;
     this.rainIntensity += (t.rainIntensity - this.rainIntensity) * k;
+    this.snowAmount += (t.snowAmount - this.snowAmount) * k;
     this.fireflyGlow += (t.fireflyGlow - this.fireflyGlow) * k;
 
     if (refs.skyAndClouds) {
@@ -253,6 +286,7 @@ export class DiurnalAtmosphereBlender {
       u.uStylizedMix.value += (t.stylizedMix - u.uStylizedMix.value) * k;
       u.uSaturation.value += (t.saturation - u.uSaturation.value) * k;
       u.uWindowGlow.value = this.windowGlow;
+      u.uSnowAmount.value = this.snowAmount;
     }
 
     if (refs.chunkStreamer) {
@@ -339,7 +373,6 @@ export class SharedWarmWindowKit {
     ctx.fillStyle = g;
     ctx.fillRect(4, 4, 56, 56);
 
-    // 胡桃木外框与十字窗棂
     ctx.strokeStyle = "#3b2314";
     ctx.lineWidth = 5;
     ctx.strokeRect(3, 3, 58, 58);
@@ -391,7 +424,7 @@ export class SharedWarmWindowKit {
   }
 }
 
-/** 流式区块夜间草甸萤火虫 GPU 粒子群套件（每区块 28 只，零 CPU 顶点遍历，共用同一编译 Shader） */
+/** 流式区块夜间草甸萤火虫 GPU 粒子群套件（每区块 28 只，零 CPU 顶点遍历） */
 export class SharedFireflyKit {
   constructor(THREE) {
     this.THREE = THREE;
@@ -580,6 +613,142 @@ export function createGpuRainCurtain(THREE, dropCount = 280) {
       uniforms.uTime.value = nowSec;
       uniforms.uRainIntensity.value = rainIntensity;
       uniforms.uFocusPos.value.set(focusX, 0, focusZ);
+    },
+  };
+}
+
+/** 跟随主角的 GPU 瑞雪纷飞粒子群 (`240` 朵柔白雪花, 1 Draw Call, 非雪天 0 Draw Call) */
+export function createGpuSnowfall(THREE, flakeCount = 240) {
+  const positions = new Float32Array(flakeCount * 3);
+  const seeds = new Float32Array(flakeCount);
+  let rng = 20261209;
+  const rnd = () => {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+  for (let i = 0; i < flakeCount; i += 1) {
+    positions[i * 3] = (rnd() - 0.5) * 28.0;
+    positions[i * 3 + 1] = rnd() * 14.0;
+    positions[i * 3 + 2] = (rnd() - 0.5) * 28.0;
+    seeds[i] = rnd();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uSnowAmount: { value: 0 },
+    uFocusPos: { value: new THREE.Vector3(0, 0, 9.5) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform float uSnowAmount;
+      uniform vec3 uFocusPos;
+      varying float vAlpha;
+      void main() {
+        float spd = 1.65 + aSeed * 1.15;
+        float ph = aSeed * 62.83;
+        float fall = fract((position.y - uTime * spd) / 14.0) * 14.0;
+        vec3 wp = vec3(
+          uFocusPos.x + position.x + sin(uTime * 1.1 + ph) * 0.85,
+          fall,
+          uFocusPos.z + position.z + cos(uTime * 0.95 + ph) * 0.85
+        );
+        vAlpha = uSnowAmount * (0.65 + 0.35 * sin(ph));
+        vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+        gl_PointSize = clamp((24.0 + aSeed * 14.0) / max(1.2, -mv.z), 3.0, 16.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying float vAlpha;
+      void main() {
+        vec2 d = gl_PointCoord - vec2(0.5);
+        float r = length(d) * 2.0;
+        if (r > 1.0) discard;
+        float soft = pow(1.0 - r, 1.6);
+        gl_FragColor = vec4(0.96, 0.99, 1.0, soft * vAlpha * 0.88);
+      }
+    `,
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+
+  return {
+    mesh: points,
+    update(nowSec, snowAmount, focusX, focusZ, isEco) {
+      const active = !isEco && snowAmount > 0.02;
+      points.visible = active;
+      if (!active) return;
+      uniforms.uTime.value = nowSec;
+      uniforms.uSnowAmount.value = snowAmount;
+      uniforms.uFocusPos.value.set(focusX, 0, focusZ);
+    },
+  };
+}
+
+/** 雾桥山谷上空盘旋白鸟群 (`InstancedMesh`, GPU 振翅, 1 Draw Call) */
+export function createSoaringBirds(THREE, count = 7) {
+  const geo = new THREE.BufferGeometry();
+  const verts = new Float32Array([
+    0, 0, 0.22, -0.48, 0.05, -0.1, 0, 0, -0.16,
+    0, 0, 0.22, 0, 0, -0.16, 0.48, 0.05, -0.1,
+  ]);
+  geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+
+  const uniforms = { uTime: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float uTime;
+      void main() {
+        vec3 p = position;
+        float wing = abs(p.x);
+        float phase = float(gl_InstanceID) * 1.9;
+        p.y += sin(uTime * 5.6 + phase) * wing * 0.36;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      void main() {
+        gl_FragColor = vec4(0.98, 0.99, 1.0, 0.95);
+      }
+    `,
+  });
+
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+
+  return {
+    mesh,
+    update(nowSec, visible) {
+      mesh.visible = visible;
+      if (!visible) return;
+      uniforms.uTime.value = nowSec;
+      for (let i = 0; i < count; i += 1) {
+        const ang = nowSec * (0.14 + (i % 3) * 0.025) + i * 0.92;
+        const rad = 16.5 + (i % 4) * 4.2;
+        const bx = Math.cos(ang) * rad;
+        const bz = Math.sin(ang) * rad - 2.0;
+        const by = 9.2 + (i % 3) * 1.8 + Math.sin(nowSec * 0.7 + i) * 0.6;
+        dummy.position.set(bx, by, bz);
+        dummy.rotation.set(0, -ang, Math.sin(ang * 2.0) * 0.16);
+        dummy.scale.setScalar(0.85 + (i % 2) * 0.22);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

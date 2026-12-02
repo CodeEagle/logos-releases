@@ -1,14 +1,12 @@
 /**
- * 言灵大陆 · 可见范围 `1.5x ~ 2.0x` 平滑动态区块流式地图、暖黄窗光与草甸流萤引擎 (`web-shell/scene3d-chunks.js`)
+ * 言灵大陆 · 可见范围 `1.5x ~ 2.0x` 平滑动态区块流式地图、地面点选寻路网格、暖黄窗光与草甸流萤引擎 (`web-shell/scene3d-chunks.js`)
  *
  * 核心特性：
  * 1. **16 区块无缝大地图 (`64m × 64m`, `CHUNK_SIZE = 16m`)**：
  *    覆盖 `cx, cz ∈ {-2, -1, 0, 1}`，每个区块独立持有草甸/石板地形切片、碧波运河切片、桥梁构件、
  *    地标 `.glb` 建筑、屋舍暖黄窗光组件、实例化橡树、随风草叶簇与夜间草甸萤火虫 GPU 粒子群；
- * 2. **严格 `1.65x` 预加载 / `2.0x` 滞回卸载 + 按需 `.glb` 懒加载**：
- *    仅当区块进入相机可见半径 `1.65x` 圈内时才异步拉取该区块专属 `.glb`；
- * 3. **单帧限流挂载 + `0.42s` 柔雾升起/渐隐平滑过渡**：
- *    每帧最多实例化 1 个待载入区块，萤火虫粒子群透明度与区块升起系数 `entry.fade` 同步柔和渐变；
+ * 2. **严格 `1.65x` 预加载 / `2.0x` 滞回卸载 + 按需 `.glb` 懒加载**；
+ * 3. **全区块地面与石拱桥点选自动寻路支持 (`walkableMeshes`)**：实时维护已挂载区块的可行走地面射线网格；
  * 4. **万物真名 3D 秘境碑 (`MysteryAltarsManager`)**：支持 3D 点选与解封金青圣环绽放特效。
  */
 
@@ -58,6 +56,7 @@ export class ChunkedWorldStreamer {
     stoneMaterial,
     glowTex,
     clickableTargets,
+    walkableMeshes = [],
     loadGlbCached,
     windowKit = null,
     fireflyKit = null,
@@ -70,6 +69,7 @@ export class ChunkedWorldStreamer {
     this.stoneMaterial = stoneMaterial;
     this.glowTex = glowTex;
     this.clickableTargets = clickableTargets;
+    this.walkableMeshes = walkableMeshes;
     this.loadGlbCached = loadGlbCached;
     this.windowKit = windowKit;
     this.fireflyKit = fireflyKit;
@@ -136,6 +136,7 @@ export class ChunkedWorldStreamer {
           fireflies: null,
           warmWindows: null,
           clickMeshes: [],
+          groundMeshes: [],
         });
       }
     }
@@ -148,6 +149,8 @@ export class ChunkedWorldStreamer {
     const deckInst = new THREE.InstancedMesh(new THREE.BoxGeometry(6.8, 0.32, 0.72), this.bankMaterial, segCount);
     const paraInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.58, 0.68), this.stoneMaterial, segCount * 2);
     deckInst.castShadow = deckInst.receiveShadow = true;
+    deckInst.userData = { walkableGround: true };
+    this.walkableMeshes.push(deckInst);
     paraInst.castShadow = true;
     const dummy = new THREE.Object3D();
     for (let i = 0; i < segCount; i += 1) {
@@ -207,6 +210,8 @@ export class ChunkedWorldStreamer {
       const bank = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, landDepth), this.bankMaterial);
       bank.position.set(cx, -0.4, landZ);
       bank.receiveShadow = true;
+      bank.userData = { walkableGround: true };
+      entry.groundMeshes.push(bank);
       group.add(bank);
 
       if (entry.cz === 0) {
@@ -230,12 +235,16 @@ export class ChunkedWorldStreamer {
           const eb = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 6.3), this.woodMaterial);
           eb.position.set(12.5, 0.14, 0);
           eb.castShadow = eb.receiveShadow = true;
+          eb.userData = { walkableGround: true };
+          entry.groundMeshes.push(eb);
           group.add(eb);
         }
         if (entry.spec?.westBridge) {
           const wb = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.22, 6.3), this.woodMaterial);
           wb.position.set(-15.3, 0.14, 0);
           wb.castShadow = wb.receiveShadow = true;
+          wb.userData = { walkableGround: true };
+          entry.groundMeshes.push(wb);
           group.add(wb);
         }
       }
@@ -243,6 +252,8 @@ export class ChunkedWorldStreamer {
       const tile = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, CHUNK_SIZE), this.bankMaterial);
       tile.position.set(cx, -0.4, cz);
       tile.receiveShadow = true;
+      tile.userData = { walkableGround: true };
+      entry.groundMeshes.push(tile);
       group.add(tile);
     }
 
@@ -274,7 +285,6 @@ export class ChunkedWorldStreamer {
     group.add(gm);
     entry.grassMesh = gm;
 
-    // 挂载本区块专属夜间草甸萤火虫 GPU 粒子群与傍晚屋舍暖黄窗光
     if (this.fireflyKit) {
       entry.fireflies = this.fireflyKit.createChunkSwarm(entry, 28);
       group.add(entry.fireflies.points);
@@ -353,6 +363,11 @@ export class ChunkedWorldStreamer {
         this.clickableTargets.push(m);
       }
     }
+    for (const gm of entry.groundMeshes) {
+      if (!this.walkableMeshes.includes(gm)) {
+        this.walkableMeshes.push(gm);
+      }
+    }
   }
 
   _unmountChunk(entry) {
@@ -362,6 +377,10 @@ export class ChunkedWorldStreamer {
     for (const m of entry.clickMeshes) {
       const idx = this.clickableTargets.indexOf(m);
       if (idx >= 0) this.clickableTargets.splice(idx, 1);
+    }
+    for (const gm of entry.groundMeshes) {
+      const idx = this.walkableMeshes.indexOf(gm);
+      if (idx >= 0) this.walkableMeshes.splice(idx, 1);
     }
   }
 

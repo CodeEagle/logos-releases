@@ -2,7 +2,7 @@
  * 言灵大陆 · KayKit `Rig_Medium` 零克隆共享材质角色实例、距离分级 LOD 与零 GC 刀光丝带 (`web-shell/scene3d-actors.js`)
  *
  * 性能与画质升级：
- * 1. 移除每次克隆角色时的 `material.clone()`，统一通过 `StylizedMaterialPool` 共享吉卜力水彩赛璐珞材质；
+ * 1. 移除每次克隆角色时的 `material.clone()`，统一通过 `StylizedMaterialPool` 共享手绘青空水彩赛璐珞材质；
  * 2. 主角与决斗首领可选挂载深褐手绘墨线轮廓壳 (`withInkOutline`)，省电模式下可一键隐藏；
  * 3. `updateWithLod(dt, distSq)`：远距 NPC 自动降频骨骼蒙皮计算，节省 CPU 与顶点变换带宽；
  * 4. `WeaponSlashRibbon` 改为固定 `Float32Array` 游标移动，彻底消除每帧 `.clone()` / `unshift()` / `pop()` GC 分配。

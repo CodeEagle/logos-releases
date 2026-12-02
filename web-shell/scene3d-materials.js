@@ -1,11 +1,10 @@
 /**
- * 言灵大陆 · WebGL2 吉卜力水彩草甸石径贴图与低开销移轴光学滤镜库 (`web-shell/scene3d-materials.js`)
+ * 言灵大陆 · WebGL2 手绘青空水彩草甸石径贴图与低开销移轴光学滤镜库 (`web-shell/scene3d-materials.js`)
  *
  * 优化要点：
- * 1. 新增 `createGhibliMeadowCobbleTexture`：手绘青翠苔草与暖米色石板交织的水彩地面贴图；
- * 2. 将程序化贴图分辨率从 512x512 精简至 256x256（显存占用立降 75%，配合赛璐珞着色器反而更具手绘柔和笔触）；
- * 3. `updateOpticsDomOverlay`：在 `perfTier === "eco"` 或 `f/11` 时彻底关闭 CSS `backdrop-filter`，避免移动端双层高斯模糊合成开销；
- *    仅在参数实际变化时写入 DOM style，消除每帧重复样式重算。
+ * 1. `createCobblestoneTextures`：手绘青翠苔草与暖米色石板交织的水彩地面贴图 (`meadowMap` / `classicMap`)；
+ * 2. 将程序化贴图分辨率精简至 256x256（显存占用立降 75%，配合赛璐珞着色器更具手绘柔和笔触）；
+ * 3. `updateOpticsDomOverlay`：在 `perfTier === "eco"` 或 `f/11` 时彻底关闭 CSS `backdrop-filter`，避免移动端双层高斯模糊合成开销。
  */
 
 export function createWalnutWoodTexture(THREE) {
@@ -41,16 +40,15 @@ export function createWalnutWoodTexture(THREE) {
 }
 
 export function createCobblestoneTextures(THREE) {
-  const ghibliCanvas = document.createElement("canvas");
+  const meadowCanvas = document.createElement("canvas");
   const classicCanvas = document.createElement("canvas");
-  ghibliCanvas.width = classicCanvas.width = 256;
-  ghibliCanvas.height = classicCanvas.height = 256;
-  const gctx = ghibliCanvas.getContext("2d");
+  meadowCanvas.width = classicCanvas.width = 256;
+  meadowCanvas.height = classicCanvas.height = 256;
+  const mctx = meadowCanvas.getContext("2d");
   const cctx = classicCanvas.getContext("2d");
 
-  // 吉卜力底色：手绘春草绿茵；微缩底座底色：深青苔泥缝
-  gctx.fillStyle = "#4d8b46";
-  gctx.fillRect(0, 0, 256, 256);
+  mctx.fillStyle = "#4d8b46";
+  mctx.fillRect(0, 0, 256, 256);
   cctx.fillStyle = "#2b3329";
   cctx.fillRect(0, 0, 256, 256);
 
@@ -60,15 +58,14 @@ export function createCobblestoneTextures(THREE) {
     return seed / 4294967296;
   };
 
-  // 吉卜力水彩草地深浅笔触斑块
   for (let i = 0; i < 48; i += 1) {
     const px = rnd() * 256;
     const py = rnd() * 256;
     const pr = 16 + rnd() * 28;
-    gctx.fillStyle = i % 2 === 0 ? "rgba(116, 184, 76, 0.36)" : "rgba(52, 118, 58, 0.30)";
-    gctx.beginPath();
-    gctx.arc(px, py, pr, 0, Math.PI * 2);
-    gctx.fill();
+    mctx.fillStyle = i % 2 === 0 ? "rgba(116, 184, 76, 0.36)" : "rgba(52, 118, 58, 0.30)";
+    mctx.beginPath();
+    mctx.arc(px, py, pr, 0, Math.PI * 2);
+    mctx.fill();
   }
 
   const rows = 8;
@@ -87,32 +84,31 @@ export function createCobblestoneTextures(THREE) {
       const warm = Math.floor((rnd() - 0.4) * 16);
 
       cctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 4})`;
-      // 吉卜力暖米灰手绘踏脚石（留出更多翠绿草缝）
-      const gStone = rnd() > 0.28;
+      const mStone = rnd() > 0.28;
       const gs = Math.floor(178 + rnd() * 36);
-      gctx.fillStyle = `rgb(${gs + 10}, ${gs + 6}, ${gs - 10})`;
+      mctx.fillStyle = `rgb(${gs + 10}, ${gs + 6}, ${gs - 10})`;
 
       for (const ox of [0, 256, -256]) {
         if (cx + ox + w < 0 || cx + ox > 256) continue;
         roundRectFill(cctx, cx + ox + 2, cy + 2, w, h, 5);
-        if (gStone) {
-          roundRectFill(gctx, cx + ox + 4, cy + 4, w * 0.84, h * 0.82, 6);
+        if (mStone) {
+          roundRectFill(mctx, cx + ox + 4, cy + 4, w * 0.84, h * 0.82, 6);
         }
       }
     }
   }
 
-  const ghibliMap = new THREE.CanvasTexture(ghibliCanvas);
-  ghibliMap.wrapS = ghibliMap.wrapT = THREE.RepeatWrapping;
-  ghibliMap.repeat.set(8, 8);
-  ghibliMap.colorSpace = THREE.SRGBColorSpace;
+  const meadowMap = new THREE.CanvasTexture(meadowCanvas);
+  meadowMap.wrapS = meadowMap.wrapT = THREE.RepeatWrapping;
+  meadowMap.repeat.set(8, 8);
+  meadowMap.colorSpace = THREE.SRGBColorSpace;
 
   const classicMap = new THREE.CanvasTexture(classicCanvas);
   classicMap.wrapS = classicMap.wrapT = THREE.RepeatWrapping;
   classicMap.repeat.set(8, 8);
   classicMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { ghibliMap, classicMap };
+  return { meadowMap, classicMap };
 }
 
 export function createArenaRuneTexture(THREE) {

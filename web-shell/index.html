@@ -15,7 +15,13 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <meta name="theme-color" content="#14100C" />
-    <title>言灵大陆：异乡旅人 · 宫崎骏吉卜力水彩 3D 奇幻 ARPG</title>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="言灵大陆" />
+    <title>言灵大陆：异乡旅人 · 青空水彩 3D 奇幻言灵 ARPG</title>
+    <link rel="manifest" href="./manifest.webmanifest?v=__LOGOS_REV__" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=__LOGOS_REV__" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=__LOGOS_REV__" />
     <link rel="modulepreload" href="./pocket-web.js?v=__LOGOS_REV__" />
     <style>
       :root {
@@ -311,8 +317,8 @@
           <div class="astrolabe-ring" id="boot-spinner"></div>
           <div id="boot-title">言灵大陆 · 异乡旅人</div>
           <div id="boot-bar"><div id="boot-bar-fill"></div></div>
-          <div id="boot-msg">正在并行唤醒言灵星盘与吉卜力流式山谷 (12%)…</div>
-          <div id="boot-sub">🏮 暮窗暖灯 · 🌧 烟雨涟漪 · ✨ 暗夜流萤 · 🔮 万物真名</div>
+          <div id="boot-msg">正在并行唤醒言灵星盘与青空水彩流式山谷 (12%)…</div>
+          <div id="boot-sub">🏮 暮窗暖灯 · 🌧 烟雨涟漪 · ❄ 瑞雪覆檐 · ✨ 暗夜流萤</div>
           <button id="boot-retry" class="btn" type="button">🔄 重新连接星盘</button>
         </div>
       </div>
@@ -324,14 +330,14 @@
           <span>🧭 旅人行囊与存档匣</span>
           <span id="meta-badge">__LOGOS_REV__</span>
         </div>
-        <div id="speech-status">🔊 四语 TTS 就绪 · WASD 行走</div>
+        <div id="speech-status">🔊 奇幻音景与四语配音就绪 · 点地行走</div>
         <div class="satchel-row hide-mobile">
           <button class="btn active" data-vp="full" type="button">全屏沉浸</button>
           <button class="btn" data-vp="tablet" type="button">画框沙盘</button>
           <button class="btn" data-vp="phone" type="button">竖屏掌机</button>
         </div>
         <div class="satchel-row">
-          <button id="btn-mute" class="btn" type="button">🔊 语音开</button>
+          <button id="btn-mute" class="btn" type="button">🔊 音景+语音开</button>
           <button id="btn-export-save" class="btn" type="button">导出存档</button>
           <button id="btn-import-save" class="btn" type="button">导入存档</button>
           <input id="save-import-input" type="file" accept="application/json,.json" hidden />
@@ -418,7 +424,14 @@
       let speechEnabled = true;
       let runtimeAppId = "com.codeeagle.logos";
       let scene3dEngine = null;
+      let audioEngine = null;
       let latestHudImageData = null;
+
+      const unlockAudioOnce = () => {
+        audioEngine?.unlock?.();
+      };
+      window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+      window.addEventListener("keydown", unlockAudioOnce, { passive: true });
 
       const SAVE_NAMESPACE = "logos";
       const SAVE_STORAGE_KEY = "logos_save_v6";
@@ -522,11 +535,12 @@
 
       btnMute.addEventListener("click", () => {
         speechEnabled = !speechEnabled;
+        audioEngine?.setEnabled?.(speechEnabled);
         if (!speechEnabled && "speechSynthesis" in window) {
           window.speechSynthesis.cancel();
         }
-        btnMute.textContent = speechEnabled ? "🔊 语音开" : "🔇 语音关";
-        speechStatus.textContent = speechEnabled ? "🔊 四语 TTS 就绪" : "🔇 已静音（仅字幕）";
+        btnMute.textContent = speechEnabled ? "🔊 音景+语音开" : "🔇 音景+语音关";
+        speechStatus.textContent = speechEnabled ? "🔊 奇幻音景与四语配音就绪" : "🔇 已静音（仅字幕模式）";
       });
 
       btnExportSave.addEventListener("click", () => {
@@ -887,9 +901,16 @@
             scene3dEngine?.resize?.();
           });
 
-          // HUD 解锁后立即异步唤醒 Three.js WebGL2 流式 3D 山谷，零阻塞首屏交互！
-          import(`./scene3d-engine.js?v=${REV}`)
-            .then((m) => m.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, rev: REV }))
+          // HUD 解锁后立即异步唤醒程序化奇幻音景与 Three.js WebGL2 流式 3D 山谷，零阻塞首屏交互！
+          Promise.all([
+            import(`./logos-audio.js?v=${REV}`),
+            import(`./scene3d-engine.js?v=${REV}`),
+          ])
+            .then(([audioMod, sceneMod]) => {
+              audioEngine = audioMod.createLogosAudioEngine();
+              audioEngine.setEnabled(speechEnabled);
+              return sceneMod.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, audioEngine, rev: REV });
+            })
             .then((eng) => {
               scene3dEngine = eng;
             })
