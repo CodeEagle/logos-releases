@@ -1,11 +1,11 @@
 /**
- * 言灵大陆 · KayKit `Rig_Medium` 零克隆共享材质角色实例、距离分级 LOD 与零 GC 刀光丝带 (`web-shell/scene3d-actors.js`)
+ * 言灵大陆 · KayKit `Rig_Medium` 零克隆共享材质角色、受击边缘闪光、宽幅四象剑气与零 GC 招架火花 (`web-shell/scene3d-actors.js`)
  *
  * 性能与画质升级：
  * 1. 移除每次克隆角色时的 `material.clone()`，统一通过 `StylizedMaterialPool` 共享手绘青空水彩赛璐珞材质；
- * 2. 主角与决斗首领可选挂载深褐手绘墨线轮廓壳 (`withInkOutline`)，省电模式下可一键隐藏；
- * 3. `updateWithLod(dt, distSq)`：远距 NPC 自动降频骨骼蒙皮计算，节省 CPU 与顶点变换带宽；
- * 4. `WeaponSlashRibbon` 改为固定 `Float32Array` 游标移动，彻底消除每帧 `.clone()` / `unshift()` / `pop()` GC 分配。
+ * 2. 主角与决斗首领挂载深褐手绘墨线轮廓壳 (`withInkOutline`)，并在受击/弹反时零克隆切换高光受击外发光 (`triggerHitFlash`) + 击退微震；
+ * 3. `WeaponSlashRibbon` 升级为 18 段宽幅渐变顶点色剑弧（刃尖炽白过渡至四象元素尾焰，零内存分配 `copyWithin`）；
+ * 4. 新增 `ArenaSparkBurst`：预分配 `Float32Array` 粒子缓冲的金铁交鸣与破韧火花迸射系统。
  */
 
 export class RiggedActorInstance {
@@ -13,10 +13,26 @@ export class RiggedActorInstance {
     this.THREE = THREE;
     this.clipsByName = clipsByName;
     this.matPool = matPool;
+    this.baseScale = scale;
     this.group = new THREE.Group();
     this.modelRoot = SkeletonUtils.clone(protoScene);
     this.modelRoot.scale.setScalar(scale);
     this.outlineMeshes = [];
+    this.outlineVisible = withInkOutline;
+    this.sharedOutlineMat = matPool?.sharedOutlineMat || null;
+    this.flashOutlineMat = withInkOutline
+      ? new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      : null;
+    this.flashTimer = 0;
+    this.flashDuration = 0.18;
+    this.recoilOffset = 0;
 
     const sourceMeshes = [];
     this.modelRoot.traverse((n) => {
@@ -26,7 +42,7 @@ export class RiggedActorInstance {
         if (matPool) {
           n.material = matPool.getStylizedMaterial(n.material);
         }
-        if (withInkOutline && matPool?.sharedOutlineMat) {
+        if (withInkOutline && this.sharedOutlineMat) {
           sourceMeshes.push(n);
         }
       }
@@ -37,10 +53,10 @@ export class RiggedActorInstance {
     for (const m of sourceMeshes) {
       let shell = null;
       if (m.isSkinnedMesh && m.skeleton) {
-        shell = new THREE.SkinnedMesh(m.geometry, matPool.sharedOutlineMat);
+        shell = new THREE.SkinnedMesh(m.geometry, this.sharedOutlineMat);
         shell.bind(m.skeleton, m.bindMatrix);
       } else {
-        shell = new THREE.Mesh(m.geometry, matPool.sharedOutlineMat);
+        shell = new THREE.Mesh(m.geometry, this.sharedOutlineMat);
       }
       shell.userData = { isOutlineShell: true };
       shell.castShadow = false;
@@ -54,15 +70,32 @@ export class RiggedActorInstance {
     this.actions = new Map();
     this.activeClipName = "";
     this.weaponMesh = null;
-    this.weaponTipLocal = new THREE.Vector3(0, 1.15, 0);
-    this.weaponBaseLocal = new THREE.Vector3(0, 0.12, 0);
+    this.weaponTipLocal = new THREE.Vector3(0, 1.38, 0);
+    this.weaponBaseLocal = new THREE.Vector3(0, 0.08, 0);
     this.lodAccumDt = 0;
     this.lodTick = 0;
   }
 
   setOutlineVisible(visible) {
-    for (const s of this.outlineMeshes) {
-      s.visible = visible;
+    this.outlineVisible = Boolean(visible);
+    if (this.flashTimer <= 0) {
+      for (const s of this.outlineMeshes) {
+        s.visible = this.outlineVisible;
+      }
+    }
+  }
+
+  triggerHitFlash(colorHex = 0xffffff, duration = 0.2, recoilDir = 0) {
+    this.flashDuration = Math.max(0.06, duration);
+    this.flashTimer = this.flashDuration;
+    this.recoilOffset = recoilDir * 0.16;
+    if (this.flashOutlineMat) {
+      this.flashOutlineMat.color.setHex(colorHex);
+      this.flashOutlineMat.opacity = 0.88;
+      for (const s of this.outlineMeshes) {
+        s.visible = true;
+        s.material = this.flashOutlineMat;
+      }
     }
   }
 
@@ -135,10 +168,29 @@ export class RiggedActorInstance {
 
   update(dt) {
     this.mixer.update(dt);
+    if (this.flashTimer > 0) {
+      this.flashTimer = Math.max(0, this.flashTimer - dt);
+      const ratio = this.flashTimer / this.flashDuration;
+      this.modelRoot.position.z = -Math.abs(this.recoilOffset) * ratio * 0.35;
+      this.modelRoot.position.x = this.recoilOffset * ratio;
+      this.modelRoot.scale.setScalar(this.baseScale * (1 + ratio * 0.045));
+      if (this.flashOutlineMat) {
+        this.flashOutlineMat.opacity = ratio * 0.88;
+      }
+      if (this.flashTimer <= 0) {
+        this.modelRoot.position.set(0, 0, 0);
+        this.modelRoot.scale.setScalar(this.baseScale);
+        if (this.sharedOutlineMat) {
+          for (const s of this.outlineMeshes) {
+            s.material = this.sharedOutlineMat;
+            s.visible = this.outlineVisible;
+          }
+        }
+      }
+    }
   }
 
   updateWithLod(dt, distSq, ecoMode = false) {
-    // 超过 24m 暂停骨骼更新；12m~24m（或省电模式）每 4 帧合批更新一次
     if (distSq > 576) return;
     if (ecoMode || distSq > 144) {
       this.lodAccumDt += dt;
@@ -153,15 +205,17 @@ export class RiggedActorInstance {
 }
 
 export class WeaponSlashRibbon {
-  constructor(THREE, maxSegments = 14) {
+  constructor(THREE, maxSegments = 18) {
     this.THREE = THREE;
     this.maxPoints = maxSegments;
     this.validCount = 0;
-    // 预分配扁平顶点缓冲：零对象分配环形平推
     this.positions = new Float32Array(maxSegments * 2 * 3);
+    this.colors = new Float32Array(maxSegments * 2 * 3);
     this.posAttr = new THREE.BufferAttribute(this.positions, 3);
+    this.colAttr = new THREE.BufferAttribute(this.colors, 3);
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute("position", this.posAttr);
+    this.geometry.setAttribute("color", this.colAttr);
     const indices = [];
     for (let i = 0; i < maxSegments - 1; i += 1) {
       const a = i * 2;
@@ -172,7 +226,8 @@ export class WeaponSlashRibbon {
     }
     this.geometry.setIndex(indices);
     this.material = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
+      color: 0xffffff,
+      vertexColors: true,
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
@@ -181,11 +236,31 @@ export class WeaponSlashRibbon {
     });
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.frustumCulled = false;
+    this.tintColor = new THREE.Color(0xfde047);
     this.activeTimer = 0;
+    this._syncGradientColors(0xfde047);
   }
 
-  pulse(colorHex, duration = 0.36) {
-    this.material.color.setHex(colorHex);
+  _syncGradientColors(colorHex) {
+    this.tintColor.setHex(colorHex);
+    const tr = this.tintColor.r;
+    const tg = this.tintColor.g;
+    const tb = this.tintColor.b;
+    for (let i = 0; i < this.maxPoints; i += 1) {
+      const fade = Math.pow(1 - i / Math.max(1, this.maxPoints - 1), 1.35);
+      const o = i * 6;
+      this.colors[o] = tr * fade * 0.78;
+      this.colors[o + 1] = tg * fade * 0.78;
+      this.colors[o + 2] = tb * fade * 0.78;
+      this.colors[o + 3] = Math.min(1, (tr * 0.65 + 0.45) * fade);
+      this.colors[o + 4] = Math.min(1, (tg * 0.65 + 0.45) * fade);
+      this.colors[o + 5] = Math.min(1, (tb * 0.65 + 0.45) * fade);
+    }
+    this.colAttr.needsUpdate = true;
+  }
+
+  pulse(colorHex, duration = 0.42) {
+    this._syncGradientColors(colorHex);
     this.activeTimer = duration;
   }
 
@@ -193,7 +268,6 @@ export class WeaponSlashRibbon {
     if (this.activeTimer > 0) {
       this.activeTimer = Math.max(0, this.activeTimer - dt);
       if (actor && actor.sampleWeaponPoints(tmpBase, tmpTip)) {
-        // 原地向后平推 6 个 float（TypedArray.copyWithin 零内存分配！）
         this.positions.copyWithin(6, 0, (this.maxPoints - 1) * 6);
         this.positions[0] = tmpBase.x;
         this.positions[1] = tmpBase.y;
@@ -223,8 +297,131 @@ export class WeaponSlashRibbon {
       this.material.opacity = 0;
       return;
     }
-    this.material.opacity = Math.min(0.84, this.activeTimer * 2.8 + 0.14);
+    this.material.opacity = Math.min(0.94, this.activeTimer * 2.9 + 0.18);
   }
+}
+
+export class ArenaSparkBurst {
+  constructor(THREE, glowTex = null, maxSparks = 36) {
+    this.maxSparks = maxSparks;
+    this.positions = new Float32Array(maxSparks * 3);
+    this.velocities = new Float32Array(maxSparks * 3);
+    this.posAttr = new THREE.BufferAttribute(this.positions, 3);
+    this.geometry = new THREE.BufferGeometry();
+    this.geometry.setAttribute("position", this.posAttr);
+    this.material = new THREE.PointsMaterial({
+      color: 0xfef08a,
+      map: glowTex || null,
+      size: 0.34,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.points = new THREE.Points(this.geometry, this.material);
+    this.points.frustumCulled = false;
+    this.life = 0;
+    this.maxLife = 0.42;
+  }
+
+  burst(x, y, z, colorHex = 0xfef08a, speed = 5.4, duration = 0.44) {
+    this.material.color.setHex(colorHex);
+    this.maxLife = duration;
+    this.life = duration;
+    for (let i = 0; i < this.maxSparks; i += 1) {
+      const o = i * 3;
+      const theta = (i / this.maxSparks) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const elev = 0.25 + Math.random() * 0.95;
+      const spd = speed * (0.45 + Math.random() * 0.75);
+      this.positions[o] = x + (Math.random() - 0.5) * 0.18;
+      this.positions[o + 1] = y + (Math.random() - 0.5) * 0.18;
+      this.positions[o + 2] = z + (Math.random() - 0.5) * 0.18;
+      this.velocities[o] = Math.cos(theta) * spd;
+      this.velocities[o + 1] = elev * spd * 0.75;
+      this.velocities[o + 2] = Math.sin(theta) * spd;
+    }
+    this.posAttr.needsUpdate = true;
+    this.material.opacity = 0.96;
+  }
+
+  update(dt) {
+    if (this.life <= 0) {
+      this.material.opacity = 0;
+      return;
+    }
+    this.life = Math.max(0, this.life - dt);
+    for (let i = 0; i < this.maxSparks; i += 1) {
+      const o = i * 3;
+      this.velocities[o] *= 0.92;
+      this.velocities[o + 1] -= 9.8 * dt;
+      this.velocities[o + 2] *= 0.92;
+      this.positions[o] += this.velocities[o] * dt;
+      this.positions[o + 1] = Math.max(0.04, this.positions[o + 1] + this.velocities[o + 1] * dt);
+      this.positions[o + 2] += this.velocities[o + 2] * dt;
+    }
+    this.posAttr.needsUpdate = true;
+    this.material.opacity = (this.life / this.maxLife) * 0.95;
+  }
+}
+
+const SLASH_HEX_BY_CUE = {
+  slash_holy: 0xfde047,
+  slash_flame: 0xf97316,
+  slash_wind: 0x34d399,
+  slash_frost: 0x38bdf8,
+};
+
+export function triggerCombatCueVfx({
+  cueKind,
+  combat,
+  slashRibbon,
+  sparkBurst,
+  playerActor,
+  enemyActor,
+  audioEngine,
+}) {
+  const slashHex = SLASH_HEX_BY_CUE[cueKind];
+  const clashX = ((combat?.playerX ?? -1.5) + (combat?.enemyX ?? 1.5)) * 0.5;
+  const enemyHitX = (combat?.enemyX ?? 1.65) - 0.25;
+  const playerHitX = (combat?.playerX ?? -1.65) + 0.2;
+
+  if (slashHex) {
+    slashRibbon.pulse(slashHex, 0.42);
+    enemyActor?.triggerHitFlash(slashHex, 0.19, 1);
+    sparkBurst?.burst(enemyHitX, 1.15, 0, slashHex, 4.8, 0.38);
+    audioEngine?.playSlash?.(cueKind);
+    return { parryDome: 0, shockwave: 0 };
+  }
+  if (cueKind === "parry_gold" || cueKind === "parry_perfect") {
+    const perfect = cueKind === "parry_perfect";
+    const goldHex = perfect ? 0xfef08a : 0xfbbf24;
+    slashRibbon.pulse(goldHex, 0.36);
+    playerActor?.triggerHitFlash(goldHex, 0.22, 0);
+    enemyActor?.triggerHitFlash(0xffffff, 0.16, 1.2);
+    sparkBurst?.burst(clashX, 1.22, 0, goldHex, perfect ? 7.2 : 5.2, perfect ? 0.54 : 0.4);
+    audioEngine?.playParryClang?.(perfect);
+    return { parryDome: perfect ? 0.54 : 0.36, shockwave: perfect ? 0.35 : 0 };
+  }
+  if (cueKind === "posture_break") {
+    enemyActor?.triggerHitFlash(0xf59e0b, 0.3, 1.5);
+    sparkBurst?.burst(enemyHitX, 1.18, 0, 0xfbbf24, 6.6, 0.52);
+    audioEngine?.playPostureBreakShatter?.();
+    return { parryDome: 0, shockwave: 0.48 };
+  }
+  if (cueKind === "player_hit") {
+    playerActor?.triggerHitFlash(0xef4444, 0.24, -1.2);
+    sparkBurst?.burst(playerHitX, 1.08, 0, 0xf87171, 4.2, 0.34);
+    audioEngine?.playPlayerHitThud?.();
+    return { parryDome: 0, shockwave: 0 };
+  }
+  if (cueKind === "execution_burst" || cueKind === "ultimate_cast") {
+    slashRibbon.pulse(0x38bdf8, 0.58);
+    enemyActor?.triggerHitFlash(0x7dd3fc, 0.34, 1.8);
+    sparkBurst?.burst(enemyHitX, 1.25, 0, 0x7dd3fc, 8.2, 0.65);
+    audioEngine?.playExecutionBoom?.();
+    return { parryDome: 0, shockwave: 0.68 };
+  }
+  return { parryDome: 0, shockwave: 0 };
 }
 
 export const TOWN_ANIM_PACKS = ["anims/anim_general.glb", "anims/anim_move.glb"];

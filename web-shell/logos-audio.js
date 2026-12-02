@@ -1,14 +1,52 @@
 /**
- * 《言灵大陆：异乡旅人》零资产体积 Web Audio 程序化奇幻音景与演武打击音效合成器 (`web-shell/logos-audio.js`)
+ * 《言灵大陆：异乡旅人》零资产体积 Web Audio 四域动态音景与演武战鼓打击合成器 (`web-shell/logos-audio.js`)
  *
  * 纯 Web Audio API 实时合成（0 KB 外部音频包体积，首屏零网络负担）：
  * 1. 动态自然声景：雾桥溪流底噪、细雨淅沥 + 雷雨远雷轰鸣、瑞雪寒风共鸣、夏夜草甸虫鸣；
- * 2. 空灵留白旋律：五声调式竖琴/钢片琴泛音琶音（间隔 4.5s~7.5s 自然呼吸留白，决斗态转为紧张低音弦脉冲）；
- * 3. 全套交互与战斗拟音：地面点选风铃、草石脚步、语灵风铃清音、真名古碑和弦、四象挥斩破空、金铁弹反锵鸣与破韧震爆。
+ * 2. 四域文化调式随步流转：
+ *    - 奥尔德 (`alde`)：凯尔特多利亚竖琴与五度泛音；
+ *    - 粤港 (`yue`)：岭南清亮羽/徵五声丝弦；
+ *    - 和州 (`washu`)：都节音阶 (Hirajoshi) 筝音与风铃泛音；
+ *    - 神州 (`shenzhou`)：古琴宫商五声沉厚泛音；
+ *    跨入新文化街区时自动奏响轻柔的地域风物迎宾双音；
+ * 3. 演武战鼓脉冲与全套拟音：随连击与破韧加速的低频战鼓心跳、四象挥斩、金铁弹反、破韧碎甲与受击闷响。
  */
 
-const TOWN_PENTATONIC_HZ = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99, 880.0];
-const COMBAT_MOTIF_HZ = [146.83, 174.61, 220.0, 261.63, 293.66, 349.23];
+const REALM_SCALES_HZ = {
+  // 奥尔德：D Dorian (D4 E4 F4 G4 A4 B4 C5 D5 F5 A5)
+  alde: [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 698.46, 880.0],
+  // 粤港：岭南清亮五声 (G4 A4 C5 D5 E5 G5 A5 C6)
+  yue: [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
+  // 和州：都节/平调子音阶 (D4 Eb4 G4 A4 Bb4 D5 Eb5 G5 A5)
+  washu: [293.66, 311.13, 392.0, 440.0, 466.16, 587.33, 622.25, 783.99, 880.0],
+  // 神州：古琴宫商五声 (C4 D4 E4 G4 A4 C5 D5 E5 G5)
+  shenzhou: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99],
+};
+
+const DISTRICT_TO_REALM = {
+  south_gate: "alde",
+  well_plaza: "alde",
+  blacksmith: "alde",
+  guild: "alde",
+  east_market: "yue",
+  tavern: "yue",
+  apothecary: "washu",
+  cathedral: "washu",
+  camp: "shenzhou",
+  outpost: "shenzhou",
+};
+
+const COMBAT_MOTIF_HZ = [146.83, 174.61, 220.0, 261.63, 293.66, 349.23, 440.0];
+
+export function resolveRealmFromContext(districtId = "", dominantFaction = "alde") {
+  if (districtId && DISTRICT_TO_REALM[districtId]) {
+    return DISTRICT_TO_REALM[districtId];
+  }
+  if (dominantFaction && REALM_SCALES_HZ[dominantFaction]) {
+    return dominantFaction;
+  }
+  return "alde";
+}
 
 export function createLogosAudioEngine() {
   let ctx = null;
@@ -19,7 +57,9 @@ export function createLogosAudioEngine() {
   let enabled = true;
   let unlocked = false;
 
+  let currentRealm = "";
   let nextNoteAt = 0;
+  let nextDrumAt = 0;
   let nextCricketAt = 0;
   let nextThunderAt = 0;
   let nextFootstepAt = 0;
@@ -113,7 +153,7 @@ export function createLogosAudioEngine() {
     }
   }
 
-  function playPluck(freq, startOffset = 0, duration = 1.6, peak = 0.075, type = "sine") {
+  function playPluck(freq, startOffset = 0, duration = 1.6, peak = 0.075, type = "sine", harmonicRatio = 2.0) {
     if (!enabled || !unlocked || !ctx) return;
     const t0 = ctx.currentTime + startOffset;
     const osc = ctx.createOscillator();
@@ -122,14 +162,14 @@ export function createLogosAudioEngine() {
     osc.type = type;
     osc.frequency.setValueAtTime(freq, t0);
     overtone.type = "triangle";
-    overtone.frequency.setValueAtTime(freq * 2, t0);
+    overtone.frequency.setValueAtTime(freq * harmonicRatio, t0);
 
     const og = ctx.createGain();
-    og.gain.setValueAtTime(peak * 0.22, t0);
-    og.gain.exponentialRampToValueAtTime(0.0001, t0 + duration * 0.55);
+    og.gain.setValueAtTime(peak * 0.24, t0);
+    og.gain.exponentialRampToValueAtTime(0.0001, t0 + duration * 0.52);
 
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(peak, t0 + 0.018);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.016);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
     osc.connect(g);
@@ -139,6 +179,57 @@ export function createLogosAudioEngine() {
     overtone.start(t0);
     osc.stop(t0 + duration + 0.04);
     overtone.stop(t0 + duration + 0.04);
+  }
+
+  function playRealmPhrase(realm) {
+    const scale = REALM_SCALES_HZ[realm] || REALM_SCALES_HZ.alde;
+    const baseIdx = Math.floor(Math.random() * Math.max(1, scale.length - 3));
+    if (realm === "washu") {
+      // 和州筝与风铃：清脆泛音 + 小二度/四度留白
+      playPluck(scale[baseIdx], 0, 2.35, 0.046, "triangle", 2.98);
+      if (Math.random() > 0.3) {
+        playPluck(scale[baseIdx + 2], 0.42, 2.5, 0.038, "sine", 2.98);
+      }
+    } else if (realm === "yue") {
+      // 粤港茶肆丝弦：轻快连珠双拨
+      playPluck(scale[baseIdx], 0, 1.65, 0.048, "triangle", 2.0);
+      playPluck(scale[baseIdx + 1], 0.22, 1.7, 0.04, "sine", 2.0);
+      if (Math.random() > 0.45) {
+        playPluck(scale[baseIdx + 3], 0.48, 1.9, 0.036, "sine", 2.0);
+      }
+    } else if (realm === "shenzhou") {
+      // 神州古琴宫商：低八度五度共鸣 + 悠长余韵
+      playPluck(scale[baseIdx] * 0.5, 0, 3.1, 0.044, "sine", 1.5);
+      playPluck(scale[baseIdx + 2], 0.34, 2.7, 0.04, "sine", 2.0);
+    } else {
+      // 奥尔德多利亚竖琴
+      playPluck(scale[baseIdx], 0, 2.25, 0.046, "sine", 2.0);
+      if (Math.random() > 0.35) {
+        playPluck(scale[baseIdx + 2], 0.38, 2.4, 0.038, "sine", 2.0);
+      }
+    }
+  }
+
+  function playRealmWelcomeMotif(realm) {
+    const scale = REALM_SCALES_HZ[realm] || REALM_SCALES_HZ.alde;
+    const harm = realm === "washu" ? 2.98 : realm === "shenzhou" ? 1.5 : 2.0;
+    playPluck(scale[2] || 392.0, 0.02, 1.35, 0.042, "sine", harm);
+    playPluck(scale[5] || 587.33, 0.16, 1.65, 0.045, "sine", harm);
+  }
+
+  function playWarDrum(accent = false) {
+    if (!enabled || !unlocked || !ctx) return;
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(accent ? 116 : 86, t0);
+    osc.frequency.exponentialRampToValueAtTime(accent ? 44 : 36, t0 + 0.24);
+    g.gain.setValueAtTime(accent ? 0.095 : 0.062, t0);
+    g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.26);
+    osc.connect(g).connect(masterGain);
+    osc.start(t0);
+    osc.stop(t0 + 0.28);
   }
 
   function playThunderRumble() {
@@ -215,23 +306,45 @@ export function createLogosAudioEngine() {
       bp.frequency.setValueAtTime(kind === "slash_flame" ? 920 : kind === "slash_wind" ? 1650 : 1280, t0);
       bp.frequency.exponentialRampToValueAtTime(340, t0 + 0.2);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.14, t0);
+      g.gain.setValueAtTime(0.15, t0);
       g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
       src.connect(bp).connect(g).connect(masterGain);
       src.start(t0);
 
       const tone =
         kind === "slash_flame" ? 329.63 : kind === "slash_wind" ? 587.33 : kind === "slash_frost" ? 783.99 : 523.25;
-      playPluck(tone, 0.01, 0.35, 0.055, "triangle");
+      playPluck(tone, 0.01, 0.35, 0.06, "triangle");
     },
 
     playParryClang(perfect = false) {
       unlock();
-      playPluck(1046.5, 0, perfect ? 1.1 : 0.55, perfect ? 0.12 : 0.085, "triangle");
-      playPluck(1567.98, 0.015, perfect ? 1.25 : 0.6, perfect ? 0.1 : 0.065, "sine");
+      playPluck(1046.5, 0, perfect ? 1.15 : 0.55, perfect ? 0.13 : 0.088, "triangle", 2.42);
+      playPluck(1567.98, 0.015, perfect ? 1.28 : 0.6, perfect ? 0.105 : 0.068, "sine", 2.0);
       if (perfect) {
-        playPluck(2093.0, 0.05, 1.4, 0.085, "sine");
+        playPluck(2093.0, 0.045, 1.45, 0.09, "sine", 2.0);
       }
+    },
+
+    playPostureBreakShatter() {
+      unlock();
+      playWarDrum(true);
+      [587.33, 783.99, 1174.66].forEach((hz, i) => playPluck(hz, i * 0.035, 0.95, 0.085, "triangle", 2.5));
+    },
+
+    playPlayerHitThud() {
+      unlock();
+      if (!enabled || !ctx) return;
+      const t0 = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(132, t0);
+      osc.frequency.exponentialRampToValueAtTime(42, t0 + 0.18);
+      g.gain.setValueAtTime(0.11, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2);
+      osc.connect(g).connect(masterGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.22);
     },
 
     playExecutionBoom() {
@@ -241,18 +354,22 @@ export function createLogosAudioEngine() {
       const sub = ctx.createOscillator();
       const sg = ctx.createGain();
       sub.type = "sine";
-      sub.frequency.setValueAtTime(112, t0);
-      sub.frequency.exponentialRampToValueAtTime(36, t0 + 0.55);
-      sg.gain.setValueAtTime(0.24, t0);
-      sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.58);
+      sub.frequency.setValueAtTime(118, t0);
+      sub.frequency.exponentialRampToValueAtTime(34, t0 + 0.58);
+      sg.gain.setValueAtTime(0.25, t0);
+      sg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6);
       sub.connect(sg).connect(masterGain);
       sub.start(t0);
-      sub.stop(t0 + 0.6);
-      [440, 554.37, 659.25, 880].forEach((hz, i) => playPluck(hz, 0.04 + i * 0.04, 1.4, 0.075, "triangle"));
+      sub.stop(t0 + 0.62);
+      [440, 554.37, 659.25, 880].forEach((hz, i) => playPluck(hz, 0.04 + i * 0.04, 1.4, 0.078, "triangle"));
     },
 
     syncEnvironment({
       stageMode = "town",
+      districtId = "",
+      dominantFaction = "alde",
+      combatPhase = "idle",
+      comboCount = 0,
       weather = "clear",
       fireflyGlow = 0,
       snowAmount = 0,
@@ -267,6 +384,16 @@ export function createLogosAudioEngine() {
       streamGain.gain.setTargetAtTime(inTown ? 0.042 : 0.012, now, 0.4);
       rainGain.gain.setTargetAtTime(inTown ? rainIntensity * 0.11 : rainIntensity * 0.04, now, 0.4);
       snowGain.gain.setTargetAtTime(inTown ? snowAmount * 0.065 : 0.0, now, 0.5);
+
+      const nextRealm = resolveRealmFromContext(districtId, dominantFaction);
+      if (inTown && nextRealm !== currentRealm) {
+        const hadPrior = Boolean(currentRealm);
+        currentRealm = nextRealm;
+        if (hadPrior) {
+          playRealmWelcomeMotif(nextRealm);
+          nextNoteAt = now + 2.6;
+        }
+      }
 
       if (weather === "thunder" && now > nextThunderAt) {
         nextThunderAt = now + 7.5 + Math.random() * 9.0;
@@ -283,18 +410,21 @@ export function createLogosAudioEngine() {
         playFootstep(sprint);
       }
 
+      // 演武模式：随连击与破韧阶段律动的低频战鼓脉冲
+      if (!inTown && now > nextDrumAt) {
+        const intense = combatPhase === "broken" || combatPhase === "chant" || comboCount >= 3;
+        nextDrumAt = now + (intense ? 0.62 : 0.96);
+        playWarDrum(intense);
+      }
+
       if (now > nextNoteAt) {
         if (inTown) {
-          nextNoteAt = now + 4.4 + Math.random() * 3.4;
-          const baseIdx = Math.floor(Math.random() * (TOWN_PENTATONIC_HZ.length - 2));
-          playPluck(TOWN_PENTATONIC_HZ[baseIdx], 0, 2.2, 0.045, "sine");
-          if (Math.random() > 0.35) {
-            playPluck(TOWN_PENTATONIC_HZ[baseIdx + 2], 0.38, 2.4, 0.038, "sine");
-          }
+          nextNoteAt = now + 4.2 + Math.random() * 3.2;
+          playRealmPhrase(currentRealm || "alde");
         } else {
-          nextNoteAt = now + 2.8 + Math.random() * 1.8;
+          nextNoteAt = now + 2.5 + Math.random() * 1.6;
           const hz = COMBAT_MOTIF_HZ[Math.floor(Math.random() * COMBAT_MOTIF_HZ.length)];
-          playPluck(hz, 0, 0.9, 0.04, "triangle");
+          playPluck(hz, 0, 0.9, 0.042, "triangle", 1.5);
         }
       }
     },

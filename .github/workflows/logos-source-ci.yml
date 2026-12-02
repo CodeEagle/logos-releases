@@ -539,7 +539,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 主机级极简 HUD、3D 实景符文拼铸与听声一闪 V2.0"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 四域动态音律、3D 受击剑气火花与零打字典藏版 V2.2"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

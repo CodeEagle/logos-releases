@@ -8,6 +8,7 @@
  */
 
 import {
+  ArenaSparkBurst,
   COMBAT_ANIM_PACKS,
   COMBAT_CHAR_FILES,
   COMBAT_WEAPON_FILES,
@@ -19,6 +20,7 @@ import {
   TOWN_WEAPON_FILES,
   WeaponSlashRibbon,
   addInstancedProto,
+  triggerCombatCueVfx,
 } from "./scene3d-actors.js";
 import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
 import {
@@ -241,8 +243,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let combatParryDome = null;
   let combatShockwaveRing = null;
   let combatTorchLight = null;
-  const slashRibbon = new WeaponSlashRibbon(THREE, 14);
+  const slashRibbon = new WeaponSlashRibbon(THREE, 18);
+  const sparkBurst = new ArenaSparkBurst(THREE, glowTex, 36);
   combatGroup.add(slashRibbon.mesh);
+  combatGroup.add(sparkBurst.points);
 
   buildCombatDioramaBase();
 
@@ -685,28 +689,17 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
     if (combat.cueSeq && combat.cueSeq !== lastHandledCueSeq) {
       lastHandledCueSeq = combat.cueSeq;
-      const k = combat.cueKind;
-      if (k === "slash_holy") {
-        slashRibbon.pulse(0xfde047, 0.36);
-        audioEngine?.playSlash?.(k);
-      } else if (k === "slash_flame") {
-        slashRibbon.pulse(0xf97316, 0.36);
-        audioEngine?.playSlash?.(k);
-      } else if (k === "slash_wind") {
-        slashRibbon.pulse(0x34d399, 0.38);
-        audioEngine?.playSlash?.(k);
-      } else if (k === "slash_frost") {
-        slashRibbon.pulse(0x38bdf8, 0.36);
-        audioEngine?.playSlash?.(k);
-      } else if (k === "parry_gold" || k === "parry_perfect") {
-        parryDomeTimer = k === "parry_perfect" ? 0.52 : 0.35;
-        slashRibbon.pulse(0xfef08a, 0.32);
-        audioEngine?.playParryClang?.(k === "parry_perfect");
-      } else if (k === "execution_burst" || k === "ultimate_cast") {
-        shockwaveTimer = 0.68;
-        slashRibbon.pulse(0x38bdf8, 0.55);
-        audioEngine?.playExecutionBoom?.();
-      }
+      const fx = triggerCombatCueVfx({
+        cueKind: combat.cueKind,
+        combat,
+        slashRibbon,
+        sparkBurst,
+        playerActor: combatPlayerActor,
+        enemyActor: combatEnemyActor,
+        audioEngine,
+      });
+      if (fx.parryDome > 0) parryDomeTimer = fx.parryDome;
+      if (fx.shockwave > 0) shockwaveTimer = fx.shockwave;
     }
   }
 
@@ -745,6 +738,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const isMoving = townPlayerClipName.includes("Walk") || townPlayerClipName.includes("Run");
     audioEngine?.syncEnvironment?.({
       stageMode: latestSnapshot?.stageMode || "town",
+      districtId: latestSnapshot?.town?.activeDistrictId || "",
+      dominantFaction: optics?.dominantFaction || "alde",
+      combatPhase: latestSnapshot?.combat?.phase || "idle",
+      comboCount: latestSnapshot?.combat?.comboCount || 0,
       weather,
       fireflyGlow: atmosphereBlender.fireflyGlow,
       snowAmount: atmosphereBlender.snowAmount,
@@ -768,6 +765,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       combatPlayerActor?.update(visualDt);
       combatEnemyActor?.update(visualDt);
       slashRibbon.update(visualDt, combatPlayerActor, tmpBase, tmpTip);
+      sparkBurst.update(visualDt);
 
       if (parryDomeTimer > 0 && combatParryDome && combatPlayerActor) {
         parryDomeTimer = Math.max(0, parryDomeTimer - rawDt);
