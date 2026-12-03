@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const rootDir = resolve(import.meta.dirname, "..");
 const indexHtml = readFileSync(`${rootDir}/web-shell/index.html`, "utf8");
@@ -173,7 +174,9 @@ globalThis.document = {
   },
 };
 
-const { createVirtualStickController } = await import(`${rootDir}/web-shell/virtual-stick.js`);
+const { createVirtualStickController } = await import(
+  pathToFileURL(resolve(rootDir, "web-shell/virtual-stick.js")).href
+);
 
 const stageWrap = new FakeElement("div", "stage-wrap");
 let orbitCapturedCount = 0;
