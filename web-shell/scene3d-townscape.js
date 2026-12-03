@@ -126,6 +126,8 @@ export function createTownscapeInfrastructure({
 
   const animatedBoats = [];
   let fountainRingMesh = null;
+  let fountainSprayPoints = null;
+  let fountainSprayBase = null;
   let lampHaloPoints = null;
   const dummy = new THREE.Object3D();
 
@@ -185,22 +187,30 @@ export function createTownscapeInfrastructure({
     walkableMeshes.push(plazaInst);
     root.add(plazaInst, rimInst);
 
-    // 水井广场中央双层雕花石砌喷泉池
-    const basinStep = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.52, 0.14, 16), stoneMaterial);
-    basinStep.position.set(0, 0.08, 8.0);
+    // 水井广场西翼双层雕花石砌喷泉池 + 中轴鎏金罗盘地砖花纹（贯通南北石桥视野通廊！）
+    const compassMedallion = new THREE.Mesh(
+      new THREE.RingGeometry(1.35, 1.72, 24),
+      goldTrimMat,
+    );
+    compassMedallion.rotation.x = -Math.PI / 2;
+    compassMedallion.position.set(0, 0.068, 8.0);
+    root.add(compassMedallion);
+
+    const basinStep = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.22, 0.14, 16), stoneMaterial);
+    basinStep.position.set(-3.1, 0.08, 8.2);
     root.add(basinStep);
 
-    const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 2.04, 0.34, 16), stoneMaterial);
-    basinOuter.position.set(0, 0.22, 8.0);
+    const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.84, 0.34, 16), stoneMaterial);
+    basinOuter.position.set(-3.1, 0.22, 8.2);
     root.add(basinOuter);
 
-    const basinWater = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24), fountainWaterMat);
+    const basinWater = new THREE.Mesh(new THREE.CircleGeometry(1.52, 24), fountainWaterMat);
     basinWater.rotation.x = -Math.PI / 2;
-    basinWater.position.set(0, 0.4, 8.0);
+    basinWater.position.set(-3.1, 0.4, 8.2);
     root.add(basinWater);
 
     fountainRingMesh = new THREE.Mesh(
-      new THREE.RingGeometry(1.08, 1.46, 24),
+      new THREE.RingGeometry(0.95, 1.32, 24),
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
         side: THREE.DoubleSide,
@@ -209,8 +219,66 @@ export function createTownscapeInfrastructure({
       }),
     );
     fountainRingMesh.rotation.x = -Math.PI / 2;
-    fountainRingMesh.position.set(0, 0.415, 8.0);
+    fountainRingMesh.position.set(-3.1, 0.415, 8.2);
     root.add(fountainRingMesh);
+
+    const sprayCount = 24;
+    fountainSprayBase = new Float32Array(sprayCount * 3);
+    const sprayPos = new Float32Array(sprayCount * 3);
+    for (let i = 0; i < sprayCount; i += 1) {
+      const ang = (i / sprayCount) * Math.PI * 2;
+      fountainSprayBase[i * 3] = Math.cos(ang);
+      fountainSprayBase[i * 3 + 1] = (i % 7) / 7;
+      fountainSprayBase[i * 3 + 2] = Math.sin(ang);
+    }
+    const sprayGeo = new THREE.BufferGeometry();
+    sprayGeo.setAttribute("position", new THREE.BufferAttribute(sprayPos, 3));
+    fountainSprayPoints = new THREE.Points(
+      sprayGeo,
+      new THREE.PointsMaterial({
+        map: glowTex,
+        color: 0xe0f7ff,
+        size: 0.34,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    root.add(fountainSprayPoints);
+
+    // 南城门大道高空迎宾彩旗暖灯绳
+    const garlandLanterns = [];
+    const garlandFlags = [];
+    for (const gz of [15.8, 20.4]) {
+      for (let gi = 0; gi < 7; gi += 1) {
+        const t = gi / 6;
+        const gx = -4.2 + t * 8.4;
+        const gy = 4.65 - Math.sin(t * Math.PI) * 0.58;
+        if (gi % 2 === 1) garlandLanterns.push([gx, gy, gz]);
+        else garlandFlags.push([gx, gy - 0.12, gz]);
+      }
+    }
+    const gBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 6, 6), nightLampBulbMat, garlandLanterns.length);
+    garlandLanterns.forEach(([gx, gy, gz], idx) => {
+      dummy.position.set(gx, gy, gz);
+      dummy.scale.set(1, 1.25, 1);
+      dummy.updateMatrix();
+      gBulbInst.setMatrixAt(idx, dummy.matrix);
+    });
+    gBulbInst.instanceMatrix.needsUpdate = true;
+    root.add(gBulbInst);
+
+    const gFlagInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 0.34, 3), awningAmberMat, garlandFlags.length);
+    garlandFlags.forEach(([gx, gy, gz], idx) => {
+      dummy.position.set(gx, gy, gz);
+      dummy.rotation.set(Math.PI, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      gFlagInst.setMatrixAt(idx, dummy.matrix);
+    });
+    gFlagInst.instanceMatrix.needsUpdate = true;
+    root.add(gFlagInst);
   }
 
   // 2. 运河石砌护岸、系船石柱、三桥可行走桥面碰撞层与摇橹乌篷船
@@ -513,6 +581,7 @@ export function createTownscapeInfrastructure({
           ],
           matPool,
           false,
+          true,
         );
       }
       if (flowerGoldG?.scene) {
@@ -530,6 +599,7 @@ export function createTownscapeInfrastructure({
           ],
           matPool,
           false,
+          true,
         );
       }
 
@@ -576,6 +646,18 @@ export function createTownscapeInfrastructure({
       if (fountainRingMesh) {
         fountainRingMesh.scale.setScalar(0.92 + Math.sin(nowSec * 2.8) * 0.08);
         fountainRingMesh.rotation.z = nowSec * 0.35;
+      }
+      if (fountainSprayPoints && fountainSprayBase) {
+        const attr = fountainSprayPoints.geometry.attributes.position;
+        const arr = attr.array;
+        for (let i = 0; i < 24; i += 1) {
+          const t = (nowSec * 1.15 + fountainSprayBase[i * 3 + 1]) % 1;
+          const r = 0.16 + t * 1.18;
+          arr[i * 3] = -3.1 + fountainSprayBase[i * 3] * r;
+          arr[i * 3 + 1] = 0.85 + Math.sin(t * Math.PI) * 1.05 * (1 - t * 0.35);
+          arr[i * 3 + 2] = 8.2 + fountainSprayBase[i * 3 + 2] * r;
+        }
+        attr.needsUpdate = true;
       }
 
       for (const b of animatedBoats) {

@@ -25,8 +25,8 @@ import {
 import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
 import {
-  createArenaRuneTexture, createCobblestoneTextures, createSoftGlowTexture,
-  createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
+  createArenaRuneTexture, createCobblestoneTextures, createContactShadowTexture,
+  createSoftGlowTexture, createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import {
   StylizedMaterialPool,
@@ -209,7 +209,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
-    glowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
+    glowTex, contactShadowTex: createContactShadowTexture(THREE), clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
   });
   chunkStreamer.syncActiveWindow(null, 0, 2.5, 19.5);
 

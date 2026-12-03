@@ -47,9 +47,9 @@ const CHUNK_LANDMARK_SPECS = {
   "0,0": {
     districtId: "well_plaza",
     buildings: [
-      ["world/well_yellow.glb", 0, 8.0, 3.55, 0, false],
+      ["world/well_yellow.glb", -3.1, 8.2, 3.45, 0.35, false],
       ["world/home_red_b.glb", 6.6, 6.8, 4.35, -1.52, true],
-      ["world/home_yellow_b.glb", -6.6, 6.8, 4.35, 1.52, true],
+      ["world/home_yellow_b.glb", -6.9, 6.4, 4.35, 1.52, true],
       ["world/home_wayfarer.glb", -6.4, 12.2, 4.25, 1.28, true],
       ["world/home_red_a.glb", 6.4, 12.2, 4.25, -1.28, true],
       ["world/chest_gold.glb", -3.6, 10.8, 0.86, 0.65, false],
@@ -169,9 +169,9 @@ const CHUNK_LANDMARK_SPECS = {
   "0,-1": {
     districtId: "guild",
     buildings: [
-      ["world/guild_castle.glb", 0, -13.2, 3.05, 0, true],
-      ["world/barracks_blue.glb", -7.2, -11.6, 3.45, 0.85, true],
-      ["world/castle_gold.glb", 7.4, -12.2, 2.35, -0.75, true],
+      ["world/guild_castle.glb", -4.8, -12.4, 3.05, 0.45, true],
+      ["world/castle_gold.glb", 4.8, -12.4, 2.75, -0.45, true],
+      ["world/barracks_blue.glb", -8.6, -9.4, 3.35, 1.15, true],
     ],
     props: {
       "world/flag_azure.glb": [[-3.6, 0, -6.8, 5.2, 0.2], [3.6, 0, -6.8, 5.2, -0.2]],
@@ -259,7 +259,7 @@ const CHUNK_LANDMARK_SPECS = {
   "-1,-2": {
     districtId: "outpost",
     buildings: [
-      ["world/outpost_tower.glb", 0, -23.8, 3.75, 0, true],
+      ["world/outpost_tower.glb", 0, -25.4, 3.75, 0, true],
       ["world/barracks_blue.glb", -6.2, -20.8, 3.45, 0.75, true],
       ["world/tower_yellow.glb", 6.2, -21.4, 3.35, -0.65, true],
       ["world/wall_straight.glb", -5.2, -26.2, 2.4, 0, false],
@@ -309,6 +309,7 @@ export class ChunkedWorldStreamer {
     woodMaterial,
     stoneMaterial,
     glowTex,
+    contactShadowTex = null,
     clickableTargets,
     walkableMeshes = [],
     loadGlbCached,
@@ -331,6 +332,16 @@ export class ChunkedWorldStreamer {
     this.fireflyKit = fireflyKit;
     this.isMobile = Boolean(isMobile);
     this.spinningRotors = [];
+    this.shadowDiscGeo = new THREE.PlaneGeometry(1, 1);
+    this.shadowDiscGeo.rotateX(-Math.PI / 2);
+    this.shadowDiscMat = contactShadowTex
+      ? new THREE.MeshBasicMaterial({
+          map: contactShadowTex,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        })
+      : null;
 
     this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE, 6.2);
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.62, 3);
@@ -516,6 +527,33 @@ export class ChunkedWorldStreamer {
       }
     }
 
+    if (this.shadowDiscMat && entry.spec) {
+      const aoSpots = [];
+      for (const [bPath, bx, bz, bScale] of entry.spec.buildings || []) {
+        if (bPath.includes("grain_field") || bPath.includes("wall_")) continue;
+        const rad = Math.max(2.2, (bScale || 3.2) * 1.18);
+        aoSpots.push([bx, bz, rad]);
+      }
+      for (const [pPath, pList] of Object.entries(entry.spec.props || {})) {
+        if (!pPath.includes("tree_")) continue;
+        for (const [tx, , tz, ts] of pList) {
+          aoSpots.push([tx, tz, Math.max(2.6, (ts || 1.0) * 2.8)]);
+        }
+      }
+      if (aoSpots.length > 0) {
+        const aoInst = new THREE.InstancedMesh(this.shadowDiscGeo, this.shadowDiscMat, aoSpots.length);
+        aoSpots.forEach(([sx, sz, sr], idx) => {
+          dummy.position.set(sx, 0.016, sz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(sr, 1, sr);
+          dummy.updateMatrix();
+          aoInst.setMatrixAt(idx, dummy.matrix);
+        });
+        aoInst.instanceMatrix.needsUpdate = true;
+        group.add(aoInst);
+      }
+    }
+
     entry.group = group;
     entry.built = true;
     entry.fade = 0.02;
@@ -605,7 +643,8 @@ export class ChunkedWorldStreamer {
         const proto = loadedMap.get(propGlb);
         if (proto && transforms.length > 0) {
           const isBigTree = !this.isMobile && propGlb.includes("tree_");
-          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree);
+          const sway = /(?:tree_|bush_|flower_|flag_|waterplant)/.test(propGlb);
+          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree, sway);
         }
       }
 

@@ -86,16 +86,17 @@ export class StylizedMaterialPool {
     return mat;
   }
 
-  getStylizedMaterial(srcMat) {
+  getStylizedMaterial(srcMat, opts = null) {
     if (!srcMat) return srcMat;
     if (Array.isArray(srcMat)) {
-      return srcMat.map((m) => this.getStylizedMaterial(m));
+      return srcMat.map((m) => this.getStylizedMaterial(m, opts));
     }
+    const windSway = Boolean(opts?.windSway || srcMat.userData?.windSway);
     const worldMap = srcMat.userData?.worldMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const colKey = srcMat.color ? srcMat.color.getHexString() : "ffffff";
-    const key = `${mapKey}_${colKey}_${srcMat.transparent ? "t" : "o"}`;
+    const key = `${mapKey}_${colKey}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
@@ -127,11 +128,26 @@ export class StylizedMaterialPool {
         shader.uniforms.uWorldUvScale = { value: worldUvScale };
       }
 
+      const windVertPatch = windSway
+        ? `
+          vec4 swayOrigin = vec4(0.0, 0.0, 0.0, 1.0);
+          #ifdef USE_INSTANCING
+            swayOrigin = instanceMatrix * swayOrigin;
+          #endif
+          float swayFlex = clamp(transformed.y * 0.55, 0.0, 1.4);
+          float swayPhase = uTime * 2.15 + swayOrigin.x * 0.45 + swayOrigin.z * 0.37;
+          transformed.x += sin(swayPhase) * 0.045 * swayFlex;
+          transformed.z += cos(swayPhase * 0.84) * 0.032 * swayFlex;
+          `
+        : "";
+
       shader.vertexShader =
+        (windSway ? "uniform float uTime;\n" : "") +
         "varying vec3 vLogosWorldPos;\nvarying vec3 vLogosWorldNormal;\n" +
         shader.vertexShader.replace(
           "#include <project_vertex>",
-          `
+          windVertPatch +
+            `
           #include <project_vertex>
           vec4 logosLocalPos = vec4( transformed, 1.0 );
           vec3 logosLocalNormal = objectNormal;
@@ -206,7 +222,7 @@ export class StylizedMaterialPool {
           `,
         );
     };
-    toon.customProgramCacheKey = () => (worldMap ? "logos-watercolor-toon-wmap-v4" : "logos-watercolor-toon-v4");
+    toon.customProgramCacheKey = () => `logos-wc-v5-${worldMap ? 1 : 0}-${windSway ? 1 : 0}`;
     this.cache.set(key, toon);
     return toon;
   }
@@ -368,10 +384,12 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
       varying vec3 vWPos;
       void main() {
         float bankDist = abs(vUv.y - 0.5) * 2.0;
-        vec3 base = mix(uDeepColor, uShallowColor, smoothstep(0.15, 0.92, bankDist));
+        vec3 base = mix(uDeepColor, uShallowColor, smoothstep(0.12, 0.92, bankDist));
         float ripple = sin(vWPos.x * 1.7 - uTime * 2.6 + sin(vWPos.z * 2.2 + uTime)) * 0.5 + 0.5;
-        float celBand = step(0.76, ripple);
-        base = mix(base, uShallowColor * 1.18, celBand * 0.35);
+        float celBand = step(0.74, ripple);
+        base = mix(base, uShallowColor * 1.2, celBand * 0.36);
+        float sunBand = exp(-pow((vWPos.x + sin(vWPos.z * 1.6 + uTime * 1.4) * 1.1) * 0.14, 2.0));
+        base += vec3(1.0, 0.94, 0.72) * sunBand * (0.12 + 0.10 * ripple) * (1.0 - uRainIntensity * 0.65);
         float foamWave = bankDist + sin(vWPos.x * 2.4 + uTime * 3.0) * 0.045;
         float foam = step(0.84, foamWave);
         float sparkle = step(0.965, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);

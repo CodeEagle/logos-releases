@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "8495d6ae7bcde80001a5ba21a97482ba49fc9a6b",
+  "source_sha": "bba678735a7222691884f38da481d089da300c2c",
   "note": "Logos Wayfarer v2.4: Mobile 60FPS Deep Optimization — Full InstancedMesh Town Batching, 2x HUD DPR Cap, Zero Backdrop-Filter Blur, Throttled putImageData & Adaptive FPS Governor",
   "updated_at": "2026-12-02T16:30:20.374Z"
 }

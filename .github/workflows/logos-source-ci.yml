@@ -541,7 +541,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 雾桥首屏市井盛景精雕与手机满帧典藏版 V2.5"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 鲜活市井巡游、防穿模碰撞与柔影典藏版 V2.6"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

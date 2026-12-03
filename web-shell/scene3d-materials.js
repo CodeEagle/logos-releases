@@ -250,6 +250,22 @@ export function createSoftGlowTexture(THREE) {
   return tex;
 }
 
+export function createContactShadowTexture(THREE) {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
+  g.addColorStop(0, "rgba(18, 30, 26, 0.44)");
+  g.addColorStop(0.58, "rgba(22, 36, 32, 0.22)");
+  g.addColorStop(1, "rgba(22, 36, 32, 0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 let lastOpticsSig = "";
 
 export function updateOpticsDomOverlay(els, optics, layout) {

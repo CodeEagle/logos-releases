@@ -491,7 +491,7 @@ export const FACTION_HEX = {
   zh: 0x38bdf8,
 };
 
-export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool, castShadows = true) {
+export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool, castShadows = true, windSway = false) {
   if (!proto || transforms.length === 0) return;
   const subMeshes = [];
   proto.updateMatrixWorld(true);
@@ -499,7 +499,7 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
     if (n.isMesh && n.geometry) {
       subMeshes.push({
         geometry: n.geometry,
-        material: matPool.getStylizedMaterial(n.material),
+        material: matPool.getStylizedMaterial(n.material, windSway ? { windSway: true } : null),
         localMatrix: n.matrixWorld.clone(),
       });
     }
