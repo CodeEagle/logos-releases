@@ -517,22 +517,42 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
     ctx.restore();
   }
 
-  ctx.fillStyle = "rgba(18, 12, 8, 0.92)";
-  roundRectFill(ctx, 16, 52, 480, 92, 46);
-  ctx.strokeStyle = hasQuest ? "#fde047" : isCleared ? "#6ee7b7" : "#c89d46";
-  ctx.lineWidth = hasQuest ? 6 : 4;
-  ctx.beginPath();
-  ctx.moveTo(62, 52);
-  ctx.arcTo(496, 52, 496, 144, 46);
-  ctx.arcTo(496, 144, 16, 144, 46);
-  ctx.arcTo(16, 144, 16, 52, 46);
-  ctx.arcTo(16, 52, 496, 52, 46);
-  ctx.closePath();
+  const drawChamfer = (x, y, w, h, cut) => {
+    ctx.beginPath();
+    ctx.moveTo(x + cut, y);
+    ctx.lineTo(x + w - cut, y);
+    ctx.lineTo(x + w, y + cut);
+    ctx.lineTo(x + w, y + h - cut);
+    ctx.lineTo(x + w - cut, y + h);
+    ctx.lineTo(x + cut, y + h);
+    ctx.lineTo(x, y + h - cut);
+    ctx.lineTo(x, y + cut);
+    ctx.closePath();
+  };
+  const bgG = ctx.createLinearGradient(20, 52, 20, 146);
+  bgG.addColorStop(0, "#3d2516");
+  bgG.addColorStop(1, "#1b0f08");
+  ctx.fillStyle = bgG;
+  drawChamfer(20, 52, 472, 92, 18);
+  ctx.fill();
+  ctx.strokeStyle = hasQuest ? "#fde047" : isCleared ? "#6ee7b7" : "#d4a359";
+  ctx.lineWidth = hasQuest ? 6 : 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(245, 208, 125, 0.36)";
+  ctx.lineWidth = 2;
+  drawChamfer(28, 60, 456, 76, 13);
   ctx.stroke();
 
   const ls = LANG_TAG_STYLE[lang] || LANG_TAG_STYLE.en;
+  ctx.save();
+  ctx.translate(76, 98);
+  ctx.rotate(Math.PI / 4);
   ctx.fillStyle = ls.bg;
-  roundRectFill(ctx, 32, 68, 88, 60, 30);
+  ctx.fillRect(-23, -23, 46, 46);
+  ctx.strokeStyle = "#fde68a";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-23, -23, 46, 46);
+  ctx.restore();
   ctx.fillStyle = "#fef9c3";
   ctx.font = "bold 31px 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "center";

@@ -1,97 +1,99 @@
 /**
- * 言灵大陆 · 雾桥四域立体城邦基础设施、外圈双层苍翠覆雪群山环、古引水石桥剪影与运河远帆 (`web-shell/scene3d-townscape.js`)
+ * 言灵大陆 · V5.0 `144m × 144m` 宏大城邦大道、十座八角广场、三桥实体石栏、双层远山群峰与运河远帆
+ * (`web-shell/scene3d-townscape.js`)
  *
- * V3.0 空间纵深与景深包裹升级：
- * 1. **双层水彩群山与古引水桥剪影环 (`r = 56m~90m`)**：外圈苍翠中峰 + 覆雪高岭 + 西北高架古引水石拱桥与远方哨塔，消除棋盘悬崖感；
- * 2. **城郊起伏草丘与东西运河远帆 (`|x| = 31m~58m`)**：16 座缓坡草丘柔化城郊边界，东西河口延展碧波与 2 艘缓行白帆船；
- * 3. **HDR 暖灯与炊烟踏尘联动**：街灯灯芯与迎宾灯串提供物理过曝亮度，与半分辨率辉光管线自然交融。
+ * 与 `src/scene3d/world-colliders.ts` 保持严格 1:1 几何及高度对齐：
+ * 1. 中轴迎宾大道贯穿 `z ∈ [-54, +60]`，南北滨河长街横贯 `x ∈ [-58, +58]`；
+ * 2. `8.4m` 宽碧波运河 (`|z| < 4.2m`) 两侧石砌驳岸与系船柱，配合中央石拱桥 (`x = 0`)、东木廊桥 (`x = 28`)、西水车桥 (`x = -32`) 及两侧实体桥栏；
+ * 3. 外圈缓坡草丘 (`r = 72m~86m`) 与双层苍翠覆雪群山环 (`r = 112m~158m`) 包裹辽阔山谷。
  */
 
 import { addInstancedProto } from "./scene3d-actors.js";
 
 const STREETLAMP_COORDS = [
-  [-2.45, 22.8, 1.57], [2.45, 22.8, -1.57],
-  [-2.45, 17.6, 1.57], [2.45, 17.6, -1.57],
-  [-2.45, 12.8, 1.57], [2.45, 12.8, -1.57],
-  [-3.45, 3.8, 0.6], [3.45, 3.8, -0.6],
-  [-3.45, -3.8, 2.5], [3.45, -3.8, -2.5],
-  [-2.45, -13.8, 1.57], [2.45, -13.8, -1.57],
-  [-2.45, -18.8, 1.57], [2.45, -18.8, -1.57],
-  [-8.2, 4.15, 0], [-14.2, 4.15, 0], [-16.6, 11.8, 1.57], [-15.2, 16.2, 1.57],
-  [7.8, 4.15, 0], [14.8, 4.15, 0], [16.4, 9.2, -1.57],
-  [-7.6, -4.15, 3.14], [-14.2, -4.15, 3.14], [-15.2, -9.8, 1.57],
-  [7.8, -4.15, 3.14], [14.8, -4.15, 3.14], [15.8, -9.6, -1.57],
-  [11.2, -17.6, -1.57],
+  [-3.2, 50.2, 1.57], [3.2, 50.2, -1.57],
+  [-3.2, 41.5, 1.57], [3.2, 41.5, -1.57],
+  [-3.2, 31.0, 1.57], [3.2, 31.0, -1.57],
+  [-4.8, 5.4, 0.6], [4.8, 5.4, -0.6],
+  [-4.8, -5.4, 2.5], [4.8, -5.4, -2.5],
+  [-3.2, -31.0, 1.57], [3.2, -31.0, -1.57],
+  [-3.2, -43.5, 1.57], [3.2, -43.5, -1.57],
+  [-15.5, 5.8, 0], [-28.5, 5.8, 0], [-36.2, 28.5, 1.57], [-38.8, 36.2, 1.57],
+  [15.5, 5.8, 0], [28.5, 5.8, 0], [34.2, 18.8, -1.57],
+  [-15.5, -5.8, 3.14], [-28.5, -5.8, 3.14], [-31.8, -18.6, 1.57],
+  [15.5, -5.8, 3.14], [28.5, -5.8, 3.14], [32.4, -18.8, -1.57],
+  [25.6, -39.5, -1.57],
 ];
 
 const BENCH_COORDS = [
-  [-3.85, 6.2, 0.58], [3.85, 6.2, -0.58],
-  [-3.85, 9.8, 2.56], [3.85, 9.8, -2.56],
-  [-2.85, 15.8, 1.57], [2.85, 15.8, -1.57],
-  [-6.2, 3.65, 3.14], [6.2, 3.65, 3.14],
-  [-6.2, -3.65, 0], [6.2, -3.65, 0],
-  [-3.9, -9.2, 1.57], [3.9, -9.2, -1.57],
+  [-6.8, 14.8, 0.58], [6.8, 14.8, -0.58],
+  [-6.8, 21.8, 2.56], [6.8, 21.8, -2.56],
+  [-3.8, 35.8, 1.57], [3.8, 35.8, -1.57],
+  [-12.4, 5.1, 3.14], [12.4, 5.1, 3.14],
+  [-12.4, -5.1, 0], [12.4, -5.1, 0],
+  [-6.8, -18.6, 1.57], [6.8, -18.6, -1.57],
 ];
 
 const CHIMNEY_EMITTERS = [
-  [-19.95, 2.72, 15.55],
-  [-6.45, 4.65, 19.75],
-  [-12.75, 4.75, 11.55],
-  [14.95, 4.55, 19.75],
+  [-44.15, 2.85, 36.55],
+  [-8.75, 4.75, 43.65],
+  [-28.55, 4.85, 23.95],
+  [32.65, 4.65, 39.65],
 ];
 
 const ROAD_SEGMENTS = [
-  { x: 0, z: 15.5, w: 4.1, len: 24.8, yaw: 0 },
-  { x: 0, z: -15.2, w: 4.0, len: 23.4, yaw: 0 },
-  { x: -1.2, z: 4.45, w: 43.0, len: 2.55, yaw: 0 },
-  { x: 0, z: -4.45, w: 40.0, len: 2.55, yaw: 0 },
-  { x: 8.2, z: 8.4, w: 11.8, len: 2.65, yaw: -0.05 },
-  { x: -7.8, z: 8.4, w: 11.4, len: 2.65, yaw: 0.05 },
-  { x: -14.6, z: 13.8, w: 2.55, len: 9.8, yaw: 0.56 },
-  { x: -6.2, z: 20.6, w: 2.35, len: 9.6, yaw: 0.72 },
-  { x: 10.5, z: 17.6, w: 2.35, len: 12.5, yaw: -0.78 },
-  { x: -7.6, z: -8.6, w: 10.8, len: 2.5, yaw: -0.05 },
-  { x: 7.8, z: -8.6, w: 11.0, len: 2.5, yaw: 0.05 },
-  { x: 13.2, z: -14.4, w: 2.45, len: 9.8, yaw: -0.14 },
-  { x: 12.5, z: 6.2, w: 2.9, len: 4.4, yaw: 0 },
-  { x: 12.5, z: -6.2, w: 2.9, len: 4.4, yaw: 0 },
-  { x: -15.3, z: 6.2, w: 2.8, len: 4.4, yaw: 0 },
-  { x: -15.3, z: -6.2, w: 2.8, len: 4.4, yaw: 0 },
+  { x: 0, z: 32.5, w: 5.4, len: 56.5, yaw: 0 },
+  { x: 0, z: -30.5, w: 5.2, len: 52.5, yaw: 0 },
+  { x: 0, z: 6.4, w: 108.0, len: 3.4, yaw: 0 },
+  { x: 0, z: -6.4, w: 104.0, len: 3.4, yaw: 0 },
+  { x: 15.0, z: 18.5, w: 26.0, len: 3.4, yaw: -0.03 },
+  { x: -14.0, z: 18.5, w: 25.0, len: 3.4, yaw: 0.03 },
+  { x: -32.0, z: 29.5, w: 3.4, len: 23.5, yaw: 0.48 },
+  { x: 18.0, z: 39.5, w: 3.2, len: 29.0, yaw: -0.95 },
+  { x: -15.0, z: -20.0, w: 24.0, len: 3.3, yaw: -0.03 },
+  { x: 15.0, z: -20.0, w: 24.0, len: 3.3, yaw: 0.03 },
+  { x: 29.0, z: -32.0, w: 3.3, len: 24.0, yaw: -0.08 },
+  { x: 15.0, z: -46.0, w: 26.0, len: 3.1, yaw: 0.14 },
+  { x: 28.0, z: 11.8, w: 3.8, len: 13.2, yaw: 0 },
+  { x: 28.0, z: -11.8, w: 3.8, len: 13.2, yaw: 0 },
+  { x: -32.0, z: 11.8, w: 3.6, len: 13.2, yaw: 0 },
+  { x: -32.0, z: -11.8, w: 3.6, len: 13.2, yaw: 0 },
 ];
 
 const CURB_SEGMENTS = [
-  [-2.15, 19.8, 0.24, 14.8, 0], [2.15, 19.8, 0.24, 14.8, 0],
-  [-2.1, -16.8, 0.24, 15.2, 0], [2.1, -16.8, 0.24, 15.2, 0],
-  [-8.6, 3.18, 9.6, 0.26, 0], [8.0, 3.18, 8.2, 0.26, 0],
-  [-8.6, -3.18, 9.6, 0.26, 0], [8.0, -3.18, 8.2, 0.26, 0],
+  [-2.85, 36.0, 0.28, 34.0, 0], [2.85, 36.0, 0.28, 34.0, 0],
+  [-2.75, -34.0, 0.28, 32.0, 0], [2.75, -34.0, 0.28, 32.0, 0],
+  [-16.2, 4.42, 22.4, 0.3, 0], [16.2, 4.42, 22.4, 0.3, 0],
+  [-16.2, -4.42, 22.4, 0.3, 0], [16.2, -4.42, 22.4, 0.3, 0],
 ];
 
 const PLAZA_DISCS = [
-  { x: 0, z: 8.0, r: 5.25 },
-  { x: 0, z: 17.6, r: 3.65 },
-  { x: 12.5, z: 8.8, r: 4.75 },
-  { x: -11.5, z: 8.8, r: 4.55 },
-  { x: -16.8, z: 16.8, r: 4.0 },
-  { x: 0, z: -9.2, r: 5.15 },
-  { x: -12.0, z: -8.8, r: 4.2 },
-  { x: 12.6, z: -9.0, r: 4.4 },
-  { x: 14.0, z: -18.8, r: 4.35 },
-  { x: 0, z: -20.8, r: 4.45 },
+  { x: 0, z: 18.0, r: 9.2 },
+  { x: 0, z: 40.0, r: 7.4 },
+  { x: 28.0, z: 18.5, r: 8.2 },
+  { x: -26.0, z: 18.5, r: 8.0 },
+  { x: -38.0, z: 40.0, r: 7.4 },
+  { x: 0, z: -20.0, r: 9.0 },
+  { x: -28.0, z: -20.0, r: 7.6 },
+  { x: 28.0, z: -20.0, r: 7.8 },
+  { x: 30.0, z: -44.0, r: 7.8 },
+  { x: 0, z: -48.0, r: 8.0 },
+  { x: -54.0, z: 48.0, r: 4.2 },
 ];
 
 const SUBURBAN_BERMS = [
-  [-32.5, 22.0, 8.5, 1.45, 6.2, 0.3], [-33.0, 9.5, 8.0, 1.35, 5.8, -0.4],
-  [-33.5, -10.5, 8.8, 1.5, 6.4, 0.5], [-31.5, -24.5, 9.2, 1.65, 6.8, -0.3],
-  [-16.0, -31.5, 9.6, 1.75, 6.2, 0.15], [0.0, -32.8, 11.5, 2.05, 6.8, 0.0],
-  [16.5, -31.5, 9.4, 1.7, 6.2, -0.2], [31.5, -23.5, 9.0, 1.6, 6.5, 0.4],
-  [33.2, -10.2, 8.6, 1.45, 6.0, -0.5], [33.0, 10.4, 8.4, 1.4, 5.8, 0.35],
-  [31.8, 22.8, 8.8, 1.55, 6.4, -0.25], [18.5, 31.8, 9.5, 1.65, 6.0, 0.18],
-  [-18.5, 31.8, 9.5, 1.65, 6.0, -0.18], [9.8, 32.5, 6.8, 1.15, 5.2, 0.1],
-  [-9.8, 32.5, 6.8, 1.15, 5.2, -0.1], [26.8, -29.5, 7.6, 1.45, 5.8, 0.6],
+  [-69.5, 46.0, 14.5, 2.35, 10.2, 0.3], [-70.0, 19.5, 13.8, 2.15, 9.8, -0.4],
+  [-70.5, -21.5, 14.8, 2.4, 10.4, 0.5], [-68.5, -49.5, 15.2, 2.65, 10.8, -0.3],
+  [-34.0, -67.5, 16.6, 2.75, 10.2, 0.15], [0.0, -69.8, 19.5, 3.15, 11.2, 0.0],
+  [34.5, -67.5, 16.4, 2.7, 10.2, -0.2], [67.5, -48.5, 15.0, 2.6, 10.5, 0.4],
+  [70.2, -20.2, 14.6, 2.45, 10.0, -0.5], [70.0, 20.4, 14.4, 2.4, 9.8, 0.35],
+  [68.8, 46.8, 14.8, 2.55, 10.4, -0.25], [38.5, 68.8, 16.5, 2.65, 10.0, 0.18],
+  [-38.5, 68.8, 16.5, 2.65, 10.0, -0.18], [19.8, 69.5, 11.8, 1.85, 8.6, 0.1],
+  [-19.8, 69.5, 11.8, 1.85, 8.6, -0.1], [54.8, -62.5, 13.6, 2.45, 9.8, 0.6],
 ];
 
 function isBridgeOpening(x) {
-  return (x >= -3.65 && x <= 3.65) || (x >= 10.75 && x <= 14.25) || (x >= -16.85 && x <= -13.75);
+  return (x >= -4.8 && x <= 4.8) || (x >= 25.4 && x <= 30.6) || (x >= -34.6 && x <= -29.4);
 }
 
 export function createTownscapeInfrastructure({
@@ -129,7 +131,7 @@ export function createTownscapeInfrastructure({
   const streetlampHaloMat = new THREE.PointsMaterial({
     map: glowTex,
     color: 0xffc46b,
-    size: isMobile ? 2.1 : 2.5,
+    size: isMobile ? 2.2 : 2.7,
     sizeAttenuation: true,
     transparent: true,
     opacity: 0,
@@ -161,7 +163,6 @@ export function createTownscapeInfrastructure({
   let footstepSpawnCooldown = 0;
   const dummy = new THREE.Object3D();
 
-  // 1. 世界坐标无缝砂岩石板大道 + 暖米石砌路缘 + 十座阶梯广场
   function buildRoadsAndPlazas() {
     const roadInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 0.08, 1),
@@ -196,8 +197,8 @@ export function createTownscapeInfrastructure({
     curbInst.instanceMatrix.needsUpdate = true;
     root.add(curbInst);
 
-    const octGeo = new THREE.CylinderGeometry(1, 1.03, 0.09, 20);
-    const rimGeo = new THREE.CylinderGeometry(1.05, 1.08, 0.06, 20);
+    const octGeo = new THREE.CylinderGeometry(1, 1.03, 0.09, 24);
+    const rimGeo = new THREE.CylinderGeometry(1.05, 1.08, 0.06, 24);
     const plazaInst = new THREE.InstancedMesh(octGeo, pavingMaterial, PLAZA_DISCS.length);
     const rimInst = new THREE.InstancedMesh(rimGeo, stoneMaterial, PLAZA_DISCS.length);
     plazaInst.receiveShadow = !isMobile;
@@ -218,28 +219,38 @@ export function createTownscapeInfrastructure({
     root.add(plazaInst, rimInst);
 
     const compassMedallion = new THREE.Mesh(
-      new THREE.RingGeometry(1.35, 1.72, 24),
+      new THREE.RingGeometry(2.1, 2.65, 32),
       goldTrimMat,
     );
     compassMedallion.rotation.x = -Math.PI / 2;
-    compassMedallion.position.set(0, 0.068, 8.0);
+    compassMedallion.position.set(0, 0.068, 18.0);
     root.add(compassMedallion);
 
-    const basinStep = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.22, 0.14, 16), stoneMaterial);
-    basinStep.position.set(-3.1, 0.08, 8.2);
+    // 水井广场可跳上喷泉石阶 (-5.2, 18.4, r = 2.22, topY = 0.52)
+    const basinStep = new THREE.Mesh(new THREE.CylinderGeometry(2.22, 2.38, 0.24, 20), stoneMaterial);
+    basinStep.position.set(-5.2, 0.12, 18.4);
     root.add(basinStep);
 
-    const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.84, 0.34, 16), stoneMaterial);
-    basinOuter.position.set(-3.1, 0.22, 8.2);
+    const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.88, 2.02, 0.5, 20), stoneMaterial);
+    basinOuter.position.set(-5.2, 0.26, 18.4);
     root.add(basinOuter);
 
-    const basinWater = new THREE.Mesh(new THREE.CircleGeometry(1.52, 24), fountainWaterMat);
+    const basinWater = new THREE.Mesh(new THREE.CircleGeometry(1.72, 24), fountainWaterMat);
     basinWater.rotation.x = -Math.PI / 2;
-    basinWater.position.set(-3.1, 0.4, 8.2);
+    basinWater.position.set(-5.2, 0.52, 18.4);
     root.add(basinWater);
 
+    // 西南古石阵可跳上祭坛石台 (-54.0, 48.0, topY = 0.68) & 观星石台 (34.6, -41.8, topY = 0.64)
+    const altarPlinth = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.68, 4.4), stoneMaterial);
+    altarPlinth.position.set(-54.0, 0.34, 48.0);
+    root.add(altarPlinth);
+
+    const starPlinth = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.64, 2.3), stoneMaterial);
+    starPlinth.position.set(34.6, 0.32, -41.8);
+    root.add(starPlinth);
+
     fountainRingMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.32, 24),
+      new THREE.RingGeometry(1.05, 1.48, 24),
       new THREE.MeshBasicMaterial({
         color: 0xe0f2fe,
         side: THREE.DoubleSide,
@@ -248,7 +259,7 @@ export function createTownscapeInfrastructure({
       }),
     );
     fountainRingMesh.rotation.x = -Math.PI / 2;
-    fountainRingMesh.position.set(-3.1, 0.415, 8.2);
+    fountainRingMesh.position.set(-5.2, 0.535, 18.4);
     root.add(fountainRingMesh);
 
     const sprayCount = 24;
@@ -267,7 +278,7 @@ export function createTownscapeInfrastructure({
       new THREE.PointsMaterial({
         map: glowTex,
         color: 0xe0f7ff,
-        size: 0.34,
+        size: 0.38,
         transparent: true,
         opacity: 0.85,
         depthWrite: false,
@@ -276,19 +287,18 @@ export function createTownscapeInfrastructure({
     );
     root.add(fountainSprayPoints);
 
-    // 南城门大道高空迎宾彩旗暖灯绳
     const garlandLanterns = [];
     const garlandFlags = [];
-    for (const gz of [15.8, 20.4]) {
-      for (let gi = 0; gi < 7; gi += 1) {
-        const t = gi / 6;
-        const gx = -4.2 + t * 8.4;
-        const gy = 4.65 - Math.sin(t * Math.PI) * 0.58;
+    for (const gz of [36.5, 45.8]) {
+      for (let gi = 0; gi < 9; gi += 1) {
+        const t = gi / 8;
+        const gx = -5.8 + t * 11.6;
+        const gy = 4.95 - Math.sin(t * Math.PI) * 0.65;
         if (gi % 2 === 1) garlandLanterns.push([gx, gy, gz]);
         else garlandFlags.push([gx, gy - 0.12, gz]);
       }
     }
-    const gBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 6, 6), nightLampBulbMat, garlandLanterns.length);
+    const gBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 6), nightLampBulbMat, garlandLanterns.length);
     garlandLanterns.forEach(([gx, gy, gz], idx) => {
       dummy.position.set(gx, gy, gz);
       dummy.scale.set(1, 1.25, 1);
@@ -298,7 +308,7 @@ export function createTownscapeInfrastructure({
     gBulbInst.instanceMatrix.needsUpdate = true;
     root.add(gBulbInst);
 
-    const gFlagInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.16, 0.34, 3), awningAmberMat, garlandFlags.length);
+    const gFlagInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.38, 3), awningAmberMat, garlandFlags.length);
     garlandFlags.forEach(([gx, gy, gz], idx) => {
       dummy.position.set(gx, gy, gz);
       dummy.rotation.set(Math.PI, 0, 0);
@@ -310,20 +320,19 @@ export function createTownscapeInfrastructure({
     root.add(gFlagInst);
   }
 
-  // 2. 运河石砌护岸、系船石柱、三桥可行走桥面碰撞层与摇橹乌篷船
   function buildCanalEmbankmentsAndBoats() {
     const quayCoords = [];
     const bollardCoords = [];
-    for (let x = -30.5; x <= 30.5; x += 2.0) {
+    for (let x = -66.0; x <= 66.0; x += 2.4) {
       if (isBridgeOpening(x)) continue;
-      quayCoords.push([x, 3.02], [x, -3.02]);
-      if (Math.abs(Math.round(x)) % 4 === 0) {
-        bollardCoords.push([x, 3.24], [x, -3.24]);
+      quayCoords.push([x, 4.32], [x, -4.32]);
+      if (Math.abs(Math.round(x)) % 6 === 0) {
+        bollardCoords.push([x, 4.58], [x, -4.58]);
       }
     }
 
     const quayInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(2.04, 0.76, 0.42),
+      new THREE.BoxGeometry(2.45, 0.84, 0.48),
       stoneMaterial,
       quayCoords.length,
     );
@@ -338,7 +347,7 @@ export function createTownscapeInfrastructure({
     root.add(quayInst);
 
     const bollardInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.14, 0.17, 0.52, 6),
+      new THREE.CylinderGeometry(0.15, 0.18, 0.56, 6),
       stoneMaterial,
       bollardCoords.length,
     );
@@ -351,15 +360,15 @@ export function createTownscapeInfrastructure({
     root.add(bollardInst);
 
     const navBridgeInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 0.14, 6.3),
+      new THREE.BoxGeometry(1, 0.16, 8.8),
       pavingMaterial,
       3,
     );
     navBridgeInst.userData = { walkableGround: true };
     [
-      [0, 0.42, 0, 5.4],
-      [12.5, 0.22, 0, 3.1],
-      [-15.3, 0.22, 0, 3.0],
+      [0, 0.52, 0, 8.8],
+      [28.0, 0.24, 0, 4.6],
+      [-32.0, 0.24, 0, 4.6],
     ].forEach(([bx, by, bz, bw], idx) => {
       dummy.position.set(bx, by, bz);
       dummy.rotation.set(0, 0, 0);
@@ -371,71 +380,90 @@ export function createTownscapeInfrastructure({
     walkableMeshes.push(navBridgeInst);
     root.add(navBridgeInst);
 
+    // 三桥两侧实体石/木护栏视觉模型（与 world-colliders.ts 桥栏碰撞体 1:1 对应）
+    const railSpecs = [
+      [-4.65, 0.56, 0, 0.44, 0.58, 8.3],
+      [4.65, 0.56, 0, 0.44, 0.58, 8.3],
+      [25.55, 0.44, 0, 0.36, 0.52, 8.3],
+      [30.45, 0.44, 0, 0.36, 0.52, 8.3],
+      [-34.45, 0.44, 0, 0.36, 0.52, 8.3],
+      [-29.55, 0.44, 0, 0.36, 0.52, 8.3],
+    ];
+    const railInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, railSpecs.length);
+    railSpecs.forEach(([rx, ry, rz, rw, rh, rd], idx) => {
+      dummy.position.set(rx, ry, rz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(rw, rh, rd);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(idx, dummy.matrix);
+    });
+    railInst.instanceMatrix.needsUpdate = true;
+    root.add(railInst);
+
     for (const [pierX, boatX, boatZ, canopyMat, phase] of [
-      [17.5, 19.2, 1.55, awningAmberMat, 0.4],
-      [-7.6, -6.1, 1.62, crimsonMat, 2.3],
+      [39.5, 42.2, 2.25, awningAmberMat, 0.4],
+      [-14.6, -11.8, 2.35, crimsonMat, 2.3],
     ]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 2.1), woodMaterial);
-      pier.position.set(pierX, 0.12, 2.35);
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 2.6), woodMaterial);
+      pier.position.set(pierX, 0.14, 3.35);
       root.add(pier);
 
       const boat = new THREE.Group();
       boat.position.set(boatX, -0.14, boatZ);
-      boat.add(new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.28, 0.92), woodMaterial));
-      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.72, 4), woodMaterial);
+      boat.add(new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.3, 1.05), woodMaterial));
+      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.82, 4), woodMaterial);
       prow.rotation.z = -Math.PI / 2;
       prow.rotation.y = Math.PI / 4;
-      prow.position.set(1.48, 0.04, 0);
+      prow.position.set(1.72, 0.04, 0);
       boat.add(prow);
       const canopy = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.46, 0.46, 1.25, 8, 1, false, 0, Math.PI),
+        new THREE.CylinderGeometry(0.52, 0.52, 1.45, 8, 1, false, 0, Math.PI),
         canopyMat,
       );
       canopy.rotation.z = Math.PI / 2;
-      canopy.position.set(-0.1, 0.22, 0);
+      canopy.position.set(-0.1, 0.24, 0);
       boat.add(canopy);
-      const boatLantern = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), nightLampBulbMat);
-      boatLantern.position.set(1.25, 0.36, 0);
+      const boatLantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), nightLampBulbMat);
+      boatLantern.position.set(1.45, 0.4, 0);
       boat.add(boatLantern);
       root.add(boat);
       animatedBoats.push({ group: boat, baseY: -0.14, phase });
     }
   }
 
-  // 3. 四域文化牌坊地标与袅袅炉火炊烟 + 脚底踏尘微粒
   function buildFourRealmLandmarksAndSmoke() {
     const torii = new THREE.Group();
-    torii.position.set(12.5, 0, -5.8);
+    torii.position.set(28.0, 0, -12.6);
     for (const px of [-1.65, 1.65]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.65, 8), crimsonMat);
-      col.position.set(px, 1.82, 0);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.85, 8), crimsonMat);
+      col.position.set(px, 1.92, 0);
       torii.add(col);
     }
-    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.24, 0.36), slateRoofMat);
-    kasagi.position.set(0, 3.72, 0);
+    const kasagi = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.26, 0.38), slateRoofMat);
+    kasagi.position.set(0, 3.92, 0);
     torii.add(kasagi);
-    const nuki = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.2, 0.24), crimsonMat);
-    nuki.position.set(0, 2.92, 0);
+    const nuki = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.22, 0.26), crimsonMat);
+    nuki.position.set(0, 3.12, 0);
     torii.add(nuki);
-    const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.14), goldTrimMat);
-    tablet.position.set(0, 3.24, 0);
+    const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.66, 0.15), goldTrimMat);
+    tablet.position.set(0, 3.46, 0);
     torii.add(tablet);
     root.add(torii);
 
-    const toroCoords = [[10.5, -7.2], [14.5, -7.2], [10.5, -9.8], [14.5, -9.8]];
-    const toroPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.2, 1.05, 6), stoneMaterial, 4);
-    const toroCapInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.42, 0.28, 6), stoneMaterial, 4);
-    const toroBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.3, 0.32), nightLampBulbMat, 4);
+    const toroCoords = [[25.4, -15.4], [30.6, -15.4], [25.4, -22.2], [30.6, -22.2]];
+    const toroPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.15, 0.22, 1.15, 6), stoneMaterial, 4);
+    const toroCapInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.46, 0.3, 6), stoneMaterial, 4);
+    const toroBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.32, 0.34), nightLampBulbMat, 4);
     toroCoords.forEach(([tx, tz], idx) => {
-      dummy.position.set(tx, 0.52, tz);
+      dummy.position.set(tx, 0.56, tz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       toroPostInst.setMatrixAt(idx, dummy.matrix);
-      dummy.position.set(tx, 1.46, tz);
+      dummy.position.set(tx, 1.54, tz);
       dummy.updateMatrix();
       toroCapInst.setMatrixAt(idx, dummy.matrix);
-      dummy.position.set(tx, 1.18, tz);
+      dummy.position.set(tx, 1.24, tz);
       dummy.updateMatrix();
       toroBoxInst.setMatrixAt(idx, dummy.matrix);
     });
@@ -445,47 +473,46 @@ export function createTownscapeInfrastructure({
     root.add(toroPostInst, toroCapInst, toroBoxInst);
 
     const yueArch = new THREE.Group();
-    yueArch.position.set(8.2, 0, 8.4);
+    yueArch.position.set(18.6, 0, 20.25);
     yueArch.rotation.y = Math.PI / 2;
     for (const px of [-1.75, 1.75]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.55, 0.28), crimsonMat);
-      p.position.set(px, 1.78, 0);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.75, 0.3), crimsonMat);
+      p.position.set(px, 1.88, 0);
       yueArch.add(p);
     }
-    const yueRoof = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.3, 0.72), goldTrimMat);
-    yueRoof.position.set(0, 3.62, 0);
+    const yueRoof = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.32, 0.76), goldTrimMat);
+    yueRoof.position.set(0, 3.82, 0);
     yueArch.add(yueRoof);
-    const yuePlaque = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.48, 0.18), jadeMat);
-    yuePlaque.position.set(0, 3.12, 0);
+    const yuePlaque = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.5, 0.2), jadeMat);
+    yuePlaque.position.set(0, 3.28, 0);
     yueArch.add(yuePlaque);
     root.add(yueArch);
 
     const shenGate = new THREE.Group();
-    shenGate.position.set(11.6, 0, -14.2);
-    shenGate.rotation.y = -0.22;
+    shenGate.position.set(26.8, 0, -35.8);
     for (const px of [-1.6, 1.6]) {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 3.6, 8), woodMaterial);
-      col.position.set(px, 1.8, 0);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 3.8, 8), woodMaterial);
+      col.position.set(px, 1.9, 0);
       shenGate.add(col);
     }
-    const jadeEave1 = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.26, 0.78), jadeMat);
-    jadeEave1.position.set(0, 3.65, 0);
+    const jadeEave1 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.28, 0.82), jadeMat);
+    jadeEave1.position.set(0, 3.85, 0);
     shenGate.add(jadeEave1);
-    const jadeEave2 = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.24, 0.62), jadeMat);
-    jadeEave2.position.set(0, 4.12, 0);
+    const jadeEave2 = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.25, 0.65), jadeMat);
+    jadeEave2.position.set(0, 4.32, 0);
     shenGate.add(jadeEave2);
     root.add(shenGate);
 
     const forge = new THREE.Group();
-    forge.position.set(-19.6, 0, 15.8);
-    const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.92, 1.35), stoneMaterial);
-    hearth.position.y = 0.46;
+    forge.position.set(-43.8, 0, 36.8);
+    const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.02, 1.55), stoneMaterial);
+    hearth.position.y = 0.51;
     forge.add(hearth);
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.2, 0.68), stoneMaterial);
-    chimney.position.set(-0.35, 1.65, -0.25);
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.74, 2.35, 0.74), stoneMaterial);
+    chimney.position.set(-0.35, 1.75, -0.25);
     forge.add(chimney);
-    const coals = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.18, 0.76), forgeCoalMat);
-    coals.position.set(0.24, 0.94, 0.12);
+    const coals = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.2, 0.84), forgeCoalMat);
+    coals.position.set(0.26, 1.04, 0.14);
     forge.add(coals);
     root.add(forge);
 
@@ -496,7 +523,7 @@ export function createTownscapeInfrastructure({
       new THREE.PointsMaterial({
         map: glowTex,
         color: 0xf8fafc,
-        size: isMobile ? 0.95 : 1.15,
+        size: isMobile ? 1.05 : 1.25,
         transparent: true,
         opacity: 0.34,
         depthWrite: false,
@@ -515,7 +542,7 @@ export function createTownscapeInfrastructure({
       new THREE.PointsMaterial({
         map: glowTex,
         color: 0xfef3c7,
-        size: 0.58,
+        size: 0.62,
         transparent: true,
         opacity: 0.56,
         depthWrite: false,
@@ -526,30 +553,29 @@ export function createTownscapeInfrastructure({
     root.add(footstepPoints);
   }
 
-  // 4. 28 盏街灯夜间光晕（单次 THREE.Points 合批）
   function buildLampHalos() {
     const count = STREETLAMP_COORDS.length;
-    const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 6), nightLampBulbMat, count);
+    const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 6, 6), nightLampBulbMat, count);
     const haloPos = new Float32Array((count + 1) * 3);
 
     STREETLAMP_COORDS.forEach(([lx, lz, lyaw], i) => {
       const armOffset = 0.42;
       const bx = lx + Math.cos(lyaw) * armOffset;
       const bz = lz - Math.sin(lyaw) * armOffset;
-      dummy.position.set(bx, 2.74, bz);
+      dummy.position.set(bx, 2.78, bz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bulbInst.setMatrixAt(i, dummy.matrix);
 
       haloPos[i * 3] = bx;
-      haloPos[i * 3 + 1] = 2.74;
+      haloPos[i * 3 + 1] = 2.78;
       haloPos[i * 3 + 2] = bz;
     });
     const forgeIdx = count * 3;
-    haloPos[forgeIdx] = -19.36;
-    haloPos[forgeIdx + 1] = 1.25;
-    haloPos[forgeIdx + 2] = 15.92;
+    haloPos[forgeIdx] = -43.54;
+    haloPos[forgeIdx + 1] = 1.32;
+    haloPos[forgeIdx + 2] = 36.94;
 
     bulbInst.instanceMatrix.needsUpdate = true;
     root.add(bulbInst);
@@ -562,7 +588,6 @@ export function createTownscapeInfrastructure({
     root.add(lampHaloPoints);
   }
 
-  // 5. V3.0 外圈双层苍翠覆雪群山环、古引水石桥剪影、城郊草丘与东西运河远帆
   function buildHorizonVistaAndTerraces() {
     const bermGeo = new THREE.SphereGeometry(1, 10, 6);
     const bermInst = new THREE.InstancedMesh(bermGeo, meadowHillMat, SUBURBAN_BERMS.length);
@@ -578,11 +603,11 @@ export function createTownscapeInfrastructure({
     bermInst.instanceMatrix.needsUpdate = true;
     root.add(bermInst);
 
-    // 北岸公会城堡双层石阶裙座
-    const plinthInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.26, 1), stoneMaterial, 2);
+    // 北岸公会王城双层石阶裙座 (0, -26.8, halfW = 9.2, halfD = 4.2, topY = 0.42)
+    const plinthInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.22, 1), stoneMaterial, 2);
     [
-      [0, 0.08, -12.4, 15.4, 7.6],
-      [0, 0.22, -12.6, 12.8, 5.8],
+      [0, 0.11, -26.8, 19.6, 9.2],
+      [0, 0.31, -27.0, 17.8, 8.0],
     ].forEach(([px, py, pz, pw, pd], idx) => {
       dummy.position.set(px, py, pz);
       dummy.rotation.set(0, 0, 0);
@@ -593,9 +618,8 @@ export function createTownscapeInfrastructure({
     plinthInst.instanceMatrix.needsUpdate = true;
     root.add(plinthInst);
 
-    // 外圈双层远山剪影环（中层苍翠群峰 + 外层覆雪高岭，正南迎宾峡谷豁开）
-    const midCount = isMobile ? 16 : 22;
-    const farCount = isMobile ? 14 : 18;
+    const midCount = isMobile ? 18 : 24;
+    const farCount = isMobile ? 16 : 20;
     const coneGeo = new THREE.ConeGeometry(1, 1, 7);
     coneGeo.translate(0, 0.5, 0);
     const midInst = new THREE.InstancedMesh(coneGeo, midMountainMat, midCount);
@@ -605,11 +629,11 @@ export function createTownscapeInfrastructure({
 
     for (let i = 0; i < midCount; i += 1) {
       const a = (i / midCount) * Math.PI * 2 + 0.09;
-      const southGap = Math.abs(Math.cos(a)) < 0.24 && Math.sin(a) > 0.78;
-      const r = southGap ? 72.0 : 58.0 + (i % 3) * 4.5;
-      const w = southGap ? 9.5 : 13.5 + (i % 4) * 2.4;
-      const h = southGap ? 8.2 : 14.5 + ((i * 7) % 5) * 3.2;
-      dummy.position.set(Math.cos(a) * r, -1.2, Math.sin(a) * r);
+      const southGap = Math.abs(Math.cos(a)) < 0.22 && Math.sin(a) > 0.8;
+      const r = southGap ? 132.0 : 108.0 + (i % 3) * 7.5;
+      const w = southGap ? 16.5 : 23.5 + (i % 4) * 4.2;
+      const h = southGap ? 14.2 : 24.5 + ((i * 7) % 5) * 5.2;
+      dummy.position.set(Math.cos(a) * r, -1.4, Math.sin(a) * r);
       dummy.rotation.set(0, a * 1.3, 0);
       dummy.scale.set(w, h, w * 0.82);
       dummy.updateMatrix();
@@ -618,18 +642,18 @@ export function createTownscapeInfrastructure({
     for (let i = 0; i < farCount; i += 1) {
       const a = (i / farCount) * Math.PI * 2 + 0.24;
       const isNorth = Math.sin(a) < -0.55;
-      const r = 77.0 + (i % 3) * 5.0;
-      const w = 17.0 + (i % 4) * 3.2;
-      const h = (isNorth ? 28.5 : 21.5) + ((i * 5) % 4) * 3.6;
+      const r = 138.0 + (i % 3) * 8.5;
+      const w = 28.0 + (i % 4) * 5.2;
+      const h = (isNorth ? 44.5 : 33.5) + ((i * 5) % 4) * 5.8;
       const mx = Math.cos(a) * r;
       const mz = Math.sin(a) * r;
-      dummy.position.set(mx, -1.5, mz);
+      dummy.position.set(mx, -1.6, mz);
       dummy.rotation.set(0, -a, 0);
       dummy.scale.set(w, h, w * 0.78);
       dummy.updateMatrix();
       farInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(mx, -1.5 + h * 0.64, mz);
+      dummy.position.set(mx, -1.6 + h * 0.64, mz);
       dummy.scale.set(w * 0.36, h * 0.37, w * 0.36 * 0.78);
       dummy.updateMatrix();
       snowInst.setMatrixAt(i, dummy.matrix);
@@ -639,25 +663,24 @@ export function createTownscapeInfrastructure({
     snowInst.instanceMatrix.needsUpdate = true;
     root.add(midInst, farInst, snowInst);
 
-    // 西北山谷古引水石拱桥与两座远景哨塔剪影（合批网格）
-    const spans = 7;
+    const spans = 9;
     const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, spans + 4);
     aqBoxInst.castShadow = false;
     for (let s = 0; s <= spans; s += 1) {
-      dummy.position.set(-46 + s * 3.8, 5.2, -47.5 - s * 0.45);
+      dummy.position.set(-86 + s * 6.2, 8.2, -88.5 - s * 0.65);
       dummy.rotation.set(0, -0.12, 0);
-      dummy.scale.set(0.95, 11.2, 1.35);
+      dummy.scale.set(1.45, 17.5, 1.95);
       dummy.updateMatrix();
       aqBoxInst.setMatrixAt(s, dummy.matrix);
     }
-    dummy.position.set(-32.7, 11.1, -49.1);
+    dummy.position.set(-58.0, 17.2, -91.5);
     dummy.rotation.set(0, -0.12, 0);
-    dummy.scale.set(28.2, 1.15, 1.65);
+    dummy.scale.set(56.5, 1.65, 2.35);
     dummy.updateMatrix();
     aqBoxInst.setMatrixAt(spans + 1, dummy.matrix);
     [
-      [39.5, 6.8, -50.5, 2.5, 14.5],
-      [-50.5, 6.2, -31.5, 2.3, 13.2],
+      [74.5, 10.2, -92.5, 3.6, 21.5],
+      [-92.5, 9.2, -58.5, 3.4, 19.2],
     ].forEach(([tx, ty, tz, tw, th], idx) => {
       dummy.position.set(tx, ty, tz);
       dummy.rotation.set(0, 0.35, 0);
@@ -668,31 +691,29 @@ export function createTownscapeInfrastructure({
     aqBoxInst.instanceMatrix.needsUpdate = true;
     root.add(aqBoxInst);
 
-    // 东西运河远景水脉延伸与 2 艘缓缓远航的白帆小舟
     const canalExtMat = new THREE.MeshBasicMaterial({ color: 0x158694, transparent: true, opacity: 0.88 });
-    for (const extX of [-45.5, 45.5]) {
-      const extWater = new THREE.Mesh(new THREE.PlaneGeometry(31.0, 6.1), canalExtMat);
+    for (const extX of [-94.0, 94.0]) {
+      const extWater = new THREE.Mesh(new THREE.PlaneGeometry(46.0, 8.5), canalExtMat);
       extWater.rotation.x = -Math.PI / 2;
       extWater.position.set(extX, -0.23, 0);
       root.add(extWater);
     }
     for (const [baseX, dir, phase] of [
-      [38.5, 1, 0.6],
-      [-39.5, -1, 2.4],
+      [82.5, 1, 0.6],
+      [-83.5, -1, 2.4],
     ]) {
       const skiff = new THREE.Group();
-      skiff.position.set(baseX, -0.12, dir * 0.6);
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, 0.9), woodMaterial);
-      const sail = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.35, 3), sailClothMat);
-      sail.position.set(0.1, 1.28, 0);
-      sail.scale.set(1.15, 1, 0.22);
+      skiff.position.set(baseX, -0.12, dir * 1.1);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 1.1), woodMaterial);
+      const sail = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.85, 3), sailClothMat);
+      sail.position.set(0.1, 1.52, 0);
+      sail.scale.set(1.18, 1, 0.24);
       skiff.add(hull, sail);
       root.add(skiff);
       distantSkiffs.push({ group: skiff, baseX, dir, phase });
     }
   }
 
-  // 6. 精雕中世纪石拱桥/木廊桥、弯臂街灯、木长椅、广场繁花花坛与近景林峦
   function buildSculptedGlbTownscape() {
     if (!loadGlbCached) return;
     void (async () => {
@@ -721,7 +742,7 @@ export function createTownscapeInfrastructure({
           THREE,
           root,
           stoneBridgeG.scene,
-          [[0, 0.22, 0, 4.9, 0, 2.35, 3.38]],
+          [[0, 0.28, 0, 7.6, 0, 2.85, 4.55]],
           matPool,
           !isMobile,
         );
@@ -732,15 +753,15 @@ export function createTownscapeInfrastructure({
           root,
           timberBridgeG.scene,
           [
-            [12.5, 0.02, 0, 2.65, 0, 1.75, 3.28],
-            [-15.3, 0.02, 0, 2.55, 0, 1.75, 3.28],
+            [28.0, 0.04, 0, 3.85, 0, 2.15, 4.42],
+            [-32.0, 0.04, 0, 3.85, 0, 2.15, 4.42],
           ],
           matPool,
           !isMobile,
         );
       }
       if (lampG?.scene) {
-        const lampTransforms = STREETLAMP_COORDS.map(([lx, lz, lyaw]) => [lx, 0, lz, 3.05, lyaw + Math.PI]);
+        const lampTransforms = STREETLAMP_COORDS.map(([lx, lz, lyaw]) => [lx, 0, lz, 3.15, lyaw + Math.PI]);
         addInstancedProto(THREE, root, lampG.scene, lampTransforms, matPool, false);
       } else {
         const fallbackPole = new THREE.InstancedMesh(
@@ -757,7 +778,7 @@ export function createTownscapeInfrastructure({
         root.add(fallbackPole);
       }
       if (benchG?.scene) {
-        const benchTransforms = BENCH_COORDS.map(([bx, bz, byaw]) => [bx, 0.02, bz, 4.4, byaw]);
+        const benchTransforms = BENCH_COORDS.map(([bx, bz, byaw]) => [bx, 0.02, bz, 4.5, byaw]);
         addInstancedProto(THREE, root, benchG.scene, benchTransforms, matPool, false);
       }
       if (flowerBlueG?.scene) {
@@ -766,12 +787,12 @@ export function createTownscapeInfrastructure({
           root,
           flowerBlueG.scene,
           [
-            [-2.45, 0.03, 6.5, 1.25, 0.4],
-            [2.45, 0.03, 9.5, 1.25, 1.9],
-            [-2.75, 0.02, 16.4, 1.3, 0.8],
-            [2.75, 0.02, 18.8, 1.3, 2.2],
-            [-4.6, 0.02, 3.6, 1.2, 1.1],
-            [4.6, 0.02, 3.6, 1.2, 2.6],
+            [-4.2, 0.03, 14.5, 1.35, 0.4],
+            [4.2, 0.03, 21.5, 1.35, 1.9],
+            [-3.8, 0.02, 36.4, 1.35, 0.8],
+            [3.8, 0.02, 42.8, 1.35, 2.2],
+            [-7.2, 0.02, 5.2, 1.3, 1.1],
+            [7.2, 0.02, 5.2, 1.3, 2.6],
           ],
           matPool,
           false,
@@ -784,12 +805,12 @@ export function createTownscapeInfrastructure({
           root,
           flowerGoldG.scene,
           [
-            [2.45, 0.03, 6.5, 1.28, 1.2],
-            [-2.45, 0.03, 9.5, 1.28, 2.7],
-            [2.75, 0.02, 16.4, 1.3, 0.3],
-            [-2.75, 0.02, 18.8, 1.3, 1.7],
-            [-2.8, 0.02, 13.8, 1.2, 0.9],
-            [2.8, 0.02, 13.8, 1.2, 2.4],
+            [4.2, 0.03, 14.5, 1.38, 1.2],
+            [-4.2, 0.03, 21.5, 1.38, 2.7],
+            [3.8, 0.02, 36.4, 1.35, 0.3],
+            [-3.8, 0.02, 42.8, 1.35, 1.7],
+            [-3.9, 0.02, 28.8, 1.3, 0.9],
+            [3.9, 0.02, 28.8, 1.3, 2.4],
           ],
           matPool,
           false,
@@ -799,16 +820,16 @@ export function createTownscapeInfrastructure({
 
       const mtnTransforms = [];
       const hillTransforms = [];
-      const peaks = isMobile ? 14 : 20;
+      const peaks = isMobile ? 16 : 22;
       for (let i = 0; i < peaks; i += 1) {
         const ang = (i / peaks) * Math.PI * 2 + 0.14;
         const isSouthAxis = Math.abs(Math.cos(ang)) < 0.18 && Math.sin(ang) > 0.84;
-        const rMtn = isSouthAxis ? 47.5 : 38.5 + (i % 3) * 3.2;
-        const scMtn = isSouthAxis ? 6.4 : 8.8 + (i % 4) * 1.35;
-        mtnTransforms.push([Math.cos(ang) * rMtn, -0.55, Math.sin(ang) * rMtn, scMtn, -ang + Math.PI * 0.5]);
+        const rMtn = isSouthAxis ? 92.0 : 79.5 + (i % 3) * 5.2;
+        const scMtn = isSouthAxis ? 9.8 : 13.8 + (i % 4) * 2.2;
+        mtnTransforms.push([Math.cos(ang) * rMtn, -0.65, Math.sin(ang) * rMtn, scMtn, -ang + Math.PI * 0.5]);
         if (!isSouthAxis && i % 2 === 0) {
-          const rHill = 32.8 + (i % 3) * 1.6;
-          hillTransforms.push([Math.cos(ang + 0.12) * rHill, -0.45, Math.sin(ang + 0.12) * rHill, 5.5 + (i % 3) * 0.8, ang * 1.7]);
+          const rHill = 68.8 + (i % 3) * 3.2;
+          hillTransforms.push([Math.cos(ang + 0.12) * rHill, -0.5, Math.sin(ang + 0.12) * rHill, 8.6 + (i % 3) * 1.4, ang * 1.7]);
         }
       }
       if (mtnGltf?.scene) {
@@ -848,10 +869,10 @@ export function createTownscapeInfrastructure({
         const arr = attr.array;
         for (let i = 0; i < 24; i += 1) {
           const t = (nowSec * 1.15 + fountainSprayBase[i * 3 + 1]) % 1;
-          const r = 0.16 + t * 1.18;
-          arr[i * 3] = -3.1 + fountainSprayBase[i * 3] * r;
-          arr[i * 3 + 1] = 0.85 + Math.sin(t * Math.PI) * 1.05 * (1 - t * 0.35);
-          arr[i * 3 + 2] = 8.2 + fountainSprayBase[i * 3 + 2] * r;
+          const r = 0.18 + t * 1.35;
+          arr[i * 3] = -5.2 + fountainSprayBase[i * 3] * r;
+          arr[i * 3 + 1] = 0.95 + Math.sin(t * Math.PI) * 1.15 * (1 - t * 0.35);
+          arr[i * 3 + 2] = 18.4 + fountainSprayBase[i * 3 + 2] * r;
         }
         attr.needsUpdate = true;
       }
@@ -862,9 +883,9 @@ export function createTownscapeInfrastructure({
         for (let i = 0; i < 32; i += 1) {
           const [ex, ey, ez] = CHIMNEY_EMITTERS[i & 3];
           const phase = ((nowSec * 0.32 + (i >> 2) / 8) % 1);
-          sArr[i * 3] = ex + phase * 0.85 + Math.sin(nowSec * 1.3 + i) * 0.18 * phase;
-          sArr[i * 3 + 1] = ey + phase * 3.1;
-          sArr[i * 3 + 2] = ez - phase * 0.45 + Math.cos(nowSec * 1.1 + i) * 0.15 * phase;
+          sArr[i * 3] = ex + phase * 0.95 + Math.sin(nowSec * 1.3 + i) * 0.22 * phase;
+          sArr[i * 3 + 1] = ey + phase * 3.4;
+          sArr[i * 3 + 2] = ez - phase * 0.5 + Math.cos(nowSec * 1.1 + i) * 0.18 * phase;
         }
         sAttr.needsUpdate = true;
       }
@@ -902,7 +923,7 @@ export function createTownscapeInfrastructure({
         b.group.rotation.z = Math.sin(nowSec * 1.35 + b.phase) * 0.032;
       }
       for (const sk of distantSkiffs) {
-        sk.group.position.x = sk.baseX + Math.sin(nowSec * 0.16 + sk.phase) * 6.5 * sk.dir;
+        sk.group.position.x = sk.baseX + Math.sin(nowSec * 0.14 + sk.phase) * 9.5 * sk.dir;
         sk.group.position.y = -0.12 + Math.sin(nowSec * 1.5 + sk.phase) * 0.04;
         sk.group.rotation.z = Math.sin(nowSec * 1.2 + sk.phase) * 0.035;
       }

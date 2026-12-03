@@ -33,45 +33,51 @@ export function createVirtualStickController(stageWrap) {
       }
       #vstick-pad {
         position: relative;
-        width: 96px;
-        height: 96px;
+        width: 98px;
+        height: 98px;
         border-radius: 50%;
-        background: radial-gradient(circle, rgba(24, 17, 12, 0.46) 0%, rgba(16, 11, 8, 0.76) 100%);
-        border: 1.8px solid rgba(212, 163, 89, 0.68);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 0 12px rgba(253, 224, 71, 0.14);
+        background:
+          radial-gradient(circle at 50% 50%, rgba(58, 36, 20, 0.72) 0%, rgba(24, 14, 8, 0.9) 72%),
+          conic-gradient(from 0deg, #b48335, #422512, #d9a84e, #422512, #b48335);
+        border: 2.5px solid #d4a359;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(42, 24, 12, 0.88), inset 0 0 16px rgba(253, 224, 71, 0.2);
         touch-action: none;
         cursor: grab;
       }
       #vstick-pad::before {
-        content: "";
+        content: "✦";
         position: absolute;
-        inset: -12px;
-        border-radius: 50%;
+        top: 3px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 10px;
+        color: rgba(254, 240, 138, 0.72);
+        pointer-events: none;
       }
       #vstick-pad::after {
         content: "";
         position: absolute;
         inset: 14px;
         border-radius: 50%;
-        border: 1px dashed rgba(212, 163, 89, 0.3);
+        border: 1.2px dashed rgba(212, 163, 89, 0.42);
         pointer-events: none;
       }
       #vstick-pad.dragging {
-        border-color: rgba(254, 240, 138, 0.95);
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(250, 204, 21, 0.28);
+        border-color: #fef08a;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(250, 204, 21, 0.34);
       }
       #vstick-knob {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 40px;
-        height: 40px;
-        margin-left: -20px;
-        margin-top: -20px;
+        width: 42px;
+        height: 42px;
+        margin-left: -21px;
+        margin-top: -21px;
         border-radius: 50%;
-        background: radial-gradient(circle at 35% 30%, #fef08a 0%, #c89d46 58%, #78350f 100%);
-        border: 1.6px solid #fef9c3;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+        background: radial-gradient(circle at 34% 30%, #fef08a 0%, #d99b38 48%, #7c2d12 88%, #3b1408 100%);
+        border: 2px solid #fef3c7;
+        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65), inset 0 -3px 6px rgba(60, 18, 8, 0.6);
         pointer-events: none;
         transition: transform 0.1s ease-out;
       }
@@ -81,38 +87,39 @@ export function createVirtualStickController(stageWrap) {
       .vstick-btn-col {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 9px;
       }
       #vstick-sprint, #vstick-jump {
         appearance: none;
-        width: 46px;
-        height: 46px;
-        border-radius: 50%;
-        color: #ecfdf5;
-        font-size: 11px;
+        width: 48px;
+        height: 48px;
+        clip-path: polygon(22% 0%, 78% 0%, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0% 78%, 0% 22%);
+        font-family: "STKaiti", "Kaiti SC", "PingFang SC", serif;
+        font-size: 12px;
         font-weight: 700;
         cursor: pointer;
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
+        filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.58));
       }
       #vstick-sprint {
-        background: rgba(20, 48, 34, 0.82);
-        border: 1.6px solid rgba(110, 231, 183, 0.78);
+        background: linear-gradient(160deg, #92400e 0%, #451a03 100%);
+        border: 2px solid #f59e0b;
+        color: #fef3c7;
       }
       #vstick-sprint.active {
-        background: rgba(5, 150, 105, 0.94);
+        background: linear-gradient(160deg, #d97706 0%, #78350f 100%);
         border-color: #fef08a;
-        color: #fef9c3;
+        color: #fffbeb;
       }
       #vstick-jump {
-        background: rgba(30, 58, 138, 0.84);
-        border: 1.6px solid rgba(147, 197, 253, 0.85);
-        color: #eff6ff;
+        background: linear-gradient(160deg, #0ea5e9 0%, #0f3d5e 58%, #172554 100%);
+        border: 2px solid #bae6fd;
+        color: #f0f9ff;
       }
       #vstick-jump:active {
-        background: rgba(37, 99, 235, 0.95);
+        background: linear-gradient(160deg, #38bdf8 0%, #1d4ed8 100%);
         border-color: #fef08a;
       }
       @media (max-width: 640px) {

@@ -83,15 +83,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6ec9f7);
-  scene.fog = new THREE.FogExp2(0xdcf4ff, 0.0022);
+  scene.fog = new THREE.FogExp2(0xdcf4ff, 0.0014);
   const skyPmrem = bakeSkyPmremEnvironment(THREE, renderer);
   if (skyPmrem?.texture) {
     scene.environment = skyPmrem.texture;
     if ("environmentIntensity" in scene) scene.environmentIntensity = 0.52;
   }
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 165);
-  camera.position.set(0, 6.5, 17);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 275);
+  camera.position.set(0, 8.5, 29);
 
   const matPool = new StylizedMaterialPool(THREE, maxAniso);
   const skyAndClouds = createSkyAndClouds(THREE);
@@ -105,11 +105,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   sunLight.castShadow = !isMobile;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 68;
-  sunLight.shadow.camera.left = -24;
-  sunLight.shadow.camera.right = 24;
-  sunLight.shadow.camera.top = 24;
-  sunLight.shadow.camera.bottom = -24;
+  sunLight.shadow.camera.far = 92;
+  sunLight.shadow.camera.left = -32;
+  sunLight.shadow.camera.right = 32;
+  sunLight.shadow.camera.top = 32;
+  sunLight.shadow.camera.bottom = -32;
   sunLight.shadow.bias = -0.0004;
   scene.add(sunLight);
 
@@ -192,8 +192,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   townGroup.add(walkTargetRing);
   let walkTargetTimer = 0;
 
-  const guideDotGeo = new THREE.RingGeometry(0.14, 0.28, 16);
-  const guideTrailDots = Array.from({ length: 7 }, () => {
+  const guideDotGeo = new THREE.RingGeometry(0.16, 0.34, 16);
+  const guideTrailDots = Array.from({ length: 11 }, () => {
     const dot = new THREE.Mesh(
       guideDotGeo,
       new THREE.MeshBasicMaterial({
@@ -472,8 +472,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       const groundHits = raycaster.intersectObjects(walkableMeshes, false);
       if (groundHits.length > 0) {
         const pt = groundHits[0].point;
-        const wx = Math.max(-27.5, Math.min(27.5, Math.round(pt.x * 100) / 100));
-        const wz = Math.max(-27.5, Math.min(27.5, Math.round(pt.z * 100) / 100));
+        const wx = Math.max(-64.0, Math.min(64.0, Math.round(pt.x * 100) / 100));
+        const wz = Math.max(-60.0, Math.min(62.0, Math.round(pt.z * 100) / 100));
         pendingInput.tappedWalkX = wx;
         pendingInput.tappedWalkZ = wz;
         walkTargetRing.position.set(wx, Math.max(0.05, pt.y + 0.05), wz);
@@ -556,10 +556,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     chunkStreamer.syncActiveWindow(
       isDio ? null : town.activeChunkKeys,
       isDio ? 0 : town.playerX,
-      isDio ? 2.5 : town.playerZ,
-      isDio ? 19.5 : town.visibleRadius || 12.2,
+      isDio ? 8.0 : town.playerZ,
+      isDio ? 34.0 : town.visibleRadius || 16.5,
     );
-    matPool.uniforms.uMistRadius.value = isDio ? 44.0 : Math.max(32.0, (town.unloadRadius || 24.0) * 1.42);
+    matPool.uniforms.uMistRadius.value = isDio ? 88.0 : Math.max(54.0, (town.unloadRadius || 36.0) * 1.65);
 
     spiritOrbs.sync(town.spirits);
     mysteryAltars.sync(town.mysteries);
@@ -781,7 +781,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         typeof gx === "number" &&
         typeof gz === "number" &&
         Math.hypot(gx - px, gz - pz) > 1.8;
-      const crossRiver = showTrail && pz * gz < -4;
+      const crossRiver = showTrail && pz * gz < -16;
+      const midX = (px + gx) * 0.5;
+      const bridgeX = midX > 16 ? 28.0 : midX < -18 ? -32.0 : 0;
       for (let i = 0; i < guideTrailDots.length; i += 1) {
         const dot = guideTrailDots[i];
         if (!showTrail) {
@@ -794,25 +796,31 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         if (crossRiver) {
           if (u < 0.5) {
             const h = u * 2;
-            dx = px * (1 - h);
+            dx = px * (1 - h) + bridgeX * h;
             dz = pz * (1 - h);
           } else {
             const h = (u - 0.5) * 2;
-            dx = gx * h;
+            dx = bridgeX * (1 - h) + gx * h;
             dz = gz * h;
           }
         }
-        const bridgeArc = Math.abs(dx) < 3.4 && Math.abs(dz) < 4.2 ? Math.cos((dz / 4.2) * (Math.PI * 0.5)) * 0.62 : 0;
+        const onMainBr = Math.abs(dx) < 4.5 && Math.abs(dz) < 4.3;
+        const onSideBr = (Math.abs(dx - 28.0) < 2.4 || Math.abs(dx + 32.0) < 2.4) && Math.abs(dz) < 4.3;
+        const bridgeArc = onMainBr
+          ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.82
+          : onSideBr
+            ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.36
+            : 0;
         dot.visible = true;
         dot.position.set(dx, 0.08 + bridgeArc, dz);
-        dot.scale.setScalar(0.82 + Math.sin(u * Math.PI) * 0.45);
-        dot.material.opacity = Math.sin(u * Math.PI) * 0.72;
+        dot.scale.setScalar(0.86 + Math.sin(u * Math.PI) * 0.48);
+        dot.material.opacity = Math.sin(u * Math.PI) * 0.74;
       }
 
       if (latestSnapshot?.stageMode === "diorama") {
-        const orbit = now * 0.00016 + 0.38;
-        tmpCamGoal.set(Math.sin(orbit) * 19.2, 8.8, Math.cos(orbit) * 19.2 + 2.2);
-        tmpLookGoal.set(0, 1.85, 1.5);
+        const orbit = now * 0.00014 + 0.38;
+        tmpCamGoal.set(Math.sin(orbit) * 32.5, 13.5, Math.cos(orbit) * 32.5 + 8.0);
+        tmpLookGoal.set(0, 2.2, 6.0);
         smoothCamPos.lerp(tmpCamGoal, 0.06);
         smoothCamLook.lerp(tmpLookGoal, 0.08);
       } else if (t) {

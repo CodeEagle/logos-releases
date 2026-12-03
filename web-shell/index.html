@@ -87,31 +87,33 @@
       }
       #satchel-toggle {
         appearance: none;
-        width: 34px;
-        height: 34px;
-        border: 1.4px solid rgba(200, 157, 70, 0.72);
-        background: rgba(24, 16, 11, 0.72);
-        color: #fde68a;
-        font-size: 14px;
+        width: 36px;
+        height: 36px;
+        border: 2px solid #d4a84c;
+        background: linear-gradient(180deg, #4b2f1c 0%, #24150c 100%);
+        color: #fef08a;
+        font-size: 15px;
         font-weight: 700;
         padding: 0;
-        border-radius: 50%;
+        clip-path: polygon(28% 0%, 72% 0%, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0% 72%, 0% 28%);
         cursor: pointer;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
       }
       #satchel-toggle:hover {
-        background: rgba(68, 42, 24, 0.95);
+        background: linear-gradient(180deg, #684126 0%, #331e11 100%);
       }
       #satchel-drawer {
         display: none;
         flex-direction: column;
-        gap: 7px;
-        min-width: 228px;
-        padding: 12px;
-        background: rgba(34, 21, 13, 0.96);
-        border: 1.5px solid var(--brass);
-        border-radius: 16px;
-        box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
+        gap: 8px;
+        min-width: 236px;
+        padding: 13px;
+        background: linear-gradient(180deg, #331f12 0%, #1b1009 100%);
+        border: 2px solid #d4a84c;
+        border-radius: 4px;
+        box-shadow:
+          inset 0 1px 0 rgba(254, 240, 138, 0.35),
+          0 18px 44px rgba(0, 0, 0, 0.72);
       }
       #satchel-drawer.open {
         display: flex;
@@ -122,10 +124,10 @@
         justify-content: space-between;
         gap: 8px;
         padding-bottom: 6px;
-        border-bottom: 1px solid rgba(200, 157, 70, 0.3);
+        border-bottom: 1px solid rgba(212, 168, 76, 0.42);
         font-size: 12px;
         font-weight: 700;
-        color: #fde68a;
+        color: #fef08a;
       }
       .satchel-row {
         display: flex;
@@ -134,22 +136,26 @@
       }
       .btn {
         appearance: none;
-        border: 1px solid rgba(200, 157, 70, 0.55);
-        background: #352114;
+        border-top: 1.5px solid #9a6d38;
+        border-left: 1.5px solid #9a6d38;
+        border-right: 1.5px solid #180e07;
+        border-bottom: 1.5px solid #180e07;
+        background: linear-gradient(180deg, #4b2e1b 0%, #2d1a0f 100%);
         color: #fef3c7;
         font-size: 11px;
-        font-weight: 600;
+        font-weight: 700;
         padding: 4px 9px;
-        border-radius: 999px;
+        border-radius: 2px;
         cursor: pointer;
         text-decoration: none;
       }
       .btn:hover {
-        background: #4d301d;
+        background: linear-gradient(180deg, #633d24 0%, #3d2415 100%);
       }
       .btn.active {
-        background: #78350f;
-        border-color: #fde047;
+        background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+        border-top-color: #fef08a;
+        border-left-color: #fef08a;
         color: #fef9c3;
       }
       #speech-status {

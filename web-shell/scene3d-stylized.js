@@ -331,7 +331,7 @@ export function createSkyAndClouds(THREE) {
     `,
   });
 
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(108, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(225, 24, 16), skyMat);
   skyDome.frustumCulled = false;
 
   const puffCount = 42;
@@ -371,13 +371,13 @@ export function createSkyAndClouds(THREE) {
   let idx = 0;
   for (let c = 0; c < clusters; c += 1) {
     const baseAngle = (c / clusters) * Math.PI * 2 + 0.35;
-    const radius = 68 + (c % 3) * 6;
-    const baseY = 12.5 + (c % 2) * 3.8;
+    const radius = 128 + (c % 3) * 12;
+    const baseY = 22.0 + (c % 2) * 5.8;
     for (let p = 0; p < 6 && idx < puffCount; p += 1) {
       const ang = baseAngle + (p - 2.5) * 0.048;
-      const py = baseY + (p === 2 || p === 3 ? 2.6 : p === 1 || p === 4 ? 1.1 : -0.4);
-      const sx = 5.6 - Math.abs(p - 2.5) * 0.7;
-      const sy = 3.3 + (p === 2 ? 1.4 : 0.3);
+      const py = baseY + (p === 2 || p === 3 ? 4.2 : p === 1 || p === 4 ? 1.8 : -0.6);
+      const sx = 9.6 - Math.abs(p - 2.5) * 1.1;
+      const sy = 5.4 + (p === 2 ? 2.2 : 0.6);
       dummy.position.set(Math.cos(ang) * radius, py, Math.sin(ang) * radius);
       dummy.scale.set(sx, sy, sx * 0.75);
       dummy.lookAt(0, py, 0);
@@ -534,19 +534,37 @@ export class WindSpiritOrbsManager {
     cvs.height = 96;
     const ctx = cvs.getContext("2d");
     if (!ctx) return null;
-    ctx.fillStyle = "rgba(20, 15, 10, 0.88)";
-    ctx.strokeStyle = "#fde047";
+    const pGrad = ctx.createLinearGradient(20, 12, 396, 84);
+    pGrad.addColorStop(0, "#f5e4be");
+    pGrad.addColorStop(0.5, "#fcf3dc");
+    pGrad.addColorStop(1, "#e8cda0");
+    ctx.fillStyle = pGrad;
+    ctx.strokeStyle = "#422512";
     ctx.lineWidth = 4;
+    ctx.fillRect(22, 14, 372, 68);
+    ctx.strokeRect(22, 14, 372, 68);
+    ctx.strokeStyle = "#b48335";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(28, 20, 360, 56);
+    for (const rx of [8, 394]) {
+      ctx.fillStyle = "#5c351c";
+      ctx.fillRect(rx, 8, 14, 80);
+      ctx.strokeStyle = "#29160b";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(rx, 8, 14, 80);
+      ctx.fillStyle = "#d9a84e";
+      ctx.fillRect(rx - 1, 8, 16, 9);
+      ctx.fillRect(rx - 1, 79, 16, 9);
+    }
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(8, 10, 400, 76, 38);
-    else ctx.rect(8, 10, 400, 76);
+    ctx.arc(374, 68, 9, 0, Math.PI * 2);
+    ctx.fillStyle = "#b91c1c";
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#fef9c3";
-    ctx.font = 'bold 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = "#2c1608";
+    ctx.font = 'bold 26px "STKaiti", "Kaiti SC", "PingFang SC", serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(label).slice(0, 20), 208, 49);
+    ctx.fillText(String(label).slice(0, 19), 206, 49);
     const tex = new this.THREE.CanvasTexture(cvs);
     tex.colorSpace = this.THREE.SRGBColorSpace;
     tex.needsUpdate = true;
