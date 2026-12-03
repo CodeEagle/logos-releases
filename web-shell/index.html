@@ -387,11 +387,11 @@
       const btnMute = document.getElementById("btn-mute");
       const btnQuality = document.getElementById("btn-quality");
       const btnExportSave = document.getElementById("btn-export-save");
-      const IS_MOBILE_SHELL = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 840 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""));
-      if (IS_MOBILE_SHELL) {
-        const cappedHudDpr = Math.min(2, window.devicePixelRatio || 1);
-        window.__pocketBrowserDevicePixelRatio = () => cappedHudDpr;
-        try { Object.defineProperty(window, "devicePixelRatio", { get: () => cappedHudDpr, configurable: true }); } catch {}
+      const RAW_DEVICE_DPR = Math.max(1, window.devicePixelRatio || 1);
+      window.__logosRawDeviceDpr = RAW_DEVICE_DPR;
+      const IS_MOBILE_SHELL = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""));
+      if (IS_MOBILE_SHELL && RAW_DEVICE_DPR > 2.25) {
+        window.__pocketBrowserDevicePixelRatio = () => 2.25;
       }
       const btnImportSave = document.getElementById("btn-import-save");
       const saveImportInput = document.getElementById("save-import-input");

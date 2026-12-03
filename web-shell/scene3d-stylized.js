@@ -36,8 +36,9 @@ export function createToonRampTexture(THREE) {
 }
 
 export class StylizedMaterialPool {
-  constructor(THREE) {
+  constructor(THREE, maxAnisotropy = 8) {
     this.THREE = THREE;
+    this.maxAnisotropy = maxAnisotropy;
     this.rampTex = createToonRampTexture(THREE);
     this.cache = new Map();
     this.uniforms = {
@@ -101,6 +102,9 @@ export class StylizedMaterialPool {
     if (hit) return hit;
 
     const { THREE, uniforms } = this;
+    if (srcMat.map && this.maxAnisotropy > 1) {
+      srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);
+    }
     const toon = new THREE.MeshToonMaterial({
       color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
       map: worldMap ? null : srcMat.map || null,
@@ -215,8 +219,8 @@ export class StylizedMaterialPool {
           float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
           watercolorRgb = mix(vec3(wcGray), watercolorRgb, uSaturation);
           float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
-          float aerialMist = smoothstep(uMistRadius * 0.72, uMistRadius * 1.04, chunkDist);
-          watercolorRgb = mix(watercolorRgb, uMistColor, aerialMist * 0.78);
+          float aerialMist = smoothstep(uMistRadius * 0.92, uMistRadius * 1.38, chunkDist);
+          watercolorRgb = mix(watercolorRgb, uMistColor, aerialMist * 0.36);
           outgoingLight = mix(outgoingLight, watercolorRgb + totalEmissiveRadiance, uStylizedMix);
           #include <opaque_fragment>
           `,

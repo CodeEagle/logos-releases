@@ -236,8 +236,17 @@ sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", bu
 globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
 assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
 
-// 4. 校验所有 web-shell 模块 <= 1000 行，且含移动端双指缩放 calcPinchSpan 逻辑
+// 4. 校验所有 web-shell 模块 <= 1000 行，含双指缩放与原生 Retina 抗锯齿超清门禁（严禁锁死 0.92x/1.2x 低清 DPR）
 assert.match(indexHtml, /calcPinchSpan/, "index.html should support two-finger pinch-to-zoom on 3D viewport");
+assert.doesNotMatch(
+  indexHtml,
+  /Object\.defineProperty\(window,\s*"devicePixelRatio"/,
+  "index.html must never globally clobber window.devicePixelRatio and starve WebGL of Retina DPR",
+);
+const engineSrc = readFileSync(`${rootDir}/web-shell/scene3d-engine.js`, "utf8");
+assert.match(engineSrc, /antialias:\s*true/, "scene3d-engine.js must enable MSAA antialias for crisp edges");
+assert.match(engineSrc, /getMaxAnisotropy/, "scene3d-engine.js must enable anisotropic texture filtering");
+assert.doesNotMatch(engineSrc, /\?\s*0\.92\b/, "scene3d-engine.js must never drop DPR to blurry 0.92x");
 for (const sf of [
   "index.html",
   "virtual-stick.js",

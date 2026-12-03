@@ -55,16 +55,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const { THREE, GLTFLoader, SkeletonUtils } = await loadThreeModules(rev);
   const isMobile = Boolean(
     window.matchMedia?.("(pointer: coarse)")?.matches ||
-      window.innerWidth <= 840 ||
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
+  const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
   const maxNativeDpr = isMobile
-    ? Math.min(1.2, window.devicePixelRatio || 1)
-    : Math.min(1.6, window.devicePixelRatio || 1);
+    ? Math.min(2.0, rawDeviceDpr)
+    : Math.min(2.5, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: !isMobile,
+    antialias: true,
     alpha: false,
     powerPreference: "high-performance",
   });
@@ -74,15 +74,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6ec9f7);
-  scene.fog = new THREE.FogExp2(0xdbeafe, 0.0058);
+  scene.fog = new THREE.FogExp2(0xdcf4ff, 0.0022);
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 135);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 145);
   camera.position.set(0, 6.5, 17);
 
-  const matPool = new StylizedMaterialPool(THREE);
+  const matPool = new StylizedMaterialPool(THREE, maxAniso);
   const skyAndClouds = createSkyAndClouds(THREE);
   scene.add(skyAndClouds.group);
 
@@ -92,19 +93,19 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunLight = new THREE.DirectionalLight(0xfff6dc, 2.38);
   sunLight.position.set(-14, 24, 15);
   sunLight.castShadow = !isMobile;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 68;
   sunLight.shadow.camera.left = -24;
   sunLight.shadow.camera.right = 24;
   sunLight.shadow.camera.top = 24;
   sunLight.shadow.camera.bottom = -24;
-  sunLight.shadow.bias = -0.0006;
+  sunLight.shadow.bias = -0.0004;
   scene.add(sunLight);
 
-  const walnutTex = createWalnutWoodTexture(THREE);
-  const cobbleTex = createCobblestoneTextures(THREE);
-  const runeTex = createArenaRuneTexture(THREE);
+  const walnutTex = createWalnutWoodTexture(THREE, maxAniso);
+  const cobbleTex = createCobblestoneTextures(THREE, maxAniso);
+  const runeTex = createArenaRuneTexture(THREE, maxAniso);
   const glowTex = createSoftGlowTexture(THREE);
   const contactShadowTex = createContactShadowTexture(THREE);
 
@@ -426,6 +427,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   let fpsFrameCount = 0;
   let fpsWindowStart = performance.now();
+  const bootGraceUntil = fpsWindowStart + 6500;
+  let lowFpsStreak = 0;
+  let highFpsStreak = 0;
   let measuredFps = 60;
   let measuredDrawCalls = 0;
   let qualityMode = "auto";
@@ -442,15 +446,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const key = `${eff}_${artStyle}`;
     if (key === currentPerfTier) return;
     currentPerfTier = key;
-    const useShadows = eff === "high";
+    const useShadows = eff === "high" && (!isMobile || qualityMode === "high");
     const targetDpr =
       eff === "eco"
-        ? isMobile
-          ? 0.92
-          : 1.0
-        : eff === "mobile"
-          ? maxNativeDpr
-          : Math.min(1.6, window.devicePixelRatio || 1);
+        ? Math.min(1.5, rawDeviceDpr)
+        : qualityMode === "high"
+          ? Math.min(3.0, rawDeviceDpr)
+          : maxNativeDpr;
     renderer.setPixelRatio(targetDpr);
     renderer.shadowMap.enabled = useShadows;
     sunLight.castShadow = useShadows;
@@ -731,9 +733,27 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       measuredFps = Math.min(120, Math.max(1, Math.round((fpsFrameCount * 1000) / elapsedMs)));
       fpsFrameCount = 0;
       fpsWindowStart = now;
-      if (qualityMode === "auto" && measuredFps < 42 && !adaptiveEco) {
-        adaptiveEco = true;
-        applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+      if (qualityMode === "auto" && now > bootGraceUntil) {
+        if (measuredFps < 26) {
+          lowFpsStreak += 1;
+          highFpsStreak = 0;
+          if (lowFpsStreak >= 4 && !adaptiveEco) {
+            adaptiveEco = true;
+            applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+          }
+        } else if (measuredFps >= 50) {
+          lowFpsStreak = 0;
+          if (adaptiveEco) {
+            highFpsStreak += 1;
+            if (highFpsStreak >= 3) {
+              adaptiveEco = false;
+              highFpsStreak = 0;
+              applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+            }
+          }
+        } else {
+          lowFpsStreak = 0;
+        }
       }
     }
   }
