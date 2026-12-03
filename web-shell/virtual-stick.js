@@ -1,9 +1,9 @@
 /**
- * 言灵大陆 · 原生主机级左下角半透触控虚拟摇杆 + 疾风冲刺按钮 (`web-shell/virtual-stick.js`)
+ * 言灵大陆 · 原生主机级左下角半透触控虚拟摇杆 + 疾风冲刺与跳跃按钮 (`web-shell/virtual-stick.js`)
  *
- * 仅在 `stageMode === "town"` 且无底部拼铸抽屉遮挡时平滑显现，
- * 同时支持多点触控拇指连续拖拽（PointerEvent + TouchEvent 双通道兜底，滑出圆盘外仍持续跟随）
- * 与桌面鼠标模拟输入 (`[-1, 1]`)，与右半屏单指旋转镜头、3D 点地寻路及键盘 `WASD` 无缝共存。
+ * 仅在 `stageMode === "town"` 且无底部对话抽屉遮挡时平滑显现，
+ * 支持多点触控拇指连续拖拽（PointerEvent + TouchEvent 双通道兜底，滑出圆盘外仍持续跟随）、
+ * 疾行锁定 (`⚡疾`) 与一键腾空跳跃 (`🪽跳`)，与右半屏单指旋转镜头、3D 点地寻路及键盘 `WASD/Space` 无缝共存。
  */
 
 export function createVirtualStickController(stageWrap) {
@@ -78,13 +78,16 @@ export function createVirtualStickController(stageWrap) {
       #vstick-pad.dragging #vstick-knob {
         transition: none;
       }
-      #vstick-sprint {
+      .vstick-btn-col {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #vstick-sprint, #vstick-jump {
         appearance: none;
         width: 46px;
         height: 46px;
         border-radius: 50%;
-        background: rgba(20, 48, 34, 0.82);
-        border: 1.6px solid rgba(110, 231, 183, 0.78);
         color: #ecfdf5;
         font-size: 11px;
         font-weight: 700;
@@ -94,10 +97,23 @@ export function createVirtualStickController(stageWrap) {
         -webkit-user-select: none;
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
       }
+      #vstick-sprint {
+        background: rgba(20, 48, 34, 0.82);
+        border: 1.6px solid rgba(110, 231, 183, 0.78);
+      }
       #vstick-sprint.active {
         background: rgba(5, 150, 105, 0.94);
         border-color: #fef08a;
         color: #fef9c3;
+      }
+      #vstick-jump {
+        background: rgba(30, 58, 138, 0.84);
+        border: 1.6px solid rgba(147, 197, 253, 0.85);
+        color: #eff6ff;
+      }
+      #vstick-jump:active {
+        background: rgba(37, 99, 235, 0.95);
+        border-color: #fef08a;
       }
       @media (max-width: 640px) {
         #virtual-stick-root {
@@ -113,13 +129,17 @@ export function createVirtualStickController(stageWrap) {
     <div id="vstick-pad" aria-label="漫游摇杆">
       <div id="vstick-knob"></div>
     </div>
-    <button id="vstick-sprint" type="button" title="按住或切换疾行">⚡疾</button>
+    <div class="vstick-btn-col">
+      <button id="vstick-jump" type="button" title="腾空跳跃 (Space)">🪽跳</button>
+      <button id="vstick-sprint" type="button" title="按住或切换疾行">⚡疾</button>
+    </div>
   `;
   stageWrap.appendChild(root);
 
   const pad = root.querySelector("#vstick-pad");
   const knob = root.querySelector("#vstick-knob");
   const sprintBtn = root.querySelector("#vstick-sprint");
+  const jumpBtn = root.querySelector("#vstick-jump");
 
   let activePointerId = null;
   let activeTouchId = null;
@@ -127,6 +147,7 @@ export function createVirtualStickController(stageWrap) {
   let stickZ = 0;
   let sprintLatched = false;
   let sprintHeld = false;
+  let pendingJump = false;
 
   const MAX_RADIUS = 32;
 
@@ -185,7 +206,6 @@ export function createVirtualStickController(stageWrap) {
   window.addEventListener("pointerup", onWindowPointerEnd);
   window.addEventListener("pointercancel", onWindowPointerEnd);
 
-  // iOS Safari / 移动端 WebView 原生 TouchEvent 双重保障与防边缘滑动手势穿透
   pad.addEventListener(
     "touchstart",
     (ev) => {
@@ -257,12 +277,34 @@ export function createVirtualStickController(stageWrap) {
   window.addEventListener("pointercancel", endSprint);
   window.addEventListener("touchend", endSprint);
 
+  if (jumpBtn) {
+    jumpBtn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      pendingJump = true;
+    });
+    jumpBtn.addEventListener(
+      "touchstart",
+      (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        pendingJump = true;
+      },
+      { passive: false },
+    );
+  }
+
   return {
     setVisible(show) {
       root.classList.toggle("visible", Boolean(show));
       if (!show && (activePointerId !== null || activeTouchId !== null)) {
         resetStick();
       }
+    },
+    consumeJump() {
+      const j = pendingJump;
+      pendingJump = false;
+      return j;
     },
     readState() {
       return {

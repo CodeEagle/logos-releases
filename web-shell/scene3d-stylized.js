@@ -505,10 +505,11 @@ export class WindSpiritOrbsManager {
     this.clickableTargets = clickableTargets;
     this.glowTex = glowTex;
     this.nodes = new Map();
+    this.labelMatCache = new Map();
     this.sharedOrbGeo = new THREE.OctahedronGeometry(0.32, 1);
     this.sharedStripGeo = new THREE.PlaneGeometry(0.16, 0.58);
     this.sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 24);
-    this.sharedProxyGeo = new THREE.CylinderGeometry(0.56, 0.56, 1.55, 8);
+    this.sharedProxyGeo = new THREE.CylinderGeometry(0.68, 0.68, 1.85, 8);
     this.sharedProxyMat = new THREE.MeshBasicMaterial();
     this.bloomRing = new THREE.Mesh(
       new THREE.RingGeometry(0.4, 0.9, 32),
@@ -523,6 +524,35 @@ export class WindSpiritOrbsManager {
     this.bloomRing.rotation.x = -Math.PI / 2;
     this.bloomTimer = 0;
     parentGroup.add(this.bloomRing);
+  }
+
+  _getLabelMaterial(label) {
+    if (!label || typeof document === "undefined") return null;
+    if (this.labelMatCache.has(label)) return this.labelMatCache.get(label);
+    const cvs = document.createElement("canvas");
+    cvs.width = 416;
+    cvs.height = 96;
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "rgba(20, 15, 10, 0.88)";
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(8, 10, 400, 76, 38);
+    else ctx.rect(8, 10, 400, 76);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fef9c3";
+    ctx.font = 'bold 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(label).slice(0, 20), 208, 49);
+    const tex = new this.THREE.CanvasTexture(cvs);
+    tex.colorSpace = this.THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    const mat = new this.THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    this.labelMatCache.set(label, mat);
+    return mat;
   }
 
   sync(spirits) {
@@ -553,11 +583,22 @@ export class WindSpiritOrbsManager {
         root.add(strip);
 
         const proxyHit = new THREE.Mesh(this.sharedProxyGeo, this.sharedProxyMat);
-        proxyHit.position.y = -0.18;
+        proxyHit.position.y = 0.05;
         proxyHit.layers.set(1);
         proxyHit.userData = { spiritId: sp.id };
         this.clickableTargets.push(proxyHit);
         root.add(proxyHit);
+
+        let labelSprite = null;
+        const lmat = this._getLabelMaterial(sp.label);
+        if (lmat) {
+          labelSprite = new THREE.Sprite(lmat);
+          labelSprite.position.y = 0.78;
+          labelSprite.scale.set(2.35, 0.54, 1);
+          labelSprite.userData = { spiritId: sp.id };
+          this.clickableTargets.push(labelSprite);
+          root.add(labelSprite);
+        }
 
         const halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -580,7 +621,7 @@ export class WindSpiritOrbsManager {
         this.parentGroup.add(groundRing);
 
         this.parentGroup.add(root);
-        entry = { root, core, strip, halo, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: false };
+        entry = { root, core, strip, halo, labelSprite, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: false };
         this.nodes.set(sp.id, entry);
       }
       entry.root.visible = true;
@@ -589,6 +630,13 @@ export class WindSpiritOrbsManager {
       entry.root.scale.setScalar(scale);
       entry.core.material.opacity = entry.collected ? 0.32 : 0.96;
       entry.halo.material.opacity = entry.collected ? 0.22 : 0.82;
+      if (entry.labelSprite) {
+        if (sp.label) {
+          const lmat = this._getLabelMaterial(sp.label);
+          if (lmat) entry.labelSprite.material = lmat;
+        }
+        entry.labelSprite.visible = !entry.collected;
+      }
       entry.groundRing.visible = !entry.collected;
     }
 

@@ -1,12 +1,12 @@
 /**
- * 言灵大陆 · Three.js WebGL2 原生 Retina、PMREM 天光湿路、半分辨率辉光与并行着色器预编译主引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 原生 Retina、PMREM 天光湿路、半分辨率辉光、单语引路与并行着色器预编译主引擎 (`web-shell/scene3d-engine.js`)
  *
- * V3.0 五步次世代光影与极速性能全栈升级：
+ * V4.0 + V3.0 全栈特性：
  * 1. **PMREM 天光环境反射 + 程序化石板/草甸凹凸法线与雨夜水洼倒影**；
  * 2. **WebGL2 MSAA 半分辨率双迭代 Kawase 高光辉光与 ACES 色调后处理 (`scene3d-post.js`)**；
- * 3. **静态 `.glb` 同材质预合并 + Layer-1 零绘制开销包围柱代理拾取**（覆盖街区地标、石碑、风铃与全体 NPC）；
+ * 3. **静态 `.glb` 同材质预合并 + Layer-1 零绘制开销包围柱代理拾取**（覆盖街区地标、石碑、实物词卡与全体 NPC）；
  * 4. **外圈双层苍翠覆雪群山环、古引水石桥剪影与东西运河远帆景深包裹**；
- * 5. **启动阶段 `compileAsync` 并行着色器预热**，消除跑图新区块与切入演武台首帧微卡顿。
+ * 5. **地面流金引路光点、`Space` 空格键抛物线腾空跳跃与轻快漫游插值，以及 `compileAsync` 并行着色器预热**。
  */
 
 import {
@@ -192,6 +192,24 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   townGroup.add(walkTargetRing);
   let walkTargetTimer = 0;
 
+  const guideDotGeo = new THREE.RingGeometry(0.14, 0.28, 16);
+  const guideTrailDots = Array.from({ length: 7 }, () => {
+    const dot = new THREE.Mesh(
+      guideDotGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    dot.rotation.x = -Math.PI / 2;
+    dot.visible = false;
+    townGroup.add(dot);
+    return dot;
+  });
+
   const loader = new GLTFLoader();
   const glbPromiseCache = new Map();
   const charProtos = new Map();
@@ -370,6 +388,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const keysDown = new Set();
   const pendingInput = {
+    jump: false,
     cameraYawDelta: 0,
     cameraPitchDelta: 0,
     cameraZoomDelta: 0,
@@ -391,14 +410,19 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     if (isTypingInDomInput()) return;
     audioEngine?.unlock?.();
     const k = ev.key.toLowerCase();
+    const isSpace = k === " " || ev.code === "Space";
+    if (isSpace) ev.preventDefault();
     keysDown.add(k);
     if (latestSnapshot?.stageMode === "combat") {
       if (k === "j") pendingInput.combatAction = "attack";
       else if (k === "k") pendingInput.combatAction = "parry";
-      else if (k === " ") pendingInput.combatAction = "jump";
+      else if (isSpace) pendingInput.combatAction = "jump";
       else if (k === "l") pendingInput.combatAction = "roll";
       else if (k === "u") pendingInput.combatAction = "block";
       else if (k === "i") pendingInput.combatAction = "ultimate";
+    } else if (latestSnapshot?.stageMode === "town" && isSpace) {
+      pendingInput.jump = true;
+      audioEngine?.playStepTarget?.();
     }
   });
 
@@ -722,13 +746,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       }
 
       if (townPlayerActor) {
-        townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.25);
+        townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.34);
         townPlayerActor.group.rotation.y = townPlayerTargetYaw;
         townPlayerActor.update(rawDt);
         matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
         playerFlowHalo.position.set(
           townPlayerActor.group.position.x,
-          townPlayerActor.group.position.y + 0.04,
+          Math.max(0.04, townPlayerActor.group.position.y * 0.12 + 0.04),
           townPlayerActor.group.position.z,
         );
       } else {
@@ -750,6 +774,41 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       }
 
       const t = latestSnapshot?.town;
+      const gx = t?.guideTargetX;
+      const gz = t?.guideTargetZ;
+      const showTrail =
+        latestSnapshot?.stageMode === "town" &&
+        typeof gx === "number" &&
+        typeof gz === "number" &&
+        Math.hypot(gx - px, gz - pz) > 1.8;
+      const crossRiver = showTrail && pz * gz < -4;
+      for (let i = 0; i < guideTrailDots.length; i += 1) {
+        const dot = guideTrailDots[i];
+        if (!showTrail) {
+          dot.visible = false;
+          continue;
+        }
+        const u = ((i + ((nowSec * 1.15) % 1)) / guideTrailDots.length);
+        let dx = px + (gx - px) * u;
+        let dz = pz + (gz - pz) * u;
+        if (crossRiver) {
+          if (u < 0.5) {
+            const h = u * 2;
+            dx = px * (1 - h);
+            dz = pz * (1 - h);
+          } else {
+            const h = (u - 0.5) * 2;
+            dx = gx * h;
+            dz = gz * h;
+          }
+        }
+        const bridgeArc = Math.abs(dx) < 3.4 && Math.abs(dz) < 4.2 ? Math.cos((dz / 4.2) * (Math.PI * 0.5)) * 0.62 : 0;
+        dot.visible = true;
+        dot.position.set(dx, 0.08 + bridgeArc, dz);
+        dot.scale.setScalar(0.82 + Math.sin(u * Math.PI) * 0.45);
+        dot.material.opacity = Math.sin(u * Math.PI) * 0.72;
+      }
+
       if (latestSnapshot?.stageMode === "diorama") {
         const orbit = now * 0.00016 + 0.38;
         tmpCamGoal.set(Math.sin(orbit) * 19.2, 8.8, Math.cos(orbit) * 19.2 + 2.2);
@@ -884,6 +943,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         moveX,
         moveZ,
         sprint: keysDown.has("shift"),
+        jump: Boolean(pendingInput.jump),
         cameraYawDelta: pendingInput.cameraYawDelta,
         cameraPitchDelta: pendingInput.cameraPitchDelta,
         cameraZoomDelta: pendingInput.cameraZoomDelta,
@@ -900,6 +960,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         fps: measuredFps,
         drawCalls: measuredDrawCalls,
       };
+      pendingInput.jump = false;
       pendingInput.cameraYawDelta = 0;
       pendingInput.cameraPitchDelta = 0;
       pendingInput.cameraZoomDelta = 0;

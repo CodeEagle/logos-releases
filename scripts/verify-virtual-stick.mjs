@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 移动端虚拟摇杆、`#stage-wrap` 捕获层零冲突及 V3.0 渲染合批门禁 (`scripts/verify-virtual-stick.mjs`)
+ * 移动端虚拟摇杆、触屏跳跃、`#stage-wrap` 捕获层零冲突及 V4.0/V3.0 全栈门禁 (`scripts/verify-virtual-stick.mjs`)
  *
  * 验证：
  * 1. `web-shell/index.html` 在 `#stage-wrap` 捕获阶段放行 `#virtual-stick-root`，绝不吞掉摇杆触控；
- * 2. `createVirtualStickController` 支持 `PointerEvent` 与 `TouchEvent`（含滑出圆盘继续追踪、满推自动疾跑、松手归零）；
+ * 2. `createVirtualStickController` 支持 `PointerEvent`、`TouchEvent` 与 `consumeJump()` 跳跃单脉冲；
  * 3. 左手拇指按住摇杆移动的同时，右手拇指仍可在 3D 透明视口独立旋转镜头，互不串扰；
- * 4. V3.0 全栈次世代光影（PMREM 天光、Sobel 湿路法线、MSAA 半分辨率辉光、静态网格预合并、Layer-1 代理拾取、`compileAsync`）与 `<= 1000` 行上限全部通过。
+ * 4. V4.0 空格键跳跃/金色引路光点与 V3.0 次世代光影/合批及 `<= 1000` 行上限全部通过。
  */
 
 import assert from "node:assert/strict";
@@ -70,11 +70,14 @@ class FakeElement {
     this._innerHTML = String(val);
     const pad = new FakeElement("div", "vstick-pad");
     const knob = new FakeElement("div", "vstick-knob");
+    const jump = new FakeElement("button", "vstick-jump");
     const sprint = new FakeElement("button", "vstick-sprint");
+    jump._rect = { left: 114, top: 670, width: 46, height: 46 };
     sprint._rect = { left: 114, top: 724, width: 46, height: 46 };
     pad.appendChild(knob);
-    this.children = [pad, sprint];
+    this.children = [pad, jump, sprint];
     pad.parentElement = this;
+    jump.parentElement = this;
     sprint.parentElement = this;
   }
   appendChild(child) {
@@ -197,6 +200,7 @@ controller.setVisible(true);
 const stickRoot = stageWrap.querySelector("#virtual-stick-root");
 const pad = stageWrap.querySelector("#vstick-pad");
 const sprintBtn = stageWrap.querySelector("#vstick-sprint");
+const jumpBtn = stageWrap.querySelector("#vstick-jump");
 assert.equal(stickRoot.classList.contains("visible"), true);
 
 // 1. 模拟手指按下摇杆中心偏上并拖出圆盘外（PointerEvent 通道）
@@ -221,7 +225,7 @@ assert.equal(controller.readState().moveZ, -1, "releasing right-hand pointer mus
 globalThis.window.dispatch({ type: "pointerup", pointerId: 7, clientX: 59, clientY: 610 });
 assert.deepEqual(controller.readState(), { moveX: 0, moveZ: 0, sprint: false });
 
-// 3. 模拟纯 TouchEvent 通道（旧版 WebView 兜底）与疾跑锁定键
+// 3. 模拟纯 TouchEvent 通道（旧版 WebView 兜底）、疾跑锁定与跳跃单脉冲
 pad.dispatch({
   type: "touchstart",
   changedTouches: [{ identifier: 3, clientX: 91, clientY: 725 }],
@@ -237,7 +241,12 @@ sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", bu
 globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
 assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
 
-// 4. 校验所有 web-shell 模块 <= 1000 行，含原生 Retina 超清与 V3.0 次世代光影/合批门禁
+assert.equal(controller.consumeJump(), false);
+jumpBtn.dispatch({ type: "pointerdown", pointerId: 10, pointerType: "touch", button: 0 });
+assert.equal(controller.consumeJump(), true, "tapping jump button should queue one jump impulse");
+assert.equal(controller.consumeJump(), false, "consumeJump must clear queued jump after one read");
+
+// 4. 校验所有 web-shell 模块 <= 1000 行，含原生 Retina 超清与 V4.0/V3.0 全栈门禁
 assert.match(indexHtml, /calcPinchSpan/, "index.html should support two-finger pinch-to-zoom on 3D viewport");
 assert.doesNotMatch(
   indexHtml,
@@ -258,6 +267,9 @@ assert.match(engineSrc, /createLogosPostProcessor/, "scene3d-engine.js must wire
 assert.match(engineSrc, /bakeSkyPmremEnvironment/, "scene3d-engine.js must bake PMREM sky environment");
 assert.match(engineSrc, /raycaster\.layers\.enable\(1\)/, "scene3d-engine.js must enable Layer-1 proxy picking");
 assert.match(engineSrc, /compileAsync/, "scene3d-engine.js must prewarm shaders via compileAsync");
+assert.match(engineSrc, /pendingInput\.jump\s*=\s*true/, "scene3d-engine.js must trigger town jump on Spacebar");
+assert.match(engineSrc, /guideTrailDots/, "scene3d-engine.js must render 3D golden guidance trail");
+assert.match(indexHtml, /consumeJump/, "index.html must forward virtual-stick jump signal");
 assert.match(postSrc, /createLogosPostProcessor/, "scene3d-post.js must export createLogosPostProcessor");
 assert.match(matSrc, /buildSeamlessNormalAndWetnessMap/, "scene3d-materials.js must build procedural normal+wetness map");
 assert.match(actorsSrc, /bakeAndGroupGeometries/, "scene3d-actors.js must pre-merge static GLB geometries");
@@ -309,4 +321,4 @@ try {
   if (err?.code !== "ENOENT") throw err;
 }
 
-console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb + V3.0 pipeline verified!");
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + V4.0/V3.0 pipeline verified!");
