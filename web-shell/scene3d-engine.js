@@ -35,9 +35,11 @@ import {
   DiurnalAtmosphereBlender,
   SharedFireflyKit,
   SharedWarmWindowKit,
+  createGpuPetalBreeze,
   createGpuRainCurtain,
   createGpuSnowfall,
   createSoaringBirds,
+  createSunbeamShafts,
 } from "./scene3d-weather.js";
 
 async function loadThreeModules(rev = "1") {
@@ -201,7 +203,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const rainCurtain = createGpuRainCurtain(THREE, isMobile ? 110 : 260);
   const snowfall = createGpuSnowfall(THREE, isMobile ? 96 : 220);
   const soaringBirds = createSoaringBirds(THREE, isMobile ? 5 : 7);
-  townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh);
+  const petalBreeze = createGpuPetalBreeze(THREE, isMobile ? 56 : 96);
+  const sunbeamShafts = createSunbeamShafts(THREE);
+  townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh);
 
   const townscape = createTownscapeInfrastructure({
     THREE,
@@ -254,7 +258,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
-  const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex);
+  const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex, stoneMaterial, matPool);
   const atmosphereRefs = {
     skyAndClouds,
     sceneFog: scene.fog,
@@ -601,6 +605,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       rainCurtain.mesh.visible = false;
       snowfall.mesh.visible = false;
       soaringBirds.mesh.visible = false;
+      petalBreeze.mesh.visible = false;
+      sunbeamShafts.mesh.visible = false;
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
       matPool.uniforms.uMistRadius.value = 38.0;
       combatStage.step(rawDt, now, nowSec, tmpCamGoal, tmpLookGoal);
@@ -627,13 +633,23 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       );
       rainCurtain.update(nowSec, atmosphereBlender.rainIntensity, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
       snowfall.update(nowSec, atmosphereBlender.snowAmount, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
-      const showBirds =
+      const clearDayOrDusk =
         !isEco &&
         currentArtStyle !== "miniature_pbr" &&
-        atmosphereBlender.rainIntensity < 0.25 &&
-        atmosphereBlender.snowAmount < 0.25 &&
-        atmosphereBlender.fireflyGlow < 0.5;
-      soaringBirds.update(nowSec, showBirds);
+        atmosphereBlender.rainIntensity < 0.22 &&
+        atmosphereBlender.snowAmount < 0.22 &&
+        atmosphereBlender.fireflyGlow < 0.48;
+      soaringBirds.update(nowSec, clearDayOrDusk);
+      petalBreeze.update(
+        nowSec,
+        rawDt,
+        clearDayOrDusk,
+        latestSnapshot?.town?.activeDistrictId || "well_plaza",
+        townPlayerTargetPos.x,
+        townPlayerTargetPos.z,
+      );
+      const isDuskMood = currentArtStyle === "twilight_anime" || Boolean(atmosphereBlender.target?.isDusk);
+      sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.13 : 0.095, isDuskMood);
 
       spiritOrbs.update(nowSec, rawDt);
       mysteryAltars.update(nowSec, rawDt);

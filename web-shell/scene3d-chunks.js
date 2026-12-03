@@ -745,15 +745,26 @@ export class ChunkedWorldStreamer {
 }
 
 export class MysteryAltarsManager {
-  constructor(THREE, parentGroup, clickableTargets, glowTex) {
+  constructor(THREE, parentGroup, clickableTargets, glowTex, stoneMaterial = null, matPool = null) {
     this.THREE = THREE;
     this.parentGroup = parentGroup;
     this.clickableTargets = clickableTargets;
     this.glowTex = glowTex;
     this.nodes = new Map();
-    this.pillarGeo = new THREE.CylinderGeometry(0.28, 0.38, 1.15, 6);
-    this.crystalGeo = new THREE.OctahedronGeometry(0.34, 0);
-    this.ringGeo = new THREE.RingGeometry(0.62, 0.84, 24);
+    this.plinthGeo = new THREE.CylinderGeometry(0.56, 0.68, 0.24, 8);
+    this.pillarGeo = new THREE.CylinderGeometry(0.28, 0.38, 1.12, 8);
+    this.collarGeo = new THREE.TorusGeometry(0.32, 0.055, 6, 16);
+    this.crystalGeo = new THREE.OctahedronGeometry(0.35, 0);
+    this.satGeo = new THREE.OctahedronGeometry(0.1, 0);
+    this.ringGeo = new THREE.RingGeometry(0.64, 0.88, 28);
+    this.pedestalMat =
+      stoneMaterial ||
+      (matPool
+        ? matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xd6cab4 }))
+        : new THREE.MeshBasicMaterial({ color: 0x64748b }));
+    this.goldMat = matPool
+      ? matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xeab308 }))
+      : new THREE.MeshBasicMaterial({ color: 0xeab308 });
     this.awakenWave = new THREE.Mesh(
       new THREE.RingGeometry(0.5, 1.1, 36),
       new THREE.MeshBasicMaterial({
@@ -780,21 +791,39 @@ export class MysteryAltarsManager {
         const root = new THREE.Group();
         root.position.set(m.x, 0, m.z);
 
-        const base = new THREE.Mesh(
-          this.pillarGeo,
-          new THREE.MeshBasicMaterial({ color: 0x475569 }),
-        );
-        base.position.y = 0.58;
+        const plinth = new THREE.Mesh(this.plinthGeo, this.pedestalMat);
+        plinth.position.y = 0.12;
+        plinth.userData = { mysteryId: m.id };
+        this.clickableTargets.push(plinth);
+        root.add(plinth);
+
+        const base = new THREE.Mesh(this.pillarGeo, this.pedestalMat);
+        base.position.y = 0.72;
         base.userData = { mysteryId: m.id };
         this.clickableTargets.push(base);
         root.add(base);
 
+        const collar = new THREE.Mesh(this.collarGeo, this.goldMat);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = 1.24;
+        root.add(collar);
+
         const crystalMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
         const crystal = new THREE.Mesh(this.crystalGeo, crystalMat);
-        crystal.position.y = 1.55;
+        crystal.position.y = 1.68;
         crystal.userData = { mysteryId: m.id };
         this.clickableTargets.push(crystal);
         root.add(crystal);
+
+        const orbitGroup = new THREE.Group();
+        orbitGroup.position.y = 1.68;
+        for (let s = 0; s < 3; s += 1) {
+          const ang = (s / 3) * Math.PI * 2;
+          const sat = new THREE.Mesh(this.satGeo, crystalMat);
+          sat.position.set(Math.cos(ang) * 0.56, (s - 1) * 0.08, Math.sin(ang) * 0.56);
+          orbitGroup.add(sat);
+        }
+        root.add(orbitGroup);
 
         const glow = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -805,8 +834,8 @@ export class MysteryAltarsManager {
             blending: THREE.AdditiveBlending,
           }),
         );
-        glow.position.y = 1.55;
-        glow.scale.setScalar(1.65);
+        glow.position.y = 1.68;
+        glow.scale.setScalar(1.72);
         root.add(glow);
 
         const ringMat = new THREE.MeshBasicMaterial({
@@ -821,7 +850,7 @@ export class MysteryAltarsManager {
         root.add(ring);
 
         this.parentGroup.add(root);
-        node = { root, crystal, crystalMat, glow, ring, ringMat, solved: false };
+        node = { root, crystal, crystalMat, orbitGroup, glow, ring, ringMat, solved: false };
         this.nodes.set(m.id, node);
       }
       node.root.visible = true;
@@ -829,7 +858,7 @@ export class MysteryAltarsManager {
       const col = node.solved ? 0xfacc15 : 0x38bdf8;
       node.crystalMat.color.setHex(col);
       node.glow.material.color.setHex(col);
-      node.glow.material.opacity = node.solved ? 0.42 : 0.88;
+      node.glow.material.opacity = node.solved ? 0.48 : 0.88;
       node.ringMat.color.setHex(node.solved ? 0x34d399 : 0x38bdf8);
     }
 
@@ -848,8 +877,11 @@ export class MysteryAltarsManager {
   update(nowSec, dt) {
     for (const node of this.nodes.values()) {
       if (!node.root.visible) continue;
-      node.crystal.position.y = 1.52 + Math.sin(nowSec * 2.2 + node.root.position.x) * 0.12;
+      const bob = 1.66 + Math.sin(nowSec * 2.2 + node.root.position.x) * 0.12;
+      node.crystal.position.y = bob;
+      node.orbitGroup.position.y = bob;
       node.crystal.rotation.y = nowSec * (node.solved ? 0.8 : 1.8);
+      node.orbitGroup.rotation.y = -nowSec * (node.solved ? 1.1 : 2.3);
       node.ring.rotation.z = -nowSec * 0.7;
     }
     if (this.waveTimer > 0) {

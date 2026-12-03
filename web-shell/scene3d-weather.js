@@ -785,3 +785,170 @@ export function createSoaringBirds(THREE, count = 7) {
     },
   };
 }
+
+const DISTRICT_PETAL_HEX = {
+  apothecary: 0xfbcfe8,
+  cathedral: 0xf9a8d4,
+  camp: 0xfde047,
+  outpost: 0xfef08a,
+  east_market: 0xfdba74,
+  tavern: 0xfcd34d,
+};
+
+/** 四域微风落花与银杏飞叶 (`1` Draw Call, 纯 GPU 轨迹，随街区自动变换樱粉/银杏金/木棉暖橙/蒲公英绒白) */
+export function createGpuPetalBreeze(THREE, petalCount = 96) {
+  const positions = new Float32Array(petalCount * 3);
+  const seeds = new Float32Array(petalCount);
+  let rng = 20261218;
+  const rnd = () => {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+  for (let i = 0; i < petalCount; i += 1) {
+    positions[i * 3] = (rnd() - 0.5) * 26.0;
+    positions[i * 3 + 1] = rnd() * 9.5;
+    positions[i * 3 + 2] = (rnd() - 0.5) * 26.0;
+    seeds[i] = rnd();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+
+  const uniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: 0 },
+    uFocusPos: { value: new THREE.Vector3(0, 0, 9.5) },
+    uTint: { value: new THREE.Color(0xfef9c3) },
+  };
+  const tmpTint = new THREE.Color();
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform vec3 uFocusPos;
+      varying float vSpin;
+      void main() {
+        float ph = aSeed * 62.8318;
+        float spd = 0.62 + aSeed * 0.52;
+        float fall = fract((position.y - uTime * spd) / 9.5) * 9.5;
+        vec3 wp = vec3(
+          uFocusPos.x + position.x + sin(uTime * 0.85 + ph) * 1.45,
+          0.35 + fall,
+          uFocusPos.z + position.z + cos(uTime * 0.72 + ph) * 1.25
+        );
+        vSpin = uTime * (2.2 + aSeed * 2.0) + ph;
+        vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+        gl_PointSize = clamp((22.0 + aSeed * 12.0) / max(1.2, -mv.z), 2.5, 13.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTint;
+      uniform float uOpacity;
+      varying float vSpin;
+      void main() {
+        vec2 uv = gl_PointCoord - vec2(0.5);
+        float c = cos(vSpin);
+        float s = sin(vSpin);
+        vec2 rUv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c);
+        float ellipse = length(vec2(rUv.x * 1.65, rUv.y * 2.6));
+        if (ellipse > 0.5) discard;
+        float soft = smoothstep(0.5, 0.12, ellipse);
+        gl_FragColor = vec4(uTint, soft * uOpacity);
+      }
+    `,
+  });
+
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+
+  return {
+    mesh: points,
+    update(nowSec, dt, active, districtId, focusX, focusZ) {
+      points.visible = active;
+      if (!active) return;
+      uniforms.uTime.value = nowSec;
+      uniforms.uOpacity.value = 0.76;
+      uniforms.uFocusPos.value.set(focusX, 0, focusZ);
+      const hex = DISTRICT_PETAL_HEX[districtId] || 0xfef9c3;
+      uniforms.uTint.value.lerp(tmpTint.setHex(hex), Math.min(1, dt * 3.2));
+    },
+  };
+}
+
+/** 晴昼/暮色丁达尔体积斜射暖阳束 (`6` 道柔边光柱合批 `1` Draw Call，阴雨雪夜自动隐去) */
+export function createSunbeamShafts(THREE) {
+  const beamSpots = [
+    [0, 5.4, 0, 3.6, 11.5],
+    [-1.4, 5.2, 8.0, 3.2, 11.0],
+    [0, 5.5, 19.2, 3.5, 11.4],
+    [0, 5.6, -9.6, 3.4, 11.6],
+    [12.5, 5.1, 8.5, 2.9, 10.6],
+    [12.5, 5.1, -6.2, 2.8, 10.6],
+  ];
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const uniforms = {
+    uTime: { value: 0 },
+    uStrength: { value: 0 },
+    uBeamColor: { value: new THREE.Color(0xfff4cc) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        vUv = uv;
+        vPhase = float(gl_InstanceID) * 1.37;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uStrength;
+      uniform vec3 uBeamColor;
+      varying vec2 vUv;
+      varying float vPhase;
+      void main() {
+        float across = sin(vUv.x * 3.14159265);
+        float along = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.14, vUv.y);
+        float shimmer = 0.86 + 0.14 * sin(uTime * 0.9 + vPhase);
+        float alpha = pow(across, 2.2) * along * uStrength * shimmer;
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(uBeamColor, alpha);
+      }
+    `,
+  });
+
+  const inst = new THREE.InstancedMesh(geo, mat, beamSpots.length);
+  inst.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+  beamSpots.forEach(([bx, by, bz, bw, bh], i) => {
+    dummy.position.set(bx, by, bz);
+    dummy.rotation.set(-0.18, 0.42, -0.34);
+    dummy.scale.set(bw, bh, 1);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+
+  return {
+    mesh: inst,
+    update(nowSec, visible, strength = 0.11, isDusk = false) {
+      inst.visible = visible && strength > 0.01;
+      if (!inst.visible) return;
+      uniforms.uTime.value = nowSec;
+      uniforms.uStrength.value = strength;
+      uniforms.uBeamColor.value.setHex(isDusk ? 0xffcf87 : 0xfff6d6);
+    },
+  };
+}

@@ -542,7 +542,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 越肩双人剧场、天空演武要塞与炊烟踏尘典藏版 V2.7"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 四域飞花、晨昏光束与免打字丝滑剧场典藏版 V2.8"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
