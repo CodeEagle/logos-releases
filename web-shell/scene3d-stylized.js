@@ -91,7 +91,9 @@ export class StylizedMaterialPool {
     if (Array.isArray(srcMat)) {
       return srcMat.map((m) => this.getStylizedMaterial(m));
     }
-    const mapKey = srcMat.map ? srcMat.map.uuid : "nomap";
+    const worldMap = srcMat.userData?.worldMap || null;
+    const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
+    const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const colKey = srcMat.color ? srcMat.color.getHexString() : "ffffff";
     const key = `${mapKey}_${colKey}_${srcMat.transparent ? "t" : "o"}`;
     const hit = this.cache.get(key);
@@ -100,7 +102,7 @@ export class StylizedMaterialPool {
     const { THREE, uniforms } = this;
     const toon = new THREE.MeshToonMaterial({
       color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
-      map: srcMat.map || null,
+      map: worldMap ? null : srcMat.map || null,
       gradientMap: this.rampTex,
       transparent: Boolean(srcMat.transparent),
       opacity: srcMat.opacity ?? 1,
@@ -120,6 +122,10 @@ export class StylizedMaterialPool {
       shader.uniforms.uStylizedMix = uniforms.uStylizedMix;
       shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
       shader.uniforms.uSnowAmount = uniforms.uSnowAmount;
+      if (worldMap) {
+        shader.uniforms.uWorldMap = { value: worldMap };
+        shader.uniforms.uWorldUvScale = { value: worldUvScale };
+      }
 
       shader.vertexShader =
         "varying vec3 vLogosWorldPos;\nvarying vec3 vLogosWorldNormal;\n" +
@@ -138,7 +144,15 @@ export class StylizedMaterialPool {
           `,
         );
 
+      const worldMapHeader = worldMap
+        ? "uniform sampler2D uWorldMap;\nuniform float uWorldUvScale;\n"
+        : "";
+      const worldMapSample = worldMap
+        ? "vec4 wTile = texture2D(uWorldMap, vLogosWorldPos.xz * uWorldUvScale);\n          diffuseColor.rgb *= wTile.rgb;\n          outgoingLight *= wTile.rgb;\n"
+        : "";
+
       shader.fragmentShader =
+        worldMapHeader +
         `
         uniform float uTime;
         uniform vec3 uPlayerPos;
@@ -156,27 +170,28 @@ export class StylizedMaterialPool {
         ` +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
-          `
+          worldMapSample +
+            `
           float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
           float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
           float shadeBand = clamp(lumaOut / lumaBase, 0.0, 1.35);
           float cloudDapple = sin(vLogosWorldPos.x * 0.15 + uTime * 0.32) * cos(vLogosWorldPos.z * 0.14 - uTime * 0.24) * 0.5 + 0.5;
-          shadeBand *= mix(0.86, 1.10, smoothstep(0.25, 0.78, cloudDapple));
+          shadeBand *= mix(0.88, 1.12, smoothstep(0.25, 0.78, cloudDapple));
           vec3 shadowWash = diffuseColor.rgb * uShadowTint;
           vec3 sunWash = diffuseColor.rgb * uSunTint;
-          vec3 watercolorRgb = mix(shadowWash, sunWash, smoothstep(0.20, 0.85, shadeBand));
+          vec3 watercolorRgb = mix(shadowWash, sunWash, smoothstep(0.18, 0.84, shadeBand));
+          float heightLift = mix(0.92, 1.07, smoothstep(0.05, 4.2, vLogosWorldPos.y));
+          watercolorRgb *= heightLift;
           vec3 vDir = normalize(vViewPosition);
           vec3 nDir = normalize(vNormal);
           float fresnelRim = pow(clamp(1.0 - abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
           watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.38;
-          // 瑞雪天象：屋檐、石桥、松冠与草甸朝上法线自动覆上一层柔白积雪
           if (uSnowAmount > 0.01) {
             float snowNoise = sin(vLogosWorldPos.x * 1.3) * cos(vLogosWorldPos.z * 1.3) * 0.08;
             float snowCap = smoothstep(0.42, 0.84, vLogosWorldNormal.y + snowNoise) * uSnowAmount;
             vec3 snowCol = mix(vec3(0.78, 0.86, 0.96), vec3(0.97, 0.99, 1.0), smoothstep(0.25, 0.85, shadeBand));
             watercolorRgb = mix(watercolorRgb, snowCol, snowCap * 0.86);
           }
-          // 建筑深蓝灰窗格在傍晚/夜间/雪天平滑点亮暖黄炉火自发光
           float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
           float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
           float winFlicker = 0.92 + 0.08 * sin(uTime * 3.4 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
@@ -191,7 +206,7 @@ export class StylizedMaterialPool {
           `,
         );
     };
-    toon.customProgramCacheKey = () => "logos-watercolor-toon-v3";
+    toon.customProgramCacheKey = () => (worldMap ? "logos-watercolor-toon-wmap-v4" : "logos-watercolor-toon-v4");
     this.cache.set(key, toon);
     return toon;
   }

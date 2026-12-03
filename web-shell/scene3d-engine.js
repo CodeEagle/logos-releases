@@ -115,8 +115,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
   const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }));
-  const pavingMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.pavingMap }));
-  const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
+  const pavingMaterial = matPool.getStylizedMaterial(Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff }), { userData: { worldMap: cobbleTex.pavingMap, worldUvScale: 0.34 } }));
+  const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xe6dac4 }));
 
   const clickableTargets = [];
   const walkableMeshes = [];
@@ -211,7 +211,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
     glowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
   });
-  chunkStreamer.syncActiveWindow(null, 0, 9.5, 11.6);
+  chunkStreamer.syncActiveWindow(null, 0, 2.5, 19.5);
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex);
@@ -590,8 +590,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     townPlayerClipName = town.playerClip || "Idle_A";
     townPlayerActor?.play(townPlayerClipName, 0.14);
 
-    chunkStreamer.syncActiveWindow(town.activeChunkKeys, town.playerX, town.playerZ, town.visibleRadius || 11.6);
-    matPool.uniforms.uMistRadius.value = Math.max(26.0, (town.unloadRadius || 23.0) * 1.28);
+    const isDio = latestSnapshot?.stageMode === "diorama";
+    chunkStreamer.syncActiveWindow(isDio ? null : town.activeChunkKeys, isDio ? 0 : town.playerX, isDio ? 2.5 : town.playerZ, isDio ? 19.5 : (town.visibleRadius || 12.2));
+    matPool.uniforms.uMistRadius.value = isDio ? 38.0 : Math.max(28.0, (town.unloadRadius || 24.0) * 1.32);
 
     spiritOrbs.sync(town.spirits);
     mysteryAltars.sync(town.mysteries);
@@ -865,14 +866,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
       const t = latestSnapshot?.town;
       if (latestSnapshot?.stageMode === "diorama") {
-        const orbit = now * 0.00018;
-        tmpCamGoal.set(Math.sin(orbit) * 16, 11.5, Math.cos(orbit) * 16);
-        tmpLookGoal.set(0, 0.8, 0);
+        const orbit = now * 0.00016 + 0.38;
+        tmpCamGoal.set(Math.sin(orbit) * 19.2, 8.8, Math.cos(orbit) * 19.2 + 2.2);
+        tmpLookGoal.set(0, 1.85, 1.5);
         smoothCamPos.lerp(tmpCamGoal, 0.06);
         smoothCamLook.lerp(tmpLookGoal, 0.08);
       } else if (t) {
-        const dist = t.cameraDistance || 8.6;
-        const pitch = t.cameraPitch || 0.42;
+        const dist = t.cameraDistance || 7.5;
+        const pitch = t.cameraPitch || 0.34;
         const yaw = t.cameraYaw || 0;
         const horiz = Math.cos(pitch) * dist;
         tmpCamGoal.set(
@@ -880,7 +881,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           t.playerY + 1.45 + Math.sin(pitch) * dist,
           t.playerZ + Math.cos(yaw) * horiz,
         );
-        tmpLookGoal.set(t.playerX, t.playerY + 1.25, t.playerZ);
+        tmpLookGoal.set(t.playerX - Math.sin(yaw) * 1.45, t.playerY + 1.48, t.playerZ - Math.cos(yaw) * 1.45);
         smoothCamPos.lerp(tmpCamGoal, 0.16);
         smoothCamLook.lerp(tmpLookGoal, 0.22);
       }

@@ -1,10 +1,10 @@
 /**
- * 言灵大陆 · WebGL2 手绘青空水彩草甸石径贴图与低开销移轴光学滤镜库 (`web-shell/scene3d-materials.js`)
+ * 言灵大陆 · WebGL2 手绘青空水彩繁花草甸、暖砂岩无缝石板路贴图与光学滤镜库 (`web-shell/scene3d-materials.js`)
  *
- * 优化要点：
- * 1. `createCobblestoneTextures`：手绘青翠苔草与暖米色石板交织的水彩地面贴图 (`meadowMap` / `classicMap`)；
- * 2. 将程序化贴图分辨率精简至 256x256（显存占用立降 75%，配合赛璐珞着色器更具手绘柔和笔触）；
- * 3. `updateOpticsDomOverlay`：在 `perfTier === "eco"` 或 `f/11` 时彻底关闭 CSS `backdrop-filter`，避免移动端双层高斯模糊合成开销。
+ * 画质与性能兼顾：
+ * 1. `meadowMap` (`512x512`)：纯净手绘春野青草水彩晕染 + 细密草叶笔触 + 点点雏菊与金凤花，剔除旧版杂乱灰砖块；
+ * 2. `pavingMap` (`512x512`)：暖米黄砂岩石板错缝铺装 + 高光倒角与苔藓砖缝，配合世界坐标 UV 杜绝长路拉伸条纹；
+ * 3. `updateOpticsDomOverlay`：在移动端/省电档自动关闭 CSS `backdrop-filter` 模糊回读。
  */
 
 export function createWalnutWoodTexture(THREE) {
@@ -13,15 +13,15 @@ export function createWalnutWoodTexture(THREE) {
   c.height = 256;
   const ctx = c.getContext("2d");
   const grad = ctx.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, "#3b2416");
-  grad.addColorStop(0.5, "#4d2f1c");
-  grad.addColorStop(1, "#2b190f");
+  grad.addColorStop(0, "#4a2e1b");
+  grad.addColorStop(0.5, "#5c3a22");
+  grad.addColorStop(1, "#362012");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
   for (let i = 0; i < 90; i += 1) {
     const y = (i / 90) * 256;
-    ctx.strokeStyle = i % 3 === 0 ? "rgba(24, 12, 6, 0.32)" : "rgba(120, 76, 44, 0.2)";
+    ctx.strokeStyle = i % 3 === 0 ? "rgba(28, 14, 7, 0.30)" : "rgba(146, 96, 58, 0.22)";
     ctx.lineWidth = 1 + (i % 3) * 0.6;
     ctx.beginPath();
     for (let x = 0; x <= 256; x += 24) {
@@ -40,17 +40,18 @@ export function createWalnutWoodTexture(THREE) {
 }
 
 export function createCobblestoneTextures(THREE) {
+  const S = 512;
   const meadowCanvas = document.createElement("canvas");
   const classicCanvas = document.createElement("canvas");
-  meadowCanvas.width = classicCanvas.width = 256;
-  meadowCanvas.height = classicCanvas.height = 256;
+  meadowCanvas.width = classicCanvas.width = S;
+  meadowCanvas.height = classicCanvas.height = S;
   const mctx = meadowCanvas.getContext("2d");
   const cctx = classicCanvas.getContext("2d");
 
-  mctx.fillStyle = "#4d8b46";
-  mctx.fillRect(0, 0, 256, 256);
-  cctx.fillStyle = "#2b3329";
-  cctx.fillRect(0, 0, 256, 256);
+  mctx.fillStyle = "#5b9e48";
+  mctx.fillRect(0, 0, S, S);
+  cctx.fillStyle = "#354231";
+  cctx.fillRect(0, 0, S, S);
 
   let seed = 4217;
   const rnd = () => {
@@ -58,77 +59,128 @@ export function createCobblestoneTextures(THREE) {
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 48; i += 1) {
-    const px = rnd() * 256;
-    const py = rnd() * 256;
-    const pr = 16 + rnd() * 28;
-    mctx.fillStyle = i % 2 === 0 ? "rgba(116, 184, 76, 0.36)" : "rgba(52, 118, 58, 0.30)";
+  // 手绘水彩草甸冷暖层叠晕染（无缝跨边界绘制）
+  for (let i = 0; i < 110; i += 1) {
+    const px = rnd() * S;
+    const py = rnd() * S;
+    const pr = 22 + rnd() * 48;
+    mctx.fillStyle =
+      i % 3 === 0
+        ? "rgba(138, 204, 84, 0.28)"
+        : i % 3 === 1
+          ? "rgba(68, 134, 62, 0.24)"
+          : "rgba(168, 218, 102, 0.20)";
+    for (const ox of [0, S, -S]) {
+      for (const oy of [0, S, -S]) {
+        if (px + ox + pr < 0 || px + ox - pr > S || py + oy + pr < 0 || py + oy - pr > S) continue;
+        mctx.beginPath();
+        mctx.arc(px + ox, py + oy, pr, 0, Math.PI * 2);
+        mctx.fill();
+      }
+    }
+  }
+
+  // 细密三叶草簇与手绘草叶笔触
+  for (let i = 0; i < 420; i += 1) {
+    const bx = rnd() * S;
+    const by = rnd() * S;
+    const h = 5 + rnd() * 7;
+    const lean = (rnd() - 0.5) * 4;
+    mctx.strokeStyle = i % 2 === 0 ? "rgba(52, 112, 48, 0.36)" : "rgba(179, 230, 115, 0.38)";
+    mctx.lineWidth = 1.4;
     mctx.beginPath();
-    mctx.arc(px, py, pr, 0, Math.PI * 2);
+    mctx.moveTo(bx, by);
+    mctx.lineTo(bx + lean, by - h);
+    mctx.stroke();
+  }
+
+  // 点缀春野细碎小雏菊与暖黄野花瓣
+  const flowerColors = ["rgba(255, 251, 235, 0.85)", "rgba(253, 224, 71, 0.82)", "rgba(251, 207, 232, 0.75)"];
+  for (let i = 0; i < 64; i += 1) {
+    const fx = rnd() * S;
+    const fy = rnd() * S;
+    mctx.fillStyle = flowerColors[i % flowerColors.length];
+    mctx.beginPath();
+    mctx.arc(fx, fy, 1.6 + rnd() * 1.6, 0, Math.PI * 2);
     mctx.fill();
   }
 
-  const rows = 8;
-  const cols = 7;
-  const cellH = 256 / rows;
-  const cellW = 256 / cols;
-
+  // 微缩木盒模式纹理
+  const rows = 10;
+  const cols = 9;
+  const cellH = S / rows;
+  const cellW = S / cols;
   for (let r = 0; r < rows; r += 1) {
     const rowShift = (r % 2) * (cellW * 0.5);
     for (let c = -1; c <= cols; c += 1) {
-      const cx = c * cellW + rowShift + (rnd() - 0.5) * 3;
-      const cy = r * cellH + (rnd() - 0.5) * 2;
-      const w = cellW * (0.72 + rnd() * 0.12);
-      const h = cellH * (0.68 + rnd() * 0.14);
-      const shade = Math.floor(86 + rnd() * 38);
+      const cx = c * cellW + rowShift + (rnd() - 0.5) * 4;
+      const cy = r * cellH + (rnd() - 0.5) * 3;
+      const w = cellW * (0.74 + rnd() * 0.12);
+      const h = cellH * (0.70 + rnd() * 0.14);
+      const shade = Math.floor(94 + rnd() * 36);
       const warm = Math.floor((rnd() - 0.4) * 16);
-
       cctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 4})`;
-      const mStone = rnd() > 0.28;
-      const gs = Math.floor(178 + rnd() * 36);
-      mctx.fillStyle = `rgb(${gs + 10}, ${gs + 6}, ${gs - 10})`;
-
-      for (const ox of [0, 256, -256]) {
-        if (cx + ox + w < 0 || cx + ox > 256) continue;
-        roundRectFill(cctx, cx + ox + 2, cy + 2, w, h, 5);
-        if (mStone) {
-          roundRectFill(mctx, cx + ox + 4, cy + 4, w * 0.84, h * 0.82, 6);
-        }
+      for (const ox of [0, S, -S]) {
+        if (cx + ox + w < 0 || cx + ox > S) continue;
+        roundRectFill(cctx, cx + ox + 2, cy + 2, w, h, 7);
       }
     }
   }
 
   const meadowMap = new THREE.CanvasTexture(meadowCanvas);
   meadowMap.wrapS = meadowMap.wrapT = THREE.RepeatWrapping;
-  meadowMap.repeat.set(8, 8);
+  meadowMap.repeat.set(4, 4);
   meadowMap.colorSpace = THREE.SRGBColorSpace;
 
   const classicMap = new THREE.CanvasTexture(classicCanvas);
   classicMap.wrapS = classicMap.wrapT = THREE.RepeatWrapping;
-  classicMap.repeat.set(8, 8);
+  classicMap.repeat.set(5, 5);
   classicMap.colorSpace = THREE.SRGBColorSpace;
 
+  // 暖奶油砂岩错缝石板路纹理（供世界坐标 1:1 采样，彻底消除长宽不等比拉伸）
   const pavingCanvas = document.createElement("canvas");
-  pavingCanvas.width = pavingCanvas.height = 256;
+  pavingCanvas.width = pavingCanvas.height = S;
   const pctx = pavingCanvas.getContext("2d");
-  pctx.fillStyle = "#9c947d";
-  pctx.fillRect(0, 0, 256, 256);
+  pctx.fillStyle = "#9b8b73";
+  pctx.fillRect(0, 0, S, S);
 
-  for (let r = 0; r < 8; r += 1) {
-    const shift = (r % 2) * 18;
-    for (let c = -1; c <= 7; c += 1) {
-      const x = c * 36 + shift + (rnd() - 0.5) * 2.5;
-      const y = r * 32 + (rnd() - 0.5) * 2.0;
-      const w = 31 + rnd() * 3;
-      const h = 27 + rnd() * 3;
-      const base = Math.floor(206 + rnd() * 32);
+  const pRows = 8;
+  const pCols = 7;
+  const pCellH = S / pRows;
+  const pCellW = S / pCols;
+  for (let r = 0; r < pRows; r += 1) {
+    const shift = (r % 2) * (pCellW * 0.5);
+    for (let c = -1; c <= pCols; c += 1) {
+      const x = c * pCellW + shift + (rnd() - 0.5) * 4;
+      const y = r * pCellH + (rnd() - 0.5) * 3;
+      const w = pCellW - 7 + (rnd() - 0.5) * 4;
+      const h = pCellH - 7 + (rnd() - 0.5) * 3;
+      const base = Math.floor(214 + rnd() * 28);
       const warm = Math.floor(rnd() * 14);
-      pctx.fillStyle = `rgb(${base + warm}, ${base + Math.floor(warm * 0.4) - 6}, ${base - 24})`;
-      for (const ox of [0, 256, -256]) {
-        if (x + ox + w < 0 || x + ox > 256) continue;
-        roundRectFill(pctx, x + ox + 2, y + 2, w, h, 5);
+      const rr = Math.min(255, base + warm);
+      const gg = Math.min(255, base + Math.floor(warm * 0.45) - 10);
+      const bb = Math.max(150, base - 34);
+      for (const ox of [0, S, -S]) {
+        for (const oy of [0, S, -S]) {
+          if (x + ox + w < 0 || x + ox > S || y + oy + h < 0 || y + oy > S) continue;
+          pctx.fillStyle = `rgb(${rr}, ${gg}, ${bb})`;
+          roundRectFill(pctx, x + ox + 3.5, y + oy + 3.5, w, h, 9);
+          pctx.strokeStyle = "rgba(255, 251, 238, 0.38)";
+          pctx.lineWidth = 1.5;
+          pctx.beginPath();
+          pctx.moveTo(x + ox + 10, y + oy + 5.5);
+          pctx.lineTo(x + ox + w - 8, y + oy + 5.5);
+          pctx.stroke();
+        }
       }
     }
+  }
+  // 砖缝微量青苔点缀
+  for (let i = 0; i < 42; i += 1) {
+    pctx.fillStyle = "rgba(104, 152, 78, 0.26)";
+    pctx.beginPath();
+    pctx.arc(rnd() * S, rnd() * S, 3 + rnd() * 5, 0, Math.PI * 2);
+    pctx.fill();
   }
 
   const pavingMap = new THREE.CanvasTexture(pavingCanvas);

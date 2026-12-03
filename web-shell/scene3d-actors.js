@@ -511,10 +511,10 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
     im.castShadow = castShadows;
     im.receiveShadow = castShadows;
     for (let i = 0; i < transforms.length; i += 1) {
-      const [x, y, z, s, yaw] = transforms[i];
+      const [x, y, z, sx, yaw, sy, sz] = transforms[i];
       dummy.position.set(x, y, z);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.setScalar(s);
+      dummy.rotation.set(0, yaw || 0, 0);
+      dummy.scale.set(sx, sy ?? sx, sz ?? sx);
       dummy.updateMatrix();
       combined.multiplyMatrices(dummy.matrix, sub.localMatrix);
       im.setMatrixAt(i, combined);

@@ -233,4 +233,33 @@ sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", bu
 globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
 assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
 
-console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb verified!");
+// 4. 校验所有 web-shell 模块 <= 1000 行，且若当前目录为源码仓则校验 south_gate.glb 绝非地牢铁栅栏门
+for (const sf of [
+  "index.html",
+  "virtual-stick.js",
+  "logos-audio.js",
+  "scene3d-engine.js",
+  "scene3d-actors.js",
+  "scene3d-materials.js",
+  "scene3d-stylized.js",
+  "scene3d-townscape.js",
+  "scene3d-chunks.js",
+  "scene3d-weather.js",
+]) {
+  const lineCount = readFileSync(`${rootDir}/web-shell/${sf}`, "utf8").split(/\r?\n/).length;
+  assert.ok(lineCount <= 1000, `${sf} exceeds 1000-line ceiling (${lineCount})`);
+}
+
+const southGateCandidate = resolve(process.cwd(), "models3d/world/south_gate.glb");
+try {
+  const gateBuf = readFileSync(southGateCandidate);
+  const jlen = gateBuf.readUInt32LE(12);
+  const gateGltf = JSON.parse(gateBuf.subarray(20, 20 + jlen).toString("utf8"));
+  const names = (gateGltf.nodes || []).map((n) => n.name);
+  assert.ok(!names.includes("wall_gated"), "south_gate.glb must never use dungeon prison-cage wall_gated");
+  assert.ok(names.includes("wall_straight_gate"), "south_gate.glb must use medieval town wall_straight_gate");
+} catch (err) {
+  if (err?.code !== "ENOENT") throw err;
+}
+
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb + town-gate verified!");

@@ -1,13 +1,11 @@
 /**
- * 言灵大陆 · 16 区块立体城邦流式加载、多建筑街坊群落、旋转风车水车、暖黄窗光与草甸流萤引擎 (`web-shell/scene3d-chunks.js`)
+ * 言灵大陆 · 16 区块立体城邦流式加载、敞门石拱城楼、二层彩篷街坊与自然生态引擎 (`web-shell/scene3d-chunks.js`)
  *
- * 核心特性：
- * 1. **16 区块高密度奇幻城邦 (`64m × 64m`, `CHUNK_SIZE = 16m`)**：
- *    每个区块独立编排主地标与街坊附属民居/工坊/箭塔/城墙群落、木桶货箱推车围栏等市井陈设、
- *    混合橡树/苍松/灌木花丛/运河睡莲，以及风车扇叶与水车转轮实时旋转动画；
- * 2. **严格 `1.65x` 预加载 / `2.0x` 滞回卸载 + 共享 KayKit 调色板零冗余按需懒加载**；
- * 3. **多屋舍傍晚暖黄窗光 (`SharedWarmWindowKit`) + 夜间草甸萤火虫 GPU 粒子群 (`SharedFireflyKit`)**；
- * 4. **万物真名 3D 秘境碑 (`MysteryAltarsManager`)**：支持 3D 点选与解封金青圣环绽放特效。
+ * V2.5 核心升级：
+ * 1. **彻底剔除地牢铁栅栏模型**：南城门升级为双扇木门敞开的中世纪石拱城楼 (`south_gate.glb`) 并退后至 `z = 27.6`，
+ *    首屏南城门大道两侧夹道排布二层木筋阁楼、红蓝条纹市集彩篷、迎风旌旗、高冠繁茂乔木与鲜花灌木；
+ * 2. **真实人居建筑尺度 (`scale = 3.8~4.45`)**：水井广场、东市集、酒馆与北岸公会城堡高低错落，天际线层次饱满；
+ * 3. **全区块附属建筑与市井花草全 `InstancedMesh` 合批**，兼顾丰富度与手机端 60FPS。
  */
 
 import { addInstancedProto } from "./scene3d-actors.js";
@@ -17,264 +15,276 @@ const CHUNK_SIZE = 16;
 const GRID_MIN = -2;
 const GRID_MAX = 1;
 
-/**
- * 16 区块立体城镇街坊蓝图：
- * - `buildings`: `[glb, x, z, scale, yaw, hasWarmWindow?]`（首栋在含 `districtId` 时挂载街区点击射线）
- * - `props`: `{ [glb]: [[x, y, z, scale, yaw], ...] }`（区块内自动 `InstancedMesh` 合批渲染）
- */
 const CHUNK_LANDMARK_SPECS = {
   "0,1": {
     districtId: "south_gate",
     buildings: [
-      ["world/south_gate.glb", 0, 22.8, 1.42, 0, false],
-      ["world/wall_straight.glb", -4.8, 22.8, 2.2, 0, false],
-      ["world/wall_straight.glb", 4.8, 22.8, 2.2, 0, false],
-      ["world/wall_straight.glb", -8.8, 22.8, 2.2, 0, false],
-      ["world/wall_straight.glb", 8.8, 22.8, 2.2, 0, false],
-      ["world/tower_yellow.glb", -11.2, 22.8, 2.95, 0.15, true],
-      ["world/tower_yellow.glb", 11.2, 22.8, 2.95, -0.15, true],
-      ["world/barracks_blue.glb", 6.2, 18.4, 2.85, -1.25, true],
+      ["world/south_gate.glb", 0, 27.6, 3.15, 0, false],
+      ["world/tavern_yellow.glb", -6.3, 19.6, 4.05, 1.42, true],
+      ["world/home_blue_b.glb", 6.3, 19.8, 4.25, -1.42, true],
+      ["world/market_red.glb", -5.5, 14.8, 3.15, 1.48, true],
+      ["world/market_blue.glb", 5.5, 14.9, 3.15, -1.48, true],
+      ["world/barracks_blue.glb", 10.6, 22.4, 3.25, -1.05, true],
+      ["world/wall_straight.glb", -5.8, 27.6, 2.45, 0, false],
+      ["world/wall_straight.glb", 5.8, 27.6, 2.45, 0, false],
+      ["world/wall_straight.glb", -10.4, 27.6, 2.45, 0, false],
+      ["world/wall_straight.glb", 10.4, 27.6, 2.45, 0, false],
+      ["world/tower_yellow.glb", -13.2, 27.2, 3.25, 0.15, true],
+      ["world/tower_yellow.glb", 13.2, 27.2, 3.25, -0.15, true],
     ],
     props: {
-      "world/weaponrack.glb": [[4.2, 0, 19.6, 2.8, -0.8], [-4.2, 0, 20.4, 2.8, 0.8]],
-      "world/barrel.glb": [[4.6, 0, 17.2, 2.6, 0.2], [-4.5, 0, 21.4, 2.5, 1.1]],
-      "world/tree_oak.glb": [[8.6, 0, 26.2, 1.25, 0.5], [-7.8, 0, 26.4, 1.2, 2.1]],
-      "world/bush_green.glb": [[3.6, 0, 24.4, 1.8, 0.3], [-3.6, 0, 24.4, 1.7, 1.4], [7.8, 0, 15.8, 1.6, 0.9]],
+      "world/flag_gold.glb": [[-3.1, 0, 21.8, 5.2, 0.3], [3.1, 0, 21.8, 5.2, -0.3]],
+      "world/flag_crimson.glb": [[-3.2, 0, 15.6, 4.8, 0.5], [3.2, 0, 15.6, 4.8, -0.5]],
+      "world/barrel.glb": [[4.4, 0, 16.8, 2.8, 0.2], [-4.5, 0, 20.8, 2.7, 1.1]],
+      "world/crate_open.glb": [[-4.3, 0, 16.4, 2.8, 0.6], [4.5, 0, 13.8, 2.7, -0.4]],
+      "world/sack.glb": [[-4.7, 0, 14.2, 4.5, 0.3], [4.7, 0, 16.2, 4.5, 1.2]],
+      "world/wheelbarrow.glb": [[4.2, 0, 21.2, 3.0, -0.8]],
+      "world/tree_canopy.glb": [[9.4, 0, 16.8, 0.88, 0.5], [-9.4, 0, 16.6, 0.86, 2.1], [8.8, 0, 25.4, 0.92, 1.4]],
+      "world/bush_round.glb": [[3.8, 0, 23.2, 1.25, 0.3], [-3.8, 0, 23.2, 1.25, 1.4], [7.6, 0, 15.4, 1.2, 0.9]],
+      "world/flower_gold.glb": [[-3.8, 0, 17.8, 1.35, 0.4], [3.8, 0, 18.2, 1.35, 1.9]],
     },
   },
   "0,0": {
     districtId: "well_plaza",
     buildings: [
-      ["world/well_plaza.glb", 0, 8.0, 2.95, 0, false],
-      ["world/home_yellow_b.glb", 6.3, 7.6, 3.35, -1.55, true],
-      ["world/home_wayfarer.glb", -6.1, 11.8, 3.45, 1.35, true],
-      ["world/home_red_a.glb", 5.9, 13.2, 3.3, -1.85, true],
-      ["world/chest_gold.glb", -3.8, 10.9, 0.82, 0.65, false],
+      ["world/well_yellow.glb", 0, 8.0, 3.55, 0, false],
+      ["world/home_red_b.glb", 6.6, 6.8, 4.35, -1.52, true],
+      ["world/home_yellow_b.glb", -6.6, 6.8, 4.35, 1.52, true],
+      ["world/home_wayfarer.glb", -6.4, 12.2, 4.25, 1.28, true],
+      ["world/home_red_a.glb", 6.4, 12.2, 4.25, -1.28, true],
+      ["world/chest_gold.glb", -3.6, 10.8, 0.86, 0.65, false],
     ],
     props: {
-      "world/barrel.glb": [[4.8, 0, 6.5, 2.5, 0.4], [-4.8, 0, 12.6, 2.6, 1.2]],
-      "world/crate_big.glb": [[4.9, 0, 12.4, 2.5, 0.7], [-5.2, 0, 6.6, 2.4, 0.2]],
-      "world/waterlily.glb": [[-5.6, -0.2, 2.1, 3.6, 0.4], [5.8, -0.2, 2.2, 3.4, 1.7]],
-      "world/tree_oak.glb": [[7.2, 0, 10.6, 1.12, 0.8], [-7.0, 0, 6.4, 1.08, 2.4]],
-      "world/bush_green.glb": [[4.6, 0, 10.4, 1.65, 0.5], [-4.7, 0, 9.2, 1.6, 1.9], [3.6, 0, 14.6, 1.75, 0.2]],
+      "world/flag_azure.glb": [[-4.6, 0, 4.8, 4.8, 0.2], [4.6, 0, 4.8, 4.8, -0.2]],
+      "world/barrel.glb": [[4.9, 0, 5.8, 2.7, 0.4], [-4.9, 0, 12.8, 2.7, 1.2]],
+      "world/crate_open.glb": [[5.0, 0, 12.6, 2.7, 0.7], [-5.1, 0, 5.9, 2.6, 0.2]],
+      "world/sack.glb": [[5.3, 0, 6.3, 4.4, 0.9], [-4.6, 0, 10.4, 4.2, 0.3]],
+      "world/waterlily.glb": [[-5.6, -0.2, 2.1, 3.8, 0.4], [5.8, -0.2, 2.2, 3.6, 1.7]],
+      "world/waterplant.glb": [[-6.8, -0.18, 2.55, 4.8, 0.5], [6.9, -0.18, 2.55, 4.8, 1.8]],
+      "world/tree_canopy.glb": [[8.2, 0, 9.6, 0.86, 0.8], [-8.2, 0, 9.6, 0.84, 2.4]],
+      "world/bush_round.glb": [[4.8, 0, 9.8, 1.18, 0.5], [-4.8, 0, 9.6, 1.18, 1.9], [3.8, 0, 14.2, 1.22, 0.2]],
     },
   },
   "1,0": {
     districtId: "east_market",
     buildings: [
-      ["world/market_yue.glb", 13.6, 11.2, 3.35, -0.38, true],
-      ["world/home_yellow_b.glb", 19.8, 7.8, 3.45, -1.65, true],
-      ["world/home_yellow_a.glb", 20.2, 13.4, 3.35, -2.25, true],
-      ["world/home_red_a.glb", 25.4, 9.8, 3.25, -1.5, true],
+      ["world/market_yue.glb", 13.6, 11.4, 3.75, -0.38, true],
+      ["world/market_red.glb", 16.8, 6.8, 3.25, -0.95, true],
+      ["world/home_yellow_b.glb", 20.6, 8.2, 4.15, -1.65, true],
+      ["world/home_red_b.glb", 20.4, 13.6, 4.1, -2.25, true],
+      ["world/home_blue_b.glb", 25.8, 10.2, 4.05, -1.5, true],
     ],
     props: {
-      "world/crate_big.glb": [[17.2, 0, 4.2, 2.7, 0.3], [17.8, 0, 4.5, 2.4, 1.1], [11.2, 0, 12.6, 2.6, 0.5]],
-      "world/barrel.glb": [[16.4, 0, 4.3, 2.6, 0.8], [18.2, 0, 9.8, 2.6, 0.2], [15.4, 0, 13.2, 2.5, 1.6]],
-      "world/wheelbarrow.glb": [[15.2, 0, 5.4, 2.9, -0.6]],
-      "world/waterlily.glb": [[22.4, -0.2, 2.1, 3.8, 0.9], [23.5, -0.2, 1.8, 3.2, 2.1], [9.2, -0.2, 2.2, 3.5, 0.3]],
-      "world/tree_oak.glb": [[23.8, 0, 5.8, 1.18, 1.1], [26.5, 0, 14.2, 1.25, 2.5]],
-      "world/bush_green.glb": [[21.8, 0, 10.8, 1.7, 0.4], [18.2, 0, 14.8, 1.8, 1.5]],
+      "world/flag_gold.glb": [[10.4, 0, 6.4, 4.8, -0.4], [15.2, 0, 4.4, 4.8, 0.2]],
+      "world/crate_open.glb": [[17.2, 0, 4.2, 2.8, 0.3], [11.2, 0, 12.6, 2.7, 0.5]],
+      "world/sack.glb": [[17.8, 0, 4.6, 4.6, 1.1], [12.0, 0, 12.9, 4.5, 0.4]],
+      "world/barrel.glb": [[16.4, 0, 4.3, 2.7, 0.8], [18.4, 0, 10.2, 2.7, 0.2], [15.4, 0, 13.4, 2.6, 1.6]],
+      "world/wheelbarrow.glb": [[15.2, 0, 5.4, 3.0, -0.6]],
+      "world/waterlily.glb": [[22.4, -0.2, 2.1, 3.8, 0.9], [23.5, -0.2, 1.8, 3.4, 2.1], [9.2, -0.2, 2.2, 3.6, 0.3]],
+      "world/waterplant.glb": [[20.8, -0.18, 2.55, 4.8, 0.7], [9.8, -0.18, 2.55, 4.6, 1.9]],
+      "world/tree_canopy.glb": [[23.8, 0, 5.8, 0.88, 1.1], [26.5, 0, 14.2, 0.92, 2.5]],
+      "world/flower_gold.glb": [[11.4, 0, 6.2, 1.3, 0.6], [18.2, 0, 14.8, 1.35, 1.5]],
     },
   },
   "-1,0": {
     districtId: "tavern",
     buildings: [
-      ["world/tavern_red.glb", -12.6, 11.4, 3.55, 0.42, true],
-      ["world/home_yellow_a.glb", -6.8, 12.8, 3.2, 2.45, true],
-      ["world/home_wayfarer.glb", -15.4, 14.6, 3.25, 0.95, true],
+      ["world/tavern_red.glb", -12.6, 11.4, 4.15, 0.42, true],
+      ["world/home_yellow_b.glb", -7.2, 13.2, 4.05, 2.45, true],
+      ["world/home_wayfarer.glb", -16.2, 14.8, 4.05, 0.95, true],
+      ["world/market_blue.glb", -9.6, 6.4, 3.05, 0.65, true],
     ],
     props: {
-      "world/fence_wood.glb": [[-9.2, 0, 11.4, 1.9, 0], [-9.2, 0, 13.6, 1.9, 0], [-14.8, 0, 7.6, 1.9, 1.57]],
-      "world/barrel.glb": [[-10.2, 0, 10.6, 2.8, 0.3], [-10.6, 0, 11.2, 2.6, 1.2], [-8.2, 0, 4.1, 2.6, 0.7]],
-      "world/crate_big.glb": [[-8.8, 0, 4.2, 2.5, 0.4]],
-      "world/waterlily.glb": [[-11.8, -0.2, 2.1, 3.6, 0.8], [-12.8, -0.2, 1.9, 3.1, 2.2]],
-      "world/tree_oak.glb": [[-5.6, 0, 6.6, 1.08, 0.6], [-15.2, 0, 11.2, 1.15, 1.9]],
-      "world/bush_green.glb": [[-7.4, 0, 10.6, 1.65, 0.3], [-13.8, 0, 6.8, 1.7, 1.2]],
+      "world/flag_crimson.glb": [[-10.2, 0, 8.8, 4.8, 0.4]],
+      "world/fence_wood.glb": [[-9.2, 0, 11.4, 2.0, 0], [-14.8, 0, 7.6, 2.0, 1.57]],
+      "world/barrel.glb": [[-10.2, 0, 10.6, 2.9, 0.3], [-10.6, 0, 11.2, 2.7, 1.2], [-8.2, 0, 4.1, 2.7, 0.7]],
+      "world/crate_open.glb": [[-8.8, 0, 4.2, 2.7, 0.4]],
+      "world/waterlily.glb": [[-11.8, -0.2, 2.1, 3.8, 0.8], [-12.8, -0.2, 1.9, 3.3, 2.2]],
+      "world/waterplant.glb": [[-10.4, -0.18, 2.55, 4.8, 0.4], [-17.2, -0.18, 2.55, 4.8, 1.6]],
+      "world/tree_canopy.glb": [[-5.6, 0, 6.2, 0.84, 0.6], [-16.6, 0, 10.6, 0.9, 1.9]],
+      "world/flower_blue.glb": [[-7.6, 0, 10.6, 1.3, 0.3], [-13.8, 0, 6.8, 1.3, 1.2]],
     },
   },
   "-2,1": {
     districtId: "blacksmith",
     buildings: [
-      ["world/blacksmith_red.glb", -18.4, 19.6, 3.6, 0.58, true],
-      ["world/home_wayfarer.glb", -23.6, 16.8, 3.45, 1.25, true],
-      ["world/lumbermill_green.glb", -23.8, 23.4, 3.15, 0.85, true],
+      ["world/blacksmith_red.glb", -18.4, 19.6, 4.15, 0.58, true],
+      ["world/home_red_b.glb", -23.8, 16.8, 4.05, 1.25, true],
+      ["world/lumbermill_green.glb", -23.8, 23.4, 3.65, 0.85, true],
     ],
     props: {
-      "world/weaponrack.glb": [[-16.2, 0, 19.2, 3.0, 0.5], [-20.8, 0, 17.6, 2.9, 1.1]],
-      "world/barrel.glb": [[-21.2, 0, 20.6, 2.7, 0.4], [-17.4, 0, 21.8, 2.6, 1.5]],
-      "world/crate_big.glb": [[-21.8, 0, 21.4, 2.7, 0.9]],
-      "world/fence_stone.glb": [[-20.6, 0, 14.4, 2.1, 1.57], [-23.0, 0, 14.4, 2.1, 1.57]],
-      "world/tree_oak.glb": [[-27.2, 0, 19.8, 1.3, 0.7], [-20.4, 0, 27.2, 1.22, 2.2]],
-      "world/tree_pine.glb": [[-27.4, 0, 26.2, 1.35, 1.4]],
-      "world/bush_green.glb": [[-19.2, 0, 23.6, 1.75, 0.6], [-25.6, 0, 15.6, 1.8, 1.8]],
+      "world/weaponrack.glb": [[-16.2, 0, 19.2, 3.2, 0.5], [-20.8, 0, 17.6, 3.1, 1.1]],
+      "world/barrel.glb": [[-21.2, 0, 20.6, 2.8, 0.4], [-17.4, 0, 21.8, 2.7, 1.5]],
+      "world/crate_big.glb": [[-21.8, 0, 21.4, 2.8, 0.9]],
+      "world/fence_stone.glb": [[-20.6, 0, 14.4, 2.2, 1.57], [-23.0, 0, 14.4, 2.2, 1.57]],
+      "world/tree_oak.glb": [[-27.2, 0, 19.8, 1.38, 0.7], [-20.4, 0, 27.2, 1.3, 2.2]],
+      "world/tree_pine.glb": [[-27.4, 0, 26.2, 1.42, 1.4]],
+      "world/bush_round.glb": [[-19.2, 0, 23.6, 1.25, 0.6], [-25.6, 0, 15.6, 1.28, 1.8]],
     },
   },
   "-1,1": {
     buildings: [
-      ["world/windmill_yellow.glb", -10.2, 22.8, 3.85, 0.45, true],
-      ["world/home_yellow_a.glb", -14.2, 25.6, 3.35, 0.75, true],
-      ["world/grain_field.glb", -6.6, 22.6, 2.15, 0.2, false],
-      ["world/grain_field.glb", -10.8, 18.4, 2.05, -0.35, false],
+      ["world/windmill_yellow.glb", -10.8, 23.2, 4.35, 0.45, true],
+      ["world/home_yellow_a.glb", -14.8, 25.6, 4.0, 0.75, true],
+      ["world/grain_field.glb", -10.8, 18.4, 2.2, -0.35, false],
+      ["world/grain_field.glb", -14.6, 20.8, 2.15, 0.2, false],
     ],
     props: {
-      "world/fence_wood.glb": [[-6.8, 0, 19.8, 2.0, 1.57], [-9.2, 0, 16.4, 2.0, 1.57], [-12.8, 0, 20.4, 2.0, 0.3]],
-      "world/wheelbarrow.glb": [[-8.4, 0, 21.2, 2.9, 0.9]],
-      "world/barrel.glb": [[-12.2, 0, 23.6, 2.6, 0.4]],
-      "world/tree_oak.glb": [[-14.8, 0, 28.2, 1.25, 0.9], [-5.4, 0, 26.8, 1.18, 2.1]],
-      "world/bush_green.glb": [[-8.2, 0, 25.4, 1.75, 0.5], [-13.2, 0, 17.8, 1.65, 1.7]],
+      "world/fence_wood.glb": [[-8.6, 0, 19.8, 2.0, 1.57], [-12.8, 0, 20.4, 2.0, 0.3]],
+      "world/wheelbarrow.glb": [[-8.8, 0, 21.2, 3.0, 0.9]],
+      "world/sack.glb": [[-9.6, 0, 22.8, 4.6, 0.5], [-10.1, 0, 23.1, 4.4, 1.3]],
+      "world/tree_grove.glb": [[-14.8, 0, 28.2, 2.45, 0.9]],
+      "world/flower_gold.glb": [[-8.4, 0, 25.0, 1.35, 0.5], [-13.2, 0, 17.8, 1.3, 1.7]],
     },
   },
   "1,1": {
     buildings: [
-      ["world/lumbermill_green.glb", 19.6, 22.6, 3.35, -0.65, true],
-      ["world/home_red_a.glb", 14.8, 19.6, 3.35, -0.85, true],
-      ["world/home_yellow_b.glb", 23.8, 17.8, 3.3, -1.45, true],
+      ["world/lumbermill_green.glb", 19.8, 22.8, 3.85, -0.65, true],
+      ["world/tavern_yellow.glb", 14.8, 19.6, 3.95, -0.85, true],
+      ["world/home_yellow_b.glb", 24.2, 17.8, 4.05, -1.45, true],
     ],
     props: {
-      "world/fence_wood.glb": [[16.8, 0, 16.8, 2.0, 1.57], [19.2, 0, 16.8, 2.0, 1.57]],
-      "world/crate_big.glb": [[17.6, 0, 21.6, 2.6, 0.4], [21.8, 0, 20.4, 2.5, 1.1]],
-      "world/wheelbarrow.glb": [[16.8, 0, 20.6, 2.8, -0.5]],
-      "world/tree_oak.glb": [[25.6, 0, 24.8, 1.32, 0.6], [15.4, 0, 25.8, 1.24, 1.8], [26.8, 0, 16.8, 1.2, 2.7]],
-      "world/bush_green.glb": [[13.2, 0, 22.4, 1.8, 0.4], [22.4, 0, 25.2, 1.75, 1.6]],
+      "world/fence_wood.glb": [[16.8, 0, 16.8, 2.1, 1.57], [19.4, 0, 16.8, 2.1, 1.57]],
+      "world/crate_open.glb": [[17.6, 0, 21.6, 2.7, 0.4], [21.8, 0, 20.4, 2.6, 1.1]],
+      "world/wheelbarrow.glb": [[16.8, 0, 20.6, 2.9, -0.5]],
+      "world/tree_canopy.glb": [[25.6, 0, 24.8, 0.94, 0.6], [15.4, 0, 25.8, 0.88, 1.8]],
+      "world/flower_blue.glb": [[13.2, 0, 22.4, 1.35, 0.4], [22.4, 0, 25.2, 1.3, 1.6]],
     },
   },
   "-2,0": {
     buildings: [
-      ["world/home_wayfarer.glb", -21.6, 7.8, 3.4, 0.55, true],
-      ["world/home_yellow_b.glb", -24.6, 12.6, 3.35, 1.05, true],
-      ["world/grain_field.glb", -19.4, 12.2, 1.95, 0.25, false],
+      ["world/home_wayfarer.glb", -21.6, 7.8, 4.1, 0.55, true],
+      ["world/home_yellow_b.glb", -24.8, 12.8, 4.05, 1.05, true],
+      ["world/grain_field.glb", -19.4, 12.2, 2.1, 0.25, false],
     ],
     props: {
       "world/fence_wood.glb": [[-19.2, 0, 6.2, 2.0, 1.57], [-21.6, 0, 5.6, 2.0, 1.57]],
-      "world/barrel.glb": [[-20.2, 0, 8.8, 2.6, 0.5]],
-      "world/waterlily.glb": [[-21.5, -0.2, 2.0, 3.6, 0.4], [-24.8, -0.2, 2.2, 3.3, 1.9]],
-      "world/tree_oak.glb": [[-27.2, 0, 6.4, 1.28, 0.8], [-27.4, 0, 14.4, 1.22, 2.3], [-18.4, 0, 14.8, 1.12, 1.4]],
-      "world/bush_green.glb": [[-23.6, 0, 5.8, 1.75, 0.3], [-22.4, 0, 14.6, 1.7, 1.5]],
+      "world/barrel.glb": [[-20.2, 0, 8.8, 2.7, 0.5]],
+      "world/waterlily.glb": [[-21.5, -0.2, 2.0, 3.6, 0.4], [-24.8, -0.2, 2.2, 3.4, 1.9]],
+      "world/waterplant.glb": [[-23.2, -0.18, 2.55, 4.8, 1.1]],
+      "world/tree_grove.glb": [[-27.2, 0, 6.4, 2.5, 0.8], [-27.4, 0, 14.4, 2.4, 2.3]],
+      "world/flower_gold.glb": [[-23.6, 0, 5.8, 1.35, 0.3], [-22.4, 0, 14.6, 1.3, 1.5]],
     },
   },
   "0,-1": {
     districtId: "guild",
     buildings: [
-      ["world/guild_castle.glb", 0, -12.8, 2.68, 0, true],
-      ["world/barracks_blue.glb", -6.6, -11.6, 3.05, 0.85, true],
-      ["world/tower_yellow.glb", 6.6, -11.6, 3.05, -0.85, true],
-      ["world/pillar_decorated.glb", -3.9, -7.2, 0.92, 0.2, false],
-      ["world/pillar_decorated.glb", 3.9, -7.2, 0.92, -0.2, false],
+      ["world/guild_castle.glb", 0, -13.2, 3.05, 0, true],
+      ["world/barracks_blue.glb", -7.2, -11.6, 3.45, 0.85, true],
+      ["world/castle_gold.glb", 7.4, -12.2, 2.35, -0.75, true],
     ],
     props: {
-      "world/fence_stone.glb": [[-5.2, 0, -6.6, 2.1, 1.57], [5.2, 0, -6.6, 2.1, 1.57]],
-      "world/weaponrack.glb": [[-5.2, 0, -10.2, 2.8, 0.7]],
-      "world/tree_pine.glb": [[-7.4, 0, -14.8, 1.22, 0.4], [7.4, 0, -14.8, 1.22, 1.9]],
-      "world/bush_green.glb": [[-4.6, 0, -14.2, 1.7, 0.6], [4.6, 0, -14.2, 1.7, 1.7]],
+      "world/flag_azure.glb": [[-3.6, 0, -6.8, 5.2, 0.2], [3.6, 0, -6.8, 5.2, -0.2]],
+      "world/flag_gold.glb": [[-2.6, 0, -10.8, 5.0, 0.1], [2.6, 0, -10.8, 5.0, -0.1]],
+      "world/fence_stone.glb": [[-5.4, 0, -6.4, 2.2, 1.57], [5.4, 0, -6.4, 2.2, 1.57]],
+      "world/tree_pine.glb": [[-8.2, 0, -15.2, 1.35, 0.4], [8.2, 0, -15.2, 1.35, 1.9]],
+      "world/flower_blue.glb": [[-4.4, 0, -7.6, 1.35, 0.6], [4.4, 0, -7.6, 1.35, 1.7]],
     },
   },
   "-1,-1": {
     districtId: "apothecary",
     buildings: [
-      ["world/clinic_green.glb", -12.6, -11.4, 3.55, 0.38, true],
-      ["world/watermill.glb", -9.2, -2.55, 3.25, 0, true],
-      ["world/home_wayfarer.glb", -15.4, -7.4, 3.25, 1.25, true],
+      ["world/clinic_green.glb", -12.6, -11.6, 4.25, 0.38, true],
+      ["world/watermill.glb", -9.2, -2.55, 3.65, 0, true],
+      ["world/home_wayfarer.glb", -16.2, -7.4, 4.05, 1.25, true],
     ],
     props: {
-      "world/fence_stone.glb": [[-9.6, 0, -11.6, 2.0, 0.2], [-15.2, 0, -11.8, 2.0, -0.2]],
-      "world/barrel.glb": [[-10.8, 0, -10.4, 2.5, 0.5], [-7.6, 0, -3.9, 2.5, 1.3]],
-      "world/waterlily.glb": [[-11.8, -0.2, -2.0, 3.5, 0.6], [-6.4, -0.2, -2.1, 3.2, 1.8]],
-      "world/tree_oak.glb": [[-15.2, 0, -14.4, 1.2, 0.9]],
-      "world/tree_pine.glb": [[-7.4, 0, -14.2, 1.18, 2.1]],
-      "world/bush_green.glb": [[-10.4, 0, -13.2, 1.8, 0.4], [-14.2, 0, -9.6, 1.65, 1.5]],
+      "world/fence_stone.glb": [[-9.6, 0, -11.6, 2.1, 0.2], [-15.2, 0, -11.8, 2.1, -0.2]],
+      "world/barrel.glb": [[-10.8, 0, -10.4, 2.6, 0.5], [-7.6, 0, -3.9, 2.6, 1.3]],
+      "world/waterlily.glb": [[-11.8, -0.2, -2.0, 3.6, 0.6], [-6.4, -0.2, -2.1, 3.4, 1.8]],
+      "world/waterplant.glb": [[-13.4, -0.18, -2.55, 4.8, 0.8]],
+      "world/tree_canopy.glb": [[-15.4, 0, -14.4, 0.88, 0.9]],
+      "world/flower_blue.glb": [[-10.4, 0, -13.2, 1.35, 0.4], [-14.2, 0, -9.6, 1.3, 1.5]],
     },
   },
   "1,-1": {
     districtId: "cathedral",
     buildings: [
-      ["world/shrine_washu.glb", 13.0, -11.8, 3.6, -0.32, true],
-      ["world/home_red_a.glb", 19.2, -8.8, 3.3, -1.45, true],
-      ["world/clinic_green.glb", 19.8, -13.8, 3.2, -2.1, true],
+      ["world/shrine_washu.glb", 13.2, -11.8, 4.15, -0.32, true],
+      ["world/home_red_b.glb", 19.6, -8.8, 4.05, -1.45, true],
+      ["world/clinic_green.glb", 20.2, -14.0, 3.95, -2.1, true],
     ],
     props: {
+      "world/flag_crimson.glb": [[10.6, 0, -6.2, 4.8, -0.2], [14.4, 0, -6.2, 4.8, 0.2]],
       "world/fence_stone.glb": [[9.6, 0, -11.2, 2.1, 0.15], [16.8, 0, -6.4, 2.1, 1.57]],
-      "world/rock_moss.glb": [[16.4, 0, -12.6, 2.2, 0.8], [9.8, 0, -13.6, 1.9, 2.1]],
-      "world/waterlily.glb": [[18.6, -0.2, -2.0, 3.7, 0.5], [20.2, -0.2, -1.8, 3.2, 1.9]],
-      "world/tree_pine.glb": [[9.2, 0, -14.4, 1.28, 0.5], [16.6, 0, -14.6, 1.32, 1.7], [24.6, 0, -7.4, 1.25, 2.4]],
-      "world/tree_oak.glb": [[25.4, 0, -13.2, 1.22, 0.9]],
-      "world/bush_green.glb": [[11.2, 0, -13.6, 1.75, 0.4], [17.4, 0, -11.2, 1.7, 1.6], [22.2, 0, -6.4, 1.8, 0.8]],
+      "world/rock_moss.glb": [[16.4, 0, -12.6, 2.2, 0.8]],
+      "world/waterlily.glb": [[18.6, -0.2, -2.0, 3.7, 0.5], [20.2, -0.2, -1.8, 3.4, 1.9]],
+      "world/waterplant.glb": [[17.2, -0.18, -2.55, 4.8, 1.2]],
+      "world/tree_canopy.glb": [[9.2, 0, -14.4, 0.88, 0.5], [24.6, 0, -7.4, 0.92, 2.4]],
+      "world/flower_gold.glb": [[11.2, 0, -13.6, 1.35, 0.4], [17.4, 0, -11.2, 1.3, 1.6]],
     },
   },
   "-2,-1": {
     buildings: [
-      ["world/clinic_green.glb", -21.8, -9.6, 3.3, 0.85, true],
-      ["world/home_yellow_a.glb", -24.6, -14.2, 3.25, 0.55, true],
-      ["world/grain_field.glb", -19.4, -13.4, 2.0, -0.2, false],
+      ["world/clinic_green.glb", -21.8, -9.6, 4.0, 0.85, true],
+      ["world/home_yellow_a.glb", -24.8, -14.2, 3.95, 0.55, true],
+      ["world/grain_field.glb", -19.4, -13.4, 2.1, -0.2, false],
     ],
     props: {
       "world/fence_wood.glb": [[-19.2, 0, -6.4, 2.0, 1.57], [-21.8, 0, -6.4, 2.0, 1.57]],
-      "world/rock_moss.glb": [[-26.2, 0, -7.2, 2.4, 0.7]],
-      "world/waterlily.glb": [[-20.8, -0.2, -2.1, 3.5, 1.1]],
-      "world/tree_pine.glb": [[-27.2, 0, -12.4, 1.32, 0.6], [-22.6, 0, -5.2, 1.18, 2.0]],
-      "world/tree_oak.glb": [[-18.2, 0, -15.2, 1.18, 1.3]],
-      "world/bush_green.glb": [[-23.6, 0, -11.6, 1.75, 0.5], [-20.2, 0, -7.6, 1.65, 1.8]],
+      "world/waterlily.glb": [[-20.8, -0.2, -2.1, 3.6, 1.1]],
+      "world/waterplant.glb": [[-22.6, -0.18, -2.55, 4.8, 0.5]],
+      "world/tree_grove.glb": [[-27.2, 0, -12.4, 2.45, 0.6], [-18.2, 0, -15.2, 2.25, 1.3]],
+      "world/bush_round.glb": [[-23.6, 0, -11.6, 1.25, 0.5], [-20.2, 0, -7.6, 1.2, 1.8]],
     },
   },
   "0,-2": {
     districtId: "camp",
     buildings: [
-      ["world/temple_shenzhou.glb", 12.6, -21.8, 3.65, -0.45, true],
-      ["world/clinic_green.glb", 6.4, -23.2, 3.2, 0.35, true],
-      ["world/pillar_decorated.glb", 9.6, -19.2, 0.85, 0.4, false],
+      ["world/temple_shenzhou.glb", 12.6, -21.8, 4.15, -0.45, true],
+      ["world/clinic_green.glb", 6.4, -23.2, 3.85, 0.35, true],
+      ["world/well_yellow.glb", 9.6, -19.2, 3.05, 0.4, false],
     ],
     props: {
-      "world/tent.glb": [[7.8, 0, -18.2, 3.2, 0.6], [5.4, 0, -19.8, 3.0, 1.2]],
-      "world/crate_big.glb": [[8.8, 0, -21.6, 2.5, 0.4]],
-      "world/rock_moss.glb": [[4.4, 0, -25.4, 2.3, 0.9]],
-      "world/tree_pine.glb": [[9.6, 0, -26.4, 1.32, 0.7], [15.2, 0, -25.8, 1.28, 1.9], [4.2, 0, -17.2, 1.18, 2.5]],
-      "world/bush_green.glb": [[7.4, 0, -25.2, 1.75, 0.3], [14.8, 0, -17.4, 1.7, 1.4]],
+      "world/tent.glb": [[7.8, 0, -18.2, 3.3, 0.6], [5.4, 0, -19.8, 3.1, 1.2]],
+      "world/flag_gold.glb": [[10.8, 0, -18.4, 4.8, -0.3]],
+      "world/crate_open.glb": [[8.8, 0, -21.6, 2.6, 0.4]],
+      "world/tree_pine.glb": [[9.6, 0, -26.4, 1.38, 0.7], [15.2, 0, -25.8, 1.34, 1.9], [4.2, 0, -17.2, 1.24, 2.5]],
+      "world/flower_blue.glb": [[7.4, 0, -25.2, 1.35, 0.3], [14.8, 0, -17.4, 1.35, 1.4]],
     },
   },
   "1,-2": {
     buildings: [
-      ["world/archeryrange_green.glb", 20.4, -19.6, 3.25, -0.85, true],
-      ["world/temple_shenzhou.glb", 23.8, -24.8, 3.2, -0.65, true],
+      ["world/archeryrange_green.glb", 20.4, -19.6, 3.65, -0.85, true],
+      ["world/temple_shenzhou.glb", 23.8, -24.8, 3.75, -0.65, true],
     ],
     props: {
-      "world/tent.glb": [[18.2, 0, -23.6, 3.1, 0.8]],
-      "world/weaponrack.glb": [[18.6, 0, -18.2, 2.9, -0.6]],
+      "world/tent.glb": [[18.2, 0, -23.6, 3.2, 0.8]],
+      "world/weaponrack.glb": [[18.6, 0, -18.2, 3.0, -0.6]],
       "world/rock_moss.glb": [[25.8, 0, -21.2, 2.5, 0.5], [17.4, 0, -26.8, 2.2, 1.7]],
-      "world/tree_pine.glb": [[26.4, 0, -17.4, 1.35, 0.4], [21.4, 0, -27.2, 1.3, 1.6], [26.8, 0, -26.8, 1.38, 2.6]],
-      "world/bush_green.glb": [[19.2, 0, -21.8, 1.75, 0.5], [24.2, 0, -18.4, 1.8, 1.5]],
+      "world/tree_grove.glb": [[26.4, 0, -17.4, 2.45, 0.4], [21.4, 0, -27.2, 2.5, 1.6]],
+      "world/bush_round.glb": [[19.2, 0, -21.8, 1.25, 0.5], [24.2, 0, -18.4, 1.28, 1.5]],
     },
   },
   "-1,-2": {
     districtId: "outpost",
     buildings: [
-      ["world/outpost_tower.glb", 0, -23.6, 3.35, 0, true],
-      ["world/barracks_blue.glb", -5.8, -20.6, 3.0, 0.75, true],
-      ["world/tower_yellow.glb", -9.6, -24.2, 3.05, 0.25, true],
-      ["world/wall_straight.glb", -4.6, -25.4, 2.2, 0, false],
-      ["world/wall_straight.glb", 4.6, -25.4, 2.2, 0, false],
+      ["world/outpost_tower.glb", 0, -23.8, 3.75, 0, true],
+      ["world/barracks_blue.glb", -6.2, -20.8, 3.45, 0.75, true],
+      ["world/tower_yellow.glb", 6.2, -21.4, 3.35, -0.65, true],
+      ["world/wall_straight.glb", -5.2, -26.2, 2.4, 0, false],
+      ["world/wall_straight.glb", 5.2, -26.2, 2.4, 0, false],
     ],
     props: {
-      "world/tent.glb": [[-3.8, 0, -17.4, 3.0, 0.5]],
-      "world/weaponrack.glb": [[-3.6, 0, -21.8, 2.9, 0.6], [3.2, 0, -22.2, 2.9, -0.6]],
-      "world/barrel.glb": [[3.6, 0, -20.6, 2.6, 0.4]],
-      "world/tree_pine.glb": [[-12.6, 0, -26.8, 1.36, 0.8], [-11.8, 0, -18.8, 1.24, 2.1], [-6.8, 0, -27.4, 1.3, 1.3]],
-      "world/bush_green.glb": [[-8.2, 0, -21.6, 1.7, 0.4], [-2.8, 0, -26.8, 1.75, 1.6]],
+      "world/flag_azure.glb": [[-2.6, 0, -21.2, 5.0, 0.3], [2.6, 0, -21.2, 5.0, -0.3]],
+      "world/tent.glb": [[-3.8, 0, -17.4, 3.1, 0.5]],
+      "world/weaponrack.glb": [[-3.6, 0, -21.8, 3.0, 0.6], [3.2, 0, -22.2, 3.0, -0.6]],
+      "world/barrel.glb": [[3.6, 0, -20.6, 2.7, 0.4]],
+      "world/tree_pine.glb": [[-12.6, 0, -26.8, 1.42, 0.8], [-11.8, 0, -18.8, 1.3, 2.1], [-6.8, 0, -27.4, 1.36, 1.3]],
+      "world/bush_round.glb": [[-8.2, 0, -21.6, 1.25, 0.4], [-2.8, 0, -26.8, 1.28, 1.6]],
     },
   },
   "-2,-2": {
     buildings: [
-      ["world/outpost_tower.glb", -21.4, -22.8, 3.05, 0.65, true],
-      ["world/lumbermill_green.glb", -24.6, -18.2, 3.1, 0.95, true],
+      ["world/outpost_tower.glb", -21.4, -22.8, 3.45, 0.65, true],
+      ["world/lumbermill_green.glb", -24.6, -18.2, 3.5, 0.95, true],
     ],
     props: {
       "world/rock_moss.glb": [[-18.6, 0, -25.2, 2.6, 0.8], [-26.4, 0, -21.4, 2.3, 1.9]],
-      "world/crate_big.glb": [[-22.2, 0, -19.2, 2.5, 0.3]],
-      "world/tree_pine.glb": [
-        [-27.2, 0, -26.8, 1.42, 0.5],
-        [-23.4, 0, -27.2, 1.34, 1.7],
-        [-17.8, 0, -20.6, 1.26, 2.4],
-        [-27.4, 0, -16.8, 1.3, 0.9],
-      ],
-      "world/bush_green.glb": [[-20.2, 0, -24.4, 1.8, 0.6], [-25.4, 0, -23.6, 1.75, 1.4]],
+      "world/crate_big.glb": [[-22.2, 0, -19.2, 2.6, 0.3]],
+      "world/tree_grove.glb": [[-27.2, 0, -26.8, 2.55, 0.5], [-23.4, 0, -27.2, 2.4, 1.7]],
+      "world/tree_pine.glb": [[-17.8, 0, -20.6, 1.32, 2.4], [-27.4, 0, -16.8, 1.36, 0.9]],
+      "world/bush_round.glb": [[-20.2, 0, -24.4, 1.28, 0.6], [-25.4, 0, -23.6, 1.25, 1.4]],
     },
   },
 };
@@ -323,12 +333,12 @@ export class ChunkedWorldStreamer {
     this.spinningRotors = [];
 
     this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE, 6.2);
-    this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
-    this.sharedGrassGeo.translate(0, 0.29, 0);
+    this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.62, 3);
+    this.sharedGrassGeo.translate(0, 0.31, 0);
     this.grassUniforms = {
       uTime: { value: 0 },
       uTipColor: { value: new THREE.Color(0xa3e635) },
-      uBaseColor: { value: new THREE.Color(0x15803d) },
+      uBaseColor: { value: new THREE.Color(0x2f7d32) },
     };
     this.sharedGrassMat = new THREE.ShaderMaterial({
       uniforms: this.grassUniforms,
@@ -337,7 +347,7 @@ export class ChunkedWorldStreamer {
         varying float vH;
         varying float vSeed;
         void main() {
-          vH = clamp(position.y / 0.58, 0.0, 1.0);
+          vH = clamp(position.y / 0.62, 0.0, 1.0);
           vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           vSeed = fract(sin(wb.x * 12.9898 + wb.z * 78.233) * 43758.5453);
           vec3 p = position;
@@ -353,10 +363,10 @@ export class ChunkedWorldStreamer {
         varying float vSeed;
         void main() {
           vec3 tip = uTipColor;
-          if (vSeed > 0.84) {
-            tip = mix(tip, vec3(1.0, 0.94, 0.48), smoothstep(0.68, 0.98, vH));
-          } else if (vSeed > 0.74) {
-            tip = mix(tip, vec3(0.98, 0.78, 0.90), smoothstep(0.70, 0.98, vH));
+          if (vSeed > 0.80) {
+            tip = mix(tip, vec3(1.0, 0.94, 0.46), smoothstep(0.65, 0.98, vH));
+          } else if (vSeed > 0.68) {
+            tip = mix(tip, vec3(0.98, 0.78, 0.90), smoothstep(0.68, 0.98, vH));
           }
           gl_FragColor = vec4(mix(uBaseColor, tip, vH), 1.0);
         }
@@ -366,7 +376,6 @@ export class ChunkedWorldStreamer {
     this.chunks = new Map();
     this.buildQueue = [];
     this._initChunkDescriptors();
-    this._buildCenterBridges();
   }
 
   _initChunkDescriptors() {
@@ -400,62 +409,13 @@ export class ChunkedWorldStreamer {
     }
   }
 
-  _buildCenterBridges() {
-    const { THREE } = this;
-    const bridgeRoot = new THREE.Group();
-    const segCount = 13;
-    const deckInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(6.8, 0.32, 0.62),
-      this.pavingMaterial,
-      segCount,
-    );
-    const paraInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.36, 0.66, 0.58),
-      this.stoneMaterial,
-      segCount * 2,
-    );
-    deckInst.castShadow = deckInst.receiveShadow = true;
-    deckInst.userData = { walkableGround: true };
-    this.walkableMeshes.push(deckInst);
-    paraInst.castShadow = true;
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < segCount; i += 1) {
-      const z = -3.1 + (i / (segCount - 1)) * 6.2;
-      const archT = 1 - Math.min(1, Math.abs(z) / 2.9);
-      const y = Math.sin(archT * Math.PI * 0.5) * 0.68;
-      dummy.position.set(0, y - 0.12, z);
-      dummy.updateMatrix();
-      deckInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(-3.26, y + 0.32, z);
-      dummy.updateMatrix();
-      paraInst.setMatrixAt(i * 2, dummy.matrix);
-      dummy.position.set(3.26, y + 0.32, z);
-      dummy.updateMatrix();
-      paraInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-    }
-    deckInst.instanceMatrix.needsUpdate = true;
-    paraInst.instanceMatrix.needsUpdate = true;
-    bridgeRoot.add(deckInst);
-    bridgeRoot.add(paraInst);
-
-    // 石拱桥四角桥头石望柱
-    const pierGeo = new THREE.BoxGeometry(0.56, 1.25, 0.56);
-    for (const [px, pz] of [[-3.3, 3.2], [3.3, 3.2], [-3.3, -3.2], [3.3, -3.2]]) {
-      const post = new THREE.Mesh(pierGeo, this.stoneMaterial);
-      post.position.set(px, 0.62, pz);
-      post.castShadow = true;
-      bridgeRoot.add(post);
-    }
-    this.parentGroup.add(bridgeRoot);
-  }
-
   syncActiveWindow(activeKeys, playerX = 0, playerZ = 9.5, visibleRadius = 11.6) {
     let desiredSet = null;
     if (!this.isMobile && Array.isArray(activeKeys) && activeKeys.length > 0) {
       desiredSet = new Set(activeKeys);
     }
-    const loadR = visibleRadius * (this.isMobile ? 1.42 : 1.65);
-    const unloadR = visibleRadius * (this.isMobile ? 1.74 : 2.0);
+    const loadR = visibleRadius * (this.isMobile ? 1.48 : 1.65);
+    const unloadR = visibleRadius * (this.isMobile ? 1.82 : 2.0);
 
     for (const entry of this.chunks.values()) {
       if (desiredSet) {
@@ -484,7 +444,7 @@ export class ChunkedWorldStreamer {
       const landZ = entry.cz === 0 ? 9.5 : -9.5;
       const bank = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, landDepth), this.bankMaterial);
       bank.position.set(cx, -0.4, landZ);
-      bank.receiveShadow = true;
+      bank.receiveShadow = !this.isMobile;
       bank.userData = { walkableGround: true };
       entry.groundMeshes.push(bank);
       group.add(bank);
@@ -509,13 +469,13 @@ export class ChunkedWorldStreamer {
     } else {
       const tile = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, CHUNK_SIZE), this.bankMaterial);
       tile.position.set(cx, -0.4, cz);
-      tile.receiveShadow = true;
+      tile.receiveShadow = !this.isMobile;
       tile.userData = { walkableGround: true };
       entry.groundMeshes.push(tile);
       group.add(tile);
     }
 
-    const grassCount = this.isMobile ? 12 : 24;
+    const grassCount = this.isMobile ? 16 : 30;
     const gm = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, grassCount);
     const dummy = new THREE.Object3D();
     let seed = (entry.cx + 5) * 1973 + (entry.cz + 5) * 997;
@@ -525,15 +485,15 @@ export class ChunkedWorldStreamer {
     };
     let placed = 0;
     let guard = 0;
-    while (placed < grassCount && guard < 90) {
+    while (placed < grassCount && guard < 110) {
       guard += 1;
       const gx = entry.minX + 0.9 + rnd() * (CHUNK_SIZE - 1.8);
       const gz = entry.minZ + 0.9 + rnd() * (CHUNK_SIZE - 1.8);
-      if (Math.abs(gz) < 5.8 || (Math.abs(gx) < 2.8 && Math.abs(gz) < 26)) continue;
+      if (Math.abs(gz) < 5.9 || (Math.abs(gx) < 3.2 && Math.abs(gz) < 26.5)) continue;
       dummy.position.set(gx, 0, gz);
       dummy.rotation.y = rnd() * Math.PI * 2;
-      const sc = 0.78 + rnd() * 0.65;
-      dummy.scale.set(sc, sc * (0.9 + rnd() * 0.4), sc);
+      const sc = 0.84 + rnd() * 0.68;
+      dummy.scale.set(sc, sc * (0.95 + rnd() * 0.4), sc);
       dummy.updateMatrix();
       gm.setMatrixAt(placed, dummy.matrix);
       placed += 1;
@@ -564,7 +524,7 @@ export class ChunkedWorldStreamer {
     this._ensureChunkGlbAssets(entry);
   }
 
-  _registerSpinningSubmeshes(inst) {
+  _configureSpecialSubmeshes(inst, glbPath) {
     inst.traverse((n) => {
       if (n.name === "building_windmill_top_fan_yellow") {
         this.spinningRotors.push({ node: n, axis: "z", speed: -1.15 });
@@ -578,6 +538,9 @@ export class ChunkedWorldStreamer {
           }
         }
         this.spinningRotors.push({ node: n, axis, speed: 1.35 });
+      } else if (glbPath.includes("south_gate")) {
+        if (n.name === "wall_straight_gate_door_left") n.rotation.y = -1.34;
+        else if (n.name === "wall_straight_gate_door_right") n.rotation.y = 1.34;
       }
     });
   }
@@ -607,15 +570,18 @@ export class ChunkedWorldStreamer {
       buildings.forEach(([glbPath, bx, bz, bScale, bYaw], bIdx) => {
         const proto = loadedMap.get(glbPath);
         if (!proto) return;
-        const hasRotor = glbPath.includes("windmill") || glbPath.includes("watermill");
+        const needsCustomNodes =
+          glbPath.includes("windmill") ||
+          glbPath.includes("watermill") ||
+          glbPath.includes("south_gate");
         const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
-        if (hasRotor || isPrimaryClickable) {
+        if (needsCustomNodes || isPrimaryClickable) {
           const inst = proto.clone(true);
           inst.scale.setScalar(bScale);
           inst.position.set(bx, 0, bz);
           inst.rotation.y = bYaw || 0;
           this.matPool.applyToObjectTree(inst, { castShadow: !this.isMobile, receiveShadow: !this.isMobile });
-          if (hasRotor) this._registerSpinningSubmeshes(inst);
+          if (needsCustomNodes) this._configureSpecialSubmeshes(inst, glbPath);
           if (isPrimaryClickable) {
             inst.traverse((m) => {
               if (m.isMesh) {
@@ -708,7 +674,7 @@ export class ChunkedWorldStreamer {
       if (entry.targetActive) {
         if (!entry.mounted) this._mountChunk(entry);
         if (entry.fade < 1) {
-          entry.fade = Math.min(1, entry.fade + dt * 2.4);
+          entry.fade = Math.min(1, entry.fade + dt * 2.6);
           const ease = 1 - Math.pow(1 - entry.fade, 3);
           entry.group.position.y = -(1 - ease) * 0.68;
         } else {
