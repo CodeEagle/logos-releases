@@ -1,10 +1,10 @@
 /**
  * 言灵大陆 · 雾桥四域立体城邦精雕基础设施 (`web-shell/scene3d-townscape.js`)
  *
- * V2.5 画质精修与手机端合批双赢：
- * 1. **世界坐标无缝砂岩石板路 + 暖米石砌路缘石 + 九座圆雕石阶广场**：彻底消除长路 UV 拉伸条纹；
- * 2. **精雕中世纪三桥横波**：中央运河主桥升级为 `bridge_stone.glb` 双孔石拱桥，东西两翼升级为 `bridge_timber.glb` 木廊桥，告别生硬原始方块；
- * 3. **28 盏弯臂铸铁街灯 (`town_lamp.glb`)、12 张市井木长椅 (`town_bench.glb`) 与广场繁花花坛**：全量 `InstancedMesh` + 单 `Points` 光晕合批。
+ * V2.7 画质精修与手机端合批双赢：
+ * 1. **世界坐标无缝砂岩石板路 + 暖米石砌路缘石 + 十座圆雕石阶广场**：彻底消除长路 UV 拉伸条纹；
+ * 2. **精雕中世纪三桥横波**：中央运河主桥升级为 `bridge_stone.glb` 双孔石拱桥，东西两翼升级为 `bridge_timber.glb` 木廊桥；
+ * 3. **袅袅炉火炊烟与疾行踏尘**：铁匠铺与两座酒馆烟囱升腾暖白炊烟，旅人奔走时脚底绽开轻盈踏尘与翠风星屑（全 `Points` 零 GC）。
  */
 
 import { addInstancedProto } from "./scene3d-actors.js";
@@ -31,6 +31,13 @@ const BENCH_COORDS = [
   [-6.2, 3.65, 3.14], [6.2, 3.65, 3.14],
   [-6.2, -3.65, 0], [6.2, -3.65, 0],
   [-3.9, -9.2, 1.57], [3.9, -9.2, -1.57],
+];
+
+const CHIMNEY_EMITTERS = [
+  [-19.95, 2.72, 15.55],
+  [-6.45, 4.65, 19.75],
+  [-12.75, 4.75, 11.55],
+  [14.95, 4.55, 19.75],
 ];
 
 const ROAD_SEGMENTS = [
@@ -129,6 +136,12 @@ export function createTownscapeInfrastructure({
   let fountainSprayPoints = null;
   let fountainSprayBase = null;
   let lampHaloPoints = null;
+  let chimneySmokePoints = null;
+  let footstepPoints = null;
+  const footstepPositions = new Float32Array(16 * 3);
+  const footstepLives = new Float32Array(16);
+  let footstepCursor = 0;
+  let footstepSpawnCooldown = 0;
   const dummy = new THREE.Object3D();
 
   // 1. 世界坐标无缝砂岩石板大道 + 暖米石砌路缘 + 十座阶梯广场
@@ -187,7 +200,6 @@ export function createTownscapeInfrastructure({
     walkableMeshes.push(plazaInst);
     root.add(plazaInst, rimInst);
 
-    // 水井广场西翼双层雕花石砌喷泉池 + 中轴鎏金罗盘地砖花纹（贯通南北石桥视野通廊！）
     const compassMedallion = new THREE.Mesh(
       new THREE.RingGeometry(1.35, 1.72, 24),
       goldTrimMat,
@@ -321,7 +333,6 @@ export function createTownscapeInfrastructure({
     bollardInst.instanceMatrix.needsUpdate = true;
     root.add(bollardInst);
 
-    // 三座跨河桥梁隐形点地寻路桥面（视觉模型由精雕 bridge_stone.glb / bridge_timber.glb 呈现）
     const navBridgeInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 0.14, 6.3),
       pavingMaterial,
@@ -374,8 +385,8 @@ export function createTownscapeInfrastructure({
     }
   }
 
-  // 3. 四域文化牌坊地标（和州朱红鸟居、粤海金顶牌坊、神州双檐牌楼、矮人炉火烟囱）
-  function buildFourRealmLandmarks() {
+  // 3. 四域文化牌坊地标与袅袅炉火炊烟 + 脚底踏尘微粒
+  function buildFourRealmLandmarksAndSmoke() {
     const torii = new THREE.Group();
     torii.position.set(12.5, 0, -5.8);
     for (const px of [-1.65, 1.65]) {
@@ -460,6 +471,44 @@ export function createTownscapeInfrastructure({
     coals.position.set(0.24, 0.94, 0.12);
     forge.add(coals);
     root.add(forge);
+
+    // 铁匠炉与酒馆屋顶袅袅炊烟（32 粒子单批次合批）
+    const smokeGeo = new THREE.BufferGeometry();
+    smokeGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(32 * 3), 3));
+    chimneySmokePoints = new THREE.Points(
+      smokeGeo,
+      new THREE.PointsMaterial({
+        map: glowTex,
+        color: 0xf8fafc,
+        size: isMobile ? 0.95 : 1.15,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      }),
+    );
+    chimneySmokePoints.frustumCulled = false;
+    root.add(chimneySmokePoints);
+
+    // 主角疾跑踏尘与翠风星屑（16 粒子环形复用）
+    for (let i = 0; i < 16; i += 1) {
+      footstepPositions[i * 3 + 1] = -20;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute("position", new THREE.BufferAttribute(footstepPositions, 3));
+    footstepPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({
+        map: glowTex,
+        color: 0xfef3c7,
+        size: 0.58,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    footstepPoints.frustumCulled = false;
+    root.add(footstepPoints);
   }
 
   // 4. 28 盏街灯夜间光晕（单次 THREE.Points 合批）
@@ -498,7 +547,7 @@ export function createTownscapeInfrastructure({
     root.add(lampHaloPoints);
   }
 
-  // 5. 精雕中世纪石拱桥/木廊桥、弯臂街灯、木长椅、广场繁花花坛与远景层峦（全 InstancedMesh）
+  // 5. 精雕中世纪石拱桥/木廊桥、弯臂街灯、木长椅、广场繁花花坛与远景层峦
   function buildSculptedGlbTownscape() {
     if (!loadGlbCached) return;
     void (async () => {
@@ -628,13 +677,13 @@ export function createTownscapeInfrastructure({
 
   buildRoadsAndPlazas();
   buildCanalEmbankmentsAndBoats();
-  buildFourRealmLandmarks();
+  buildFourRealmLandmarksAndSmoke();
   buildLampHalos();
   buildSculptedGlbTownscape();
 
   return {
     group: root,
-    update(nowSec, windowGlow = 0) {
+    update(nowSec, windowGlow = 0, dt = 0.016, heroMove = null) {
       nightLampBulbMat.opacity = 0.34 + windowGlow * 0.66;
       if (lampHaloPoints) {
         const showHalos = windowGlow > 0.04;
@@ -658,6 +707,47 @@ export function createTownscapeInfrastructure({
           arr[i * 3 + 2] = 8.2 + fountainSprayBase[i * 3 + 2] * r;
         }
         attr.needsUpdate = true;
+      }
+
+      if (chimneySmokePoints) {
+        const sAttr = chimneySmokePoints.geometry.attributes.position;
+        const sArr = sAttr.array;
+        for (let i = 0; i < 32; i += 1) {
+          const [ex, ey, ez] = CHIMNEY_EMITTERS[i & 3];
+          const phase = ((nowSec * 0.32 + (i >> 2) / 8) % 1);
+          sArr[i * 3] = ex + phase * 0.85 + Math.sin(nowSec * 1.3 + i) * 0.18 * phase;
+          sArr[i * 3 + 1] = ey + phase * 3.1;
+          sArr[i * 3 + 2] = ez - phase * 0.45 + Math.cos(nowSec * 1.1 + i) * 0.15 * phase;
+        }
+        sAttr.needsUpdate = true;
+      }
+
+      if (footstepPoints) {
+        if (heroMove && heroMove.moving) {
+          footstepPoints.material.color.setHex(heroMove.sprint ? 0x6ee7b7 : 0xfef3c7);
+          footstepSpawnCooldown -= dt;
+          if (footstepSpawnCooldown <= 0) {
+            footstepSpawnCooldown = heroMove.sprint ? 0.075 : 0.13;
+            const slot = footstepCursor & 15;
+            footstepCursor += 1;
+            const spread = (slot % 2 === 0 ? 0.16 : -0.16);
+            footstepPositions[slot * 3] = heroMove.x + Math.cos(heroMove.yaw) * spread;
+            footstepPositions[slot * 3 + 1] = heroMove.y + 0.08;
+            footstepPositions[slot * 3 + 2] = heroMove.z - Math.sin(heroMove.yaw) * spread;
+            footstepLives[slot] = 0.48;
+          }
+        }
+        let anyAlive = false;
+        for (let i = 0; i < 16; i += 1) {
+          if (footstepLives[i] > 0) {
+            anyAlive = true;
+            footstepLives[i] = Math.max(0, footstepLives[i] - dt);
+            footstepPositions[i * 3 + 1] += dt * 0.62;
+            if (footstepLives[i] <= 0) footstepPositions[i * 3 + 1] = -20;
+          }
+        }
+        footstepPoints.visible = anyAlive;
+        if (anyAlive) footstepPoints.geometry.attributes.position.needsUpdate = true;
       }
 
       for (const b of animatedBoats) {

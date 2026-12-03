@@ -236,12 +236,14 @@ sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", bu
 globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
 assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
 
-// 4. 校验所有 web-shell 模块 <= 1000 行，且若当前目录为源码仓则校验 south_gate.glb 绝非地牢铁栅栏门
+// 4. 校验所有 web-shell 模块 <= 1000 行，且含移动端双指缩放 calcPinchSpan 逻辑
+assert.match(indexHtml, /calcPinchSpan/, "index.html should support two-finger pinch-to-zoom on 3D viewport");
 for (const sf of [
   "index.html",
   "virtual-stick.js",
   "logos-audio.js",
   "scene3d-engine.js",
+  "scene3d-combat-stage.js",
   "scene3d-actors.js",
   "scene3d-materials.js",
   "scene3d-stylized.js",

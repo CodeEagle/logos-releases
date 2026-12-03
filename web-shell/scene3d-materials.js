@@ -341,42 +341,55 @@ const LANG_TAG_STYLE = {
 export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkPreview = "") {
   const hasQuest = typeof barkPreview === "string" && barkPreview.startsWith("✦");
   const isCleared = typeof barkPreview === "string" && barkPreview.startsWith("✓");
-  const key = `${label}|${lang}|${hasQuest ? "q" : isCleared ? "c" : "n"}`;
+  const key = `${label}|${lang}|${hasQuest ? "q2" : isCleared ? "c2" : "n2"}`;
   const hit = npcBillboardCache.get(key);
   if (hit) return hit;
 
   const c = document.createElement("canvas");
   c.width = 256;
-  c.height = 72;
+  c.height = 84;
   const ctx = c.getContext("2d");
 
-  ctx.fillStyle = "rgba(20, 14, 10, 0.88)";
-  roundRectFill(ctx, 8, 16, 240, 44, 22);
+  // 顶部金色菱章悬赏标识（未完成委托远看一眼可辨！）
+  if (hasQuest) {
+    ctx.save();
+    ctx.translate(128, 13);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(-8, -8, 16, 16);
+    ctx.strokeStyle = "#fef9c3";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-8, -8, 16, 16);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = "rgba(18, 12, 8, 0.9)";
+  roundRectFill(ctx, 8, 26, 240, 46, 23);
   ctx.strokeStyle = hasQuest ? "#fde047" : isCleared ? "#6ee7b7" : "#c89d46";
-  ctx.lineWidth = hasQuest ? 3 : 2;
+  ctx.lineWidth = hasQuest ? 3.2 : 2;
   ctx.beginPath();
-  ctx.moveTo(30, 16);
-  ctx.arcTo(248, 16, 248, 60, 22);
-  ctx.arcTo(248, 60, 8, 60, 22);
-  ctx.arcTo(8, 60, 8, 16, 22);
-  ctx.arcTo(8, 16, 248, 16, 22);
+  ctx.moveTo(31, 26);
+  ctx.arcTo(248, 26, 248, 72, 23);
+  ctx.arcTo(248, 72, 8, 72, 23);
+  ctx.arcTo(8, 72, 8, 26, 23);
+  ctx.arcTo(8, 26, 248, 26, 23);
   ctx.closePath();
   ctx.stroke();
 
   const ls = LANG_TAG_STYLE[lang] || LANG_TAG_STYLE.en;
   ctx.fillStyle = ls.bg;
-  roundRectFill(ctx, 16, 23, 44, 30, 15);
+  roundRectFill(ctx, 16, 34, 44, 30, 15);
   ctx.fillStyle = "#fef9c3";
   ctx.font = "bold 16px 'PingFang SC', 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(ls.badge, 38, 38);
+  ctx.fillText(ls.badge, 38, 49);
 
-  const prefix = hasQuest ? "💬! " : isCleared ? "✓ " : "";
-  ctx.fillStyle = hasQuest ? "#fef08a" : "#fef3c7";
+  const prefix = hasQuest ? "✦ " : isCleared ? "✓ " : "";
+  ctx.fillStyle = hasQuest ? "#fef08a" : isCleared ? "#d1fae5" : "#fef3c7";
   ctx.font = "bold 18px 'PingFang SC', 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`${prefix}${String(label || "居民").slice(0, 7)}`, 68, 38);
+  ctx.fillText(`${prefix}${String(label || "居民").slice(0, 7)}`, 68, 49);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -392,6 +392,7 @@ jobs:
             "virtual-stick.js",
             "logos-audio.js",
             "scene3d-engine.js",
+            "scene3d-combat-stage.js",
             "scene3d-actors.js",
             "scene3d-materials.js",
             "scene3d-stylized.js",
@@ -541,7 +542,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 鲜活市井巡游、防穿模碰撞与柔影典藏版 V2.6"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 越肩双人剧场、天空演武要塞与炊烟踏尘典藏版 V2.7"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 

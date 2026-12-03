@@ -31,35 +31,15 @@
         --brass: #c89d46;
         --ink: #fef3c7;
       }
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100dvh;
-        overflow: hidden;
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
         background: radial-gradient(circle at 50% 24%, #263850 0%, #0d131f 76%);
         color: var(--ink);
         font-family: "STKaiti", "Kaiti SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
       }
-      #workspace {
-        position: relative;
-        width: 100%;
-        height: 100dvh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      #stage-wrap {
-        position: relative;
-        overflow: hidden;
-        width: 100%;
-        height: 100%;
-        background: #14100c;
-      }
+      #workspace { position: relative; width: 100%; height: 100dvh; display: flex; align-items: center; justify-content: center; }
+      #stage-wrap { position: relative; overflow: hidden; width: 100%; height: 100%; background: #14100c; }
       body[data-viewport="phone"] #workspace {
         padding: 10px;
       }
@@ -636,12 +616,16 @@
       const isStickOrOverlayTarget = (target) =>
         Boolean(target && typeof target.closest === "function" && target.closest("#virtual-stick-root, #boot-overlay"));
 
+      const viewportPointers = new Map();
       let orbitPointerId = null;
       let orbitStartX = 0;
       let orbitStartY = 0;
-      let orbitLastX = 0;
-      let orbitLastY = 0;
       let orbitMoved = false;
+      let lastPinchSpan = 0;
+      const calcPinchSpan = () => {
+        const pts = Array.from(viewportPointers.values());
+        return pts.length >= 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+      };
 
       stageWrap.addEventListener(
         "pointerdown",
@@ -649,10 +633,16 @@
           if (isStickOrOverlayTarget(ev.target)) return;
           if (ev.button !== 0 && ev.pointerType === "mouse") return;
           if (!scene3dEngine || !isClientPointOnTransparent3D(ev.clientX, ev.clientY)) return;
-          orbitPointerId = ev.pointerId;
-          orbitStartX = orbitLastX = ev.clientX;
-          orbitStartY = orbitLastY = ev.clientY;
-          orbitMoved = false;
+          viewportPointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          if (viewportPointers.size === 1) {
+            orbitPointerId = ev.pointerId;
+            orbitStartX = ev.clientX;
+            orbitStartY = ev.clientY;
+            orbitMoved = false;
+          } else {
+            orbitMoved = true;
+            lastPinchSpan = calcPinchSpan();
+          }
           ev.stopPropagation();
         },
         true,
@@ -661,26 +651,39 @@
       window.addEventListener(
         "pointermove",
         (ev) => {
-          if (orbitPointerId === null || ev.pointerId !== orbitPointerId || !scene3dEngine) return;
-          const dx = ev.clientX - orbitLastX;
-          const dy = ev.clientY - orbitLastY;
-          orbitLastX = ev.clientX;
-          orbitLastY = ev.clientY;
-          if (Math.hypot(ev.clientX - orbitStartX, ev.clientY - orbitStartY) > 5) {
-            orbitMoved = true;
+          const tracked = viewportPointers.get(ev.pointerId);
+          if (!tracked || !scene3dEngine) return;
+          const dx = ev.clientX - tracked.x;
+          const dy = ev.clientY - tracked.y;
+          tracked.x = ev.clientX;
+          tracked.y = ev.clientY;
+          if (viewportPointers.size >= 2) {
+            const span = calcPinchSpan();
+            if (lastPinchSpan > 8 && span > 8) scene3dEngine.addOrbitDelta(0, 0, (lastPinchSpan - span) * 0.032);
+            lastPinchSpan = span;
+            return;
           }
+          if (ev.pointerId !== orbitPointerId) return;
+          if (Math.hypot(ev.clientX - orbitStartX, ev.clientY - orbitStartY) > 5) orbitMoved = true;
           scene3dEngine.addOrbitDelta(-dx * 0.0075, dy * 0.0045, 0);
         },
         true,
       );
 
       const clearOrbitPointer = (ev) => {
-        if (orbitPointerId === null) return;
-        if (ev && ev.pointerId !== undefined && ev.pointerId !== orbitPointerId) return;
-        const wasTap = !orbitMoved && ev && ev.type === "pointerup";
-        orbitPointerId = null;
-        if (wasTap && scene3dEngine) {
-          scene3dEngine.handleTap(ev.clientX, ev.clientY);
+        if (!ev || ev.pointerId === undefined) {
+          viewportPointers.clear();
+          orbitPointerId = null;
+          lastPinchSpan = 0;
+          return;
+        }
+        if (!viewportPointers.has(ev.pointerId)) return;
+        viewportPointers.delete(ev.pointerId);
+        lastPinchSpan = calcPinchSpan();
+        if (ev.pointerId === orbitPointerId) {
+          const wasTap = !orbitMoved && ev.type === "pointerup" && viewportPointers.size === 0;
+          orbitPointerId = viewportPointers.size === 1 ? Array.from(viewportPointers.keys())[0] : null;
+          if (wasTap && scene3dEngine) scene3dEngine.handleTap(ev.clientX, ev.clientY);
         }
       };
 
