@@ -2,6 +2,6 @@
   "repository": "CodeEagle/Logos",
   "branch": "main",
   "source_sha": "289a56cf3dd05d9396c6a636b1dbacc728c9ebc0",
-  "note": "Logos Wayfarer v2.4: Mobile 60FPS Deep Optimization — Full InstancedMesh Town Batching, 2x HUD DPR Cap, Zero Backdrop-Filter Blur, Throttled putImageData & Adaptive FPS Governor",
-  "updated_at": "2026-12-03T13:01:48.424Z"
+  "note": "Logos Wayfarer v3.0: PMREM Sky IBL, Procedural Sobel Wet-Mortar Normal Map, WebGL2 MSAA Half-Res Dual-Kawase Bloom + ACES Post, Static GLB Pre-Merge, Layer-1 Proxy Picking, Dual-Ring Horizon Vista & Async Shader Prewarm",
+  "updated_at": "2026-12-03T14:12:00.000Z"
 }

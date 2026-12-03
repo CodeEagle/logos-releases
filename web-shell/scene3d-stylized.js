@@ -1,12 +1,11 @@
 /**
- * 言灵大陆 · 手绘青空水彩赛璐珞着色器、立体夏云海、雨滴涟漪运河、瑞雪覆檐与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
+ * 言灵大陆 · 手绘青空水彩赛璐珞着色器、法线凹凸石缝、雨夜积水天光倒影、立体夏云海与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
  *
- * 视觉风格化与 GPU 零 CPU 开销优化核心模块：
- * 1. `StylizedMaterialPool`：全局材质去重缓存 + 4 阶柔边水彩 Toon 色阶 + 「暖奶油阳光 / 群青冷调暗部 / 逆光翡翠边缘光」
- *    自定义 GLSL 着色器，内置傍晚屋舍暖黄烛火自发光 (`uWindowGlow`) 与瑞雪屋檐朝上法线积雪 (`uSnowAmount`)；
- * 2. `createSkyAndClouds`：手绘三段青空渐变穹顶 + 单次 `InstancedMesh` 绘制的 42 团蓬松积雨云海；
- * 3. `createStylizedWaterMesh`：纯 GPU 顶点/片元着色器驱动的青碧运河水波、岸边白沫、阳光碎钻星芒与雨天双层同心涟漪 (`uRainIntensity`)；
- * 4. `WindSpiritOrbsManager`：十大街区 3D 言灵风铃光球与祈愿短册，支持 3D 射线点选交互与点亮花瓣绽放特效。
+ * V3.0 视觉质感与零 CPU 开销升级：
+ * 1. `StylizedMaterialPool` 支持世界坐标程序化法线贴图 (`worldNormalMap`) 与雨天积水镜面反射 (`uRainWetness`)，
+ *    晴天呈现温润石板砖缝浮雕，雨夜在石缝与微凹水洼中映出青空晚霞与暖黄街灯倒影；
+ * 2. `createStylizedWaterMesh` 新增菲涅尔视线角度天光反射与 HDR 阳光碎钻波光，与半分辨率辉光管线自然联动；
+ * 3. `WindSpiritOrbsManager` 升级为单一不可见代理柱拾取，保留流光祈愿短册与点亮花瓣绽放特效。
  */
 
 const LANG_HEX = {
@@ -53,6 +52,9 @@ export class StylizedMaterialPool {
       uStylizedMix: { value: 0.92 },
       uWindowGlow: { value: 0.0 },
       uSnowAmount: { value: 0.0 },
+      uRainWetness: { value: 0.0 },
+      uSkyZenithColor: { value: new THREE.Color(0x1f6ec4) },
+      uSkyHorizonColor: { value: new THREE.Color(0xdcf4ff) },
     };
     this.outlineUniforms = {
       uOutlineWidth: { value: 0.017 },
@@ -94,10 +96,12 @@ export class StylizedMaterialPool {
     }
     const windSway = Boolean(opts?.windSway || srcMat.userData?.windSway);
     const worldMap = srcMat.userData?.worldMap || null;
+    const worldNormalMap = srcMat.userData?.worldNormalMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
+    const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
     const colKey = srcMat.color ? srcMat.color.getHexString() : "ffffff";
-    const key = `${mapKey}_${colKey}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}`;
+    const key = `${mapKey}_${wnKey}_${colKey}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
@@ -105,9 +109,13 @@ export class StylizedMaterialPool {
     if (srcMat.map && this.maxAnisotropy > 1) {
       srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);
     }
+    if (srcMat.normalMap && this.maxAnisotropy > 1) {
+      srcMat.normalMap.anisotropy = Math.max(srcMat.normalMap.anisotropy || 1, this.maxAnisotropy);
+    }
     const toon = new THREE.MeshToonMaterial({
       color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
       map: worldMap ? null : srcMat.map || null,
+      normalMap: worldNormalMap ? null : srcMat.normalMap || null,
       gradientMap: this.rampTex,
       transparent: Boolean(srcMat.transparent),
       opacity: srcMat.opacity ?? 1,
@@ -127,9 +135,17 @@ export class StylizedMaterialPool {
       shader.uniforms.uStylizedMix = uniforms.uStylizedMix;
       shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
       shader.uniforms.uSnowAmount = uniforms.uSnowAmount;
+      shader.uniforms.uRainWetness = uniforms.uRainWetness;
+      shader.uniforms.uSkyZenithColor = uniforms.uSkyZenithColor;
+      shader.uniforms.uSkyHorizonColor = uniforms.uSkyHorizonColor;
+      if (worldMap || worldNormalMap) {
+        shader.uniforms.uWorldUvScale = { value: worldUvScale };
+      }
       if (worldMap) {
         shader.uniforms.uWorldMap = { value: worldMap };
-        shader.uniforms.uWorldUvScale = { value: worldUvScale };
+      }
+      if (worldNormalMap) {
+        shader.uniforms.uWorldNormalMap = { value: worldNormalMap };
       }
 
       const windVertPatch = windSway
@@ -164,15 +180,30 @@ export class StylizedMaterialPool {
           `,
         );
 
-      const worldMapHeader = worldMap
-        ? "uniform sampler2D uWorldMap;\nuniform float uWorldUvScale;\n"
-        : "";
+      const worldHeader =
+        (worldMap || worldNormalMap ? "uniform float uWorldUvScale;\n" : "") +
+        (worldMap ? "uniform sampler2D uWorldMap;\n" : "") +
+        (worldNormalMap ? "uniform sampler2D uWorldNormalMap;\n" : "");
       const worldMapSample = worldMap
         ? "vec4 wTile = texture2D(uWorldMap, vLogosWorldPos.xz * uWorldUvScale);\n          diffuseColor.rgb *= wTile.rgb;\n          outgoingLight *= wTile.rgb;\n"
         : "";
+      const worldNormalSample = worldNormalMap
+        ? `
+          vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
+          vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.52;
+          vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
+          float bevelRelief = dot(perturbedWorldN, normalize(vec3(-0.46, 0.78, 0.42)));
+          float puddleMask = wnSample.a;
+        `
+        : `
+          vec2 wnPerturb = vec2(0.0);
+          vec3 perturbedWorldN = vLogosWorldNormal;
+          float bevelRelief = perturbedWorldN.y * 0.78;
+          float puddleMask = smoothstep(0.45, 0.86, sin(vLogosWorldPos.x * 0.85 + 0.4) * cos(vLogosWorldPos.z * 0.82 - 0.3) * 0.5 + 0.5);
+        `;
 
       shader.fragmentShader =
-        worldMapHeader +
+        worldHeader +
         `
         uniform float uTime;
         uniform vec3 uPlayerPos;
@@ -185,16 +216,21 @@ export class StylizedMaterialPool {
         uniform float uStylizedMix;
         uniform float uWindowGlow;
         uniform float uSnowAmount;
+        uniform float uRainWetness;
+        uniform vec3 uSkyZenithColor;
+        uniform vec3 uSkyHorizonColor;
         varying vec3 vLogosWorldPos;
         varying vec3 vLogosWorldNormal;
         ` +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
           worldMapSample +
+            worldNormalSample +
             `
           float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
           float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
           float shadeBand = clamp(lumaOut / lumaBase, 0.0, 1.35);
+          shadeBand += (bevelRelief - 0.62) * 0.24;
           float cloudDapple = sin(vLogosWorldPos.x * 0.15 + uTime * 0.32) * cos(vLogosWorldPos.z * 0.14 - uTime * 0.24) * 0.5 + 0.5;
           shadeBand *= mix(0.88, 1.12, smoothstep(0.25, 0.78, cloudDapple));
           vec3 shadowWash = diffuseColor.rgb * uShadowTint;
@@ -203,19 +239,33 @@ export class StylizedMaterialPool {
           float heightLift = mix(0.92, 1.07, smoothstep(0.05, 4.2, vLogosWorldPos.y));
           watercolorRgb *= heightLift;
           vec3 vDir = normalize(vViewPosition);
-          vec3 nDir = normalize(vNormal);
+          vec3 nDir = normalize(vNormal + vec3(wnPerturb.x * 0.35, 0.0, wnPerturb.y * 0.35));
           float fresnelRim = pow(clamp(1.0 - abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
-          watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.38;
+          watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.36;
+
+          float upSurface = smoothstep(0.52, 0.92, perturbedWorldN.y);
+          vec3 skyIbl = mix(uSkyHorizonColor, uSkyZenithColor, clamp(0.25 + fresnelRim * 0.68, 0.0, 1.0));
+          watercolorRgb += skyIbl * (fresnelRim * upSurface * 0.075);
+
+          if (uRainWetness > 0.01 && uSnowAmount < 0.35) {
+            float wetPool = clamp(uRainWetness * (0.28 + 0.72 * puddleMask) * upSurface, 0.0, 0.92);
+            watercolorRgb *= mix(1.0, 0.74, wetPool * 0.62);
+            vec3 warmLampBounce = vec3(1.0, 0.76, 0.32) * (uWindowGlow * (0.35 + 0.35 * sin(vLogosWorldPos.x * 0.6 + vLogosWorldPos.z * 0.5)));
+            vec3 puddleRefl = skyIbl * 0.88 + warmLampBounce;
+            float specGlint = pow(clamp(bevelRelief, 0.0, 1.0), 14.0) * wetPool * 0.32;
+            watercolorRgb = mix(watercolorRgb, puddleRefl, wetPool * (0.22 + 0.54 * fresnelRim)) + vec3(specGlint);
+          }
+
           if (uSnowAmount > 0.01) {
             float snowNoise = sin(vLogosWorldPos.x * 1.3) * cos(vLogosWorldPos.z * 1.3) * 0.08;
-            float snowCap = smoothstep(0.42, 0.84, vLogosWorldNormal.y + snowNoise) * uSnowAmount;
+            float snowCap = smoothstep(0.42, 0.84, perturbedWorldN.y + snowNoise) * uSnowAmount;
             vec3 snowCol = mix(vec3(0.78, 0.86, 0.96), vec3(0.97, 0.99, 1.0), smoothstep(0.25, 0.85, shadeBand));
             watercolorRgb = mix(watercolorRgb, snowCol, snowCap * 0.86);
           }
           float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
           float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
           float winFlicker = 0.92 + 0.08 * sin(uTime * 3.4 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
-          watercolorRgb += vec3(1.0, 0.76, 0.30) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.48);
+          watercolorRgb += vec3(1.0, 0.78, 0.32) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.65);
           float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
           watercolorRgb = mix(vec3(wcGray), watercolorRgb, uSaturation);
           float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
@@ -226,7 +276,8 @@ export class StylizedMaterialPool {
           `,
         );
     };
-    toon.customProgramCacheKey = () => `logos-wc-v5-${worldMap ? 1 : 0}-${windSway ? 1 : 0}`;
+    toon.customProgramCacheKey = () =>
+      `logos-wc-v6-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
     this.cache.set(key, toon);
     return toon;
   }
@@ -274,13 +325,13 @@ export function createSkyAndClouds(THREE) {
         vec3 col = mix(uHorizon, uMid, smoothstep(0.46, 0.66, h));
         col = mix(col, uZenith, smoothstep(0.64, 0.96, h));
         float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-        col += uSunGlow * pow(sunDot, 28.0) * 0.48;
+        col += uSunGlow * pow(sunDot, 28.0) * 0.52;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
 
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(96, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(108, 24, 16), skyMat);
   skyDome.frustumCulled = false;
 
   const puffCount = 42;
@@ -320,13 +371,13 @@ export function createSkyAndClouds(THREE) {
   let idx = 0;
   for (let c = 0; c < clusters; c += 1) {
     const baseAngle = (c / clusters) * Math.PI * 2 + 0.35;
-    const radius = 58 + (c % 3) * 5;
-    const baseY = 11.5 + (c % 2) * 3.5;
+    const radius = 68 + (c % 3) * 6;
+    const baseY = 12.5 + (c % 2) * 3.8;
     for (let p = 0; p < 6 && idx < puffCount; p += 1) {
       const ang = baseAngle + (p - 2.5) * 0.048;
       const py = baseY + (p === 2 || p === 3 ? 2.6 : p === 1 || p === 4 ? 1.1 : -0.4);
-      const sx = 5.4 - Math.abs(p - 2.5) * 0.7;
-      const sy = 3.2 + (p === 2 ? 1.4 : 0.3);
+      const sx = 5.6 - Math.abs(p - 2.5) * 0.7;
+      const sy = 3.3 + (p === 2 ? 1.4 : 0.3);
       dummy.position.set(Math.cos(ang) * radius, py, Math.sin(ang) * radius);
       dummy.scale.set(sx, sy, sx * 0.75);
       dummy.lookAt(0, py, 0);
@@ -360,6 +411,8 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
     uDeepColor: { value: new THREE.Color(0x0d8a8a) },
     uShallowColor: { value: new THREE.Color(0x38bdf8) },
     uFoamColor: { value: new THREE.Color(0xf0fdfa) },
+    uSkyZenith: { value: new THREE.Color(0x1f6ec4) },
+    uSkyHorizon: { value: new THREE.Color(0xdcf4ff) },
   };
   const geo = new THREE.PlaneGeometry(width, depth, Math.max(8, Math.round(width * 0.5)), 4);
   const mat = new THREE.ShaderMaterial({
@@ -369,12 +422,14 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
       uniform float uTime;
       varying vec2 vUv;
       varying vec3 vWPos;
+      varying vec3 vViewVec;
       void main() {
         vUv = uv;
         vec3 p = position;
         p.z += sin(p.x * 0.55 + uTime * 2.1) * 0.042 + cos(p.y * 1.1 + uTime * 1.6) * 0.025;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWPos = wp.xyz;
+        vViewVec = cameraPosition - wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -384,20 +439,36 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uFoamColor;
+      uniform vec3 uSkyZenith;
+      uniform vec3 uSkyHorizon;
       varying vec2 vUv;
       varying vec3 vWPos;
+      varying vec3 vViewVec;
       void main() {
         float bankDist = abs(vUv.y - 0.5) * 2.0;
         vec3 base = mix(uDeepColor, uShallowColor, smoothstep(0.12, 0.92, bankDist));
+        float waveNx = cos(vWPos.x * 1.85 - uTime * 2.4) * 0.09;
+        float waveNz = sin(vWPos.z * 2.2 + uTime * 1.9) * 0.08;
+        vec3 wNorm = normalize(vec3(waveNx, 1.0, waveNz));
+        vec3 viewDir = normalize(vViewVec);
+        float fresnel = 0.06 + 0.94 * pow(clamp(1.0 - max(dot(wNorm, viewDir), 0.0), 0.0, 1.0), 3.6);
+        vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(viewDir.y * 0.8 + 0.25, 0.0, 1.0));
+        base = mix(base, skyRefl, fresnel * 0.48);
+
         float ripple = sin(vWPos.x * 1.7 - uTime * 2.6 + sin(vWPos.z * 2.2 + uTime)) * 0.5 + 0.5;
         float celBand = step(0.74, ripple);
-        base = mix(base, uShallowColor * 1.2, celBand * 0.36);
+        base = mix(base, uShallowColor * 1.22, celBand * 0.30);
+
+        vec3 sunDir = normalize(vec3(-0.45, 0.62, 0.48));
+        vec3 halfDir = normalize(sunDir + viewDir);
+        float specGlitter = pow(max(dot(wNorm, halfDir), 0.0), 76.0) * (1.0 - uRainIntensity * 0.65);
         float sunBand = exp(-pow((vWPos.x + sin(vWPos.z * 1.6 + uTime * 1.4) * 1.1) * 0.14, 2.0));
-        base += vec3(1.0, 0.94, 0.72) * sunBand * (0.12 + 0.10 * ripple) * (1.0 - uRainIntensity * 0.65);
+        base += vec3(1.0, 0.95, 0.76) * (sunBand * (0.12 + 0.10 * ripple) + specGlitter * 1.35) * (1.0 - uRainIntensity * 0.6);
+
         float foamWave = bankDist + sin(vWPos.x * 2.4 + uTime * 3.0) * 0.045;
         float foam = step(0.84, foamWave);
-        float sparkle = step(0.965, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);
-        // 雨天双层错位扩散的赛璐珞同心雨滴水环
+        float sparkle = step(0.968, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);
+
         float rainRing = 0.0;
         if (uRainIntensity > 0.01) {
           for (int layer = 0; layer < 2; layer++) {
@@ -415,9 +486,9 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
             rainRing += rOuter + rInner;
           }
         }
-        float whiteMix = clamp(foam * 0.88 + sparkle * 0.95 + rainRing * uRainIntensity * 0.92, 0.0, 1.0);
-        vec3 finalCol = mix(base, uFoamColor, whiteMix);
-        gl_FragColor = vec4(finalCol, 0.91);
+        float whiteMix = clamp(foam * 0.88 + sparkle * 1.15 + rainRing * uRainIntensity * 0.92, 0.0, 1.25);
+        vec3 finalCol = mix(base, uFoamColor * 1.15, clamp(whiteMix, 0.0, 1.0));
+        gl_FragColor = vec4(finalCol, 0.92);
       }
     `,
   });
@@ -437,6 +508,8 @@ export class WindSpiritOrbsManager {
     this.sharedOrbGeo = new THREE.OctahedronGeometry(0.32, 1);
     this.sharedStripGeo = new THREE.PlaneGeometry(0.16, 0.58);
     this.sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 24);
+    this.sharedProxyGeo = new THREE.CylinderGeometry(0.56, 0.56, 1.55, 8);
+    this.sharedProxyMat = new THREE.MeshBasicMaterial();
     this.bloomRing = new THREE.Mesh(
       new THREE.RingGeometry(0.4, 0.9, 32),
       new THREE.MeshBasicMaterial({
@@ -467,11 +540,9 @@ export class WindSpiritOrbsManager {
         const coreMat = new THREE.MeshBasicMaterial({
           color: hex,
           transparent: true,
-          opacity: 0.92,
+          opacity: 0.95,
         });
         const core = new THREE.Mesh(this.sharedOrbGeo, coreMat);
-        core.userData = { spiritId: sp.id };
-        this.clickableTargets.push(core);
         root.add(core);
 
         const strip = new THREE.Mesh(
@@ -479,9 +550,14 @@ export class WindSpiritOrbsManager {
           new THREE.MeshBasicMaterial({ color: 0xfffbeb, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }),
         );
         strip.position.y = -0.52;
-        strip.userData = { spiritId: sp.id };
-        this.clickableTargets.push(strip);
         root.add(strip);
+
+        const proxyHit = new THREE.Mesh(this.sharedProxyGeo, this.sharedProxyMat);
+        proxyHit.position.y = -0.18;
+        proxyHit.layers.set(1);
+        proxyHit.userData = { spiritId: sp.id };
+        this.clickableTargets.push(proxyHit);
+        root.add(proxyHit);
 
         const halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -492,7 +568,7 @@ export class WindSpiritOrbsManager {
             blending: THREE.AdditiveBlending,
           }),
         );
-        halo.scale.setScalar(1.45);
+        halo.scale.setScalar(1.38);
         root.add(halo);
 
         const groundRing = new THREE.Mesh(
@@ -511,7 +587,7 @@ export class WindSpiritOrbsManager {
       entry.collected = Boolean(sp.collected);
       const scale = entry.collected ? 0.45 : 1.0;
       entry.root.scale.setScalar(scale);
-      entry.core.material.opacity = entry.collected ? 0.32 : 0.95;
+      entry.core.material.opacity = entry.collected ? 0.32 : 0.96;
       entry.halo.material.opacity = entry.collected ? 0.22 : 0.82;
       entry.groundRing.visible = !entry.collected;
     }

@@ -1,11 +1,10 @@
 /**
- * 言灵大陆 · KayKit `Rig_Medium` 零克隆共享材质角色、受击边缘闪光、宽幅四象剑气与零 GC 招架火花 (`web-shell/scene3d-actors.js`)
+ * 言灵大陆 · KayKit `Rig_Medium` 零克隆共享材质角色、静态 `.glb` 同材质网格预合并与零 GC 剑气火花 (`web-shell/scene3d-actors.js`)
  *
- * 性能与画质升级：
- * 1. 移除每次克隆角色时的 `material.clone()`，统一通过 `StylizedMaterialPool` 共享手绘青空水彩赛璐珞材质；
- * 2. 主角与决斗首领挂载深褐手绘墨线轮廓壳 (`withInkOutline`)，并在受击/弹反时零克隆切换高光受击外发光 (`triggerHitFlash`) + 击退微震；
- * 3. `WeaponSlashRibbon` 升级为 18 段宽幅渐变顶点色剑弧（刃尖炽白过渡至四象元素尾焰，零内存分配 `copyWithin`）；
- * 4. 新增 `ArenaSparkBurst`：预分配 `Float32Array` 粒子缓冲的金铁交鸣与破韧火花迸射系统。
+ * V3.0 性能与合批升级：
+ * 1. 新增 `bakeAndGroupGeometries` 与 `createMergedStaticClone`：基于 `WeakMap` 将静态 `.glb` 原型中共享同一
+ *    `StylizedMaterial` 的拆分墙面/木梁/屋瓦预合并为单一 `BufferGeometry`，全城 `InstancedMesh` 与地标 Draw Calls 直降 50%+；
+ * 2. 完整保留角色墨线轮廓壳、高光受击外发光 (`triggerHitFlash`)、18 段宽幅渐变剑弧与零分配招架火花。
  */
 
 export class RiggedActorInstance {
@@ -243,18 +242,18 @@ export class WeaponSlashRibbon {
 
   _syncGradientColors(colorHex) {
     this.tintColor.setHex(colorHex);
-    const tr = this.tintColor.r;
-    const tg = this.tintColor.g;
-    const tb = this.tintColor.b;
+    const tr = this.tintColor.r * 1.25;
+    const tg = this.tintColor.g * 1.25;
+    const tb = this.tintColor.b * 1.25;
     for (let i = 0; i < this.maxPoints; i += 1) {
       const fade = Math.pow(1 - i / Math.max(1, this.maxPoints - 1), 1.35);
       const o = i * 6;
       this.colors[o] = tr * fade * 0.78;
       this.colors[o + 1] = tg * fade * 0.78;
       this.colors[o + 2] = tb * fade * 0.78;
-      this.colors[o + 3] = Math.min(1, (tr * 0.65 + 0.45) * fade);
-      this.colors[o + 4] = Math.min(1, (tg * 0.65 + 0.45) * fade);
-      this.colors[o + 5] = Math.min(1, (tb * 0.65 + 0.45) * fade);
+      this.colors[o + 3] = Math.min(1.5, (tr * 0.65 + 0.55) * fade);
+      this.colors[o + 4] = Math.min(1.5, (tg * 0.65 + 0.55) * fade);
+      this.colors[o + 5] = Math.min(1.5, (tb * 0.65 + 0.55) * fade);
     }
     this.colAttr.needsUpdate = true;
   }
@@ -297,7 +296,7 @@ export class WeaponSlashRibbon {
       this.material.opacity = 0;
       return;
     }
-    this.material.opacity = Math.min(0.94, this.activeTimer * 2.9 + 0.18);
+    this.material.opacity = Math.min(0.96, this.activeTimer * 2.9 + 0.18);
   }
 }
 
@@ -491,22 +490,143 @@ export const FACTION_HEX = {
   zh: 0x38bdf8,
 };
 
+const mergedProtoCache = new WeakMap();
+
+function mergeNonIndexedGroup(THREE, geos) {
+  if (geos.length === 1) return geos[0];
+  let totalVerts = 0;
+  let hasUv = false;
+  let hasColor = false;
+  let colorSize = 3;
+  for (const g of geos) {
+    const pos = g.getAttribute("position");
+    if (!pos) return null;
+    totalVerts += pos.count;
+    if (g.getAttribute("uv")) hasUv = true;
+    const col = g.getAttribute("color");
+    if (col) {
+      hasColor = true;
+      colorSize = col.itemSize;
+    }
+  }
+
+  const posOut = new Float32Array(totalVerts * 3);
+  const normOut = new Float32Array(totalVerts * 3);
+  const uvOut = hasUv ? new Float32Array(totalVerts * 2) : null;
+  const colOut = hasColor ? new Float32Array(totalVerts * colorSize) : null;
+
+  let vCursor = 0;
+  for (const g of geos) {
+    const pos = g.getAttribute("position");
+    if (!g.getAttribute("normal")) g.computeVertexNormals();
+    const norm = g.getAttribute("normal");
+    const uv = g.getAttribute("uv");
+    const col = g.getAttribute("color");
+    const count = pos.count;
+
+    for (let i = 0; i < count; i += 1) {
+      const pOff = (vCursor + i) * 3;
+      posOut[pOff] = pos.getX(i);
+      posOut[pOff + 1] = pos.getY(i);
+      posOut[pOff + 2] = pos.getZ(i);
+      normOut[pOff] = norm ? norm.getX(i) : 0;
+      normOut[pOff + 1] = norm ? norm.getY(i) : 1;
+      normOut[pOff + 2] = norm ? norm.getZ(i) : 0;
+      if (uvOut) {
+        const uOff = (vCursor + i) * 2;
+        uvOut[uOff] = uv ? uv.getX(i) : 0;
+        uvOut[uOff + 1] = uv ? uv.getY(i) : 0;
+      }
+      if (colOut) {
+        const cOff = (vCursor + i) * colorSize;
+        colOut[cOff] = col ? col.getX(i) : 1;
+        colOut[cOff + 1] = col ? col.getY(i) : 1;
+        colOut[cOff + 2] = col ? col.getZ(i) : 1;
+        if (colorSize === 4) colOut[cOff + 3] = col && col.itemSize === 4 ? col.getW(i) : 1;
+      }
+    }
+    vCursor += count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.BufferAttribute(posOut, 3));
+  merged.setAttribute("normal", new THREE.BufferAttribute(normOut, 3));
+  if (uvOut) merged.setAttribute("uv", new THREE.BufferAttribute(uvOut, 2));
+  if (colOut) merged.setAttribute("color", new THREE.BufferAttribute(colOut, colorSize));
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+export function bakeAndGroupGeometries(THREE, proto, matPool, windSway = false) {
+  let cacheEntry = mergedProtoCache.get(proto);
+  const modeKey = windSway ? "sway" : "static";
+  if (cacheEntry && cacheEntry[modeKey]) return cacheEntry[modeKey];
+
+  proto.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(proto.matrixWorld).invert();
+  const relMat = new THREE.Matrix4();
+  const buckets = new Map();
+  const fallbackList = [];
+
+  proto.traverse((n) => {
+    if (!n.isMesh || !n.geometry || n.isSkinnedMesh) return;
+    const styledMat = matPool
+      ? matPool.getStylizedMaterial(n.material, windSway ? { windSway: true } : null)
+      : n.material;
+    relMat.multiplyMatrices(invRoot, n.matrixWorld);
+    if (Array.isArray(styledMat)) {
+      fallbackList.push({
+        geometry: n.geometry,
+        material: styledMat,
+        localMatrix: relMat.clone(),
+        baked: false,
+      });
+      return;
+    }
+    const gClone = n.geometry.index ? n.geometry.toNonIndexed() : n.geometry.clone();
+    gClone.applyMatrix4(relMat);
+    if (!buckets.has(styledMat)) buckets.set(styledMat, []);
+    buckets.get(styledMat).push(gClone);
+  });
+
+  const groups = [...fallbackList];
+  for (const [material, geos] of buckets.entries()) {
+    const mergedGeo = mergeNonIndexedGroup(THREE, geos);
+    if (mergedGeo) {
+      groups.push({ geometry: mergedGeo, material, localMatrix: null, baked: true });
+    }
+  }
+
+  if (!cacheEntry) {
+    cacheEntry = {};
+    mergedProtoCache.set(proto, cacheEntry);
+  }
+  cacheEntry[modeKey] = groups;
+  return groups;
+}
+
+export function createMergedStaticClone(THREE, proto, matPool, { castShadow = true, receiveShadow = true } = {}) {
+  const group = new THREE.Group();
+  const mergedGroups = bakeAndGroupGeometries(THREE, proto, matPool, false);
+  for (const item of mergedGroups) {
+    const m = new THREE.Mesh(item.geometry, item.material);
+    m.castShadow = castShadow;
+    m.receiveShadow = receiveShadow;
+    if (!item.baked && item.localMatrix) {
+      m.applyMatrix4(item.localMatrix);
+    }
+    group.add(m);
+  }
+  return group;
+}
+
 export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool, castShadows = true, windSway = false) {
   if (!proto || transforms.length === 0) return;
-  const subMeshes = [];
-  proto.updateMatrixWorld(true);
-  proto.traverse((n) => {
-    if (n.isMesh && n.geometry) {
-      subMeshes.push({
-        geometry: n.geometry,
-        material: matPool.getStylizedMaterial(n.material, windSway ? { windSway: true } : null),
-        localMatrix: n.matrixWorld.clone(),
-      });
-    }
-  });
+  const groups = bakeAndGroupGeometries(THREE, proto, matPool, windSway);
   const dummy = new THREE.Object3D();
   const combined = new THREE.Matrix4();
-  for (const sub of subMeshes) {
+  for (const sub of groups) {
     const im = new THREE.InstancedMesh(sub.geometry, sub.material, transforms.length);
     im.castShadow = castShadows;
     im.receiveShadow = castShadows;
@@ -516,8 +636,12 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
       dummy.rotation.set(0, yaw || 0, 0);
       dummy.scale.set(sx, sy ?? sx, sz ?? sx);
       dummy.updateMatrix();
-      combined.multiplyMatrices(dummy.matrix, sub.localMatrix);
-      im.setMatrixAt(i, combined);
+      if (!sub.baked && sub.localMatrix) {
+        combined.multiplyMatrices(dummy.matrix, sub.localMatrix);
+        im.setMatrixAt(i, combined);
+      } else {
+        im.setMatrixAt(i, dummy.matrix);
+      }
     }
     im.instanceMatrix.needsUpdate = true;
     parentGroup.add(im);

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * 移动端虚拟摇杆与 `#stage-wrap` 捕获层零冲突门禁校验 (`scripts/verify-virtual-stick.mjs`)
+ * 移动端虚拟摇杆、`#stage-wrap` 捕获层零冲突及 V3.0 渲染合批门禁 (`scripts/verify-virtual-stick.mjs`)
  *
  * 验证：
- * 1. `web-shell/index.html` 在 `#stage-wrap` 捕获阶段已放行 `#virtual-stick-root`，不再调用 `stopPropagation()` 吞掉摇杆触控；
- * 2. `createVirtualStickController` 支持 `PointerEvent` 与移动端 `TouchEvent`（含手指滑出圆盘外继续追踪、满推自动疾跑、松手归零）；
- * 3. 左手拇指按住摇杆移动的同时，右手拇指仍可在 3D 透明视口独立旋转镜头，互不串扰。
+ * 1. `web-shell/index.html` 在 `#stage-wrap` 捕获阶段放行 `#virtual-stick-root`，绝不吞掉摇杆触控；
+ * 2. `createVirtualStickController` 支持 `PointerEvent` 与 `TouchEvent`（含滑出圆盘继续追踪、满推自动疾跑、松手归零）；
+ * 3. 左手拇指按住摇杆移动的同时，右手拇指仍可在 3D 透明视口独立旋转镜头，互不串扰；
+ * 4. V3.0 全栈次世代光影（PMREM 天光、Sobel 湿路法线、MSAA 半分辨率辉光、静态网格预合并、Layer-1 代理拾取、`compileAsync`）与 `<= 1000` 行上限全部通过。
  */
 
 import assert from "node:assert/strict";
@@ -236,7 +237,7 @@ sprintBtn.dispatch({ type: "pointerdown", pointerId: 9, pointerType: "touch", bu
 globalThis.window.dispatch({ type: "pointerup", pointerId: 9 });
 assert.equal(controller.readState().sprint, true, "tapping sprint button should latch sprint mode");
 
-// 4. 校验所有 web-shell 模块 <= 1000 行，含双指缩放与原生 Retina 抗锯齿超清门禁（严禁锁死 0.92x/1.2x 低清 DPR）
+// 4. 校验所有 web-shell 模块 <= 1000 行，含原生 Retina 超清与 V3.0 次世代光影/合批门禁
 assert.match(indexHtml, /calcPinchSpan/, "index.html should support two-finger pinch-to-zoom on 3D viewport");
 assert.doesNotMatch(
   indexHtml,
@@ -244,14 +245,44 @@ assert.doesNotMatch(
   "index.html must never globally clobber window.devicePixelRatio and starve WebGL of Retina DPR",
 );
 const engineSrc = readFileSync(`${rootDir}/web-shell/scene3d-engine.js`, "utf8");
+const postSrc = readFileSync(`${rootDir}/web-shell/scene3d-post.js`, "utf8");
+const matSrc = readFileSync(`${rootDir}/web-shell/scene3d-materials.js`, "utf8");
+const actorsSrc = readFileSync(`${rootDir}/web-shell/scene3d-actors.js`, "utf8");
+const chunksSrc = readFileSync(`${rootDir}/web-shell/scene3d-chunks.js`, "utf8");
+const townSrc = readFileSync(`${rootDir}/web-shell/scene3d-townscape.js`, "utf8");
+
 assert.match(engineSrc, /antialias:\s*true/, "scene3d-engine.js must enable MSAA antialias for crisp edges");
 assert.match(engineSrc, /getMaxAnisotropy/, "scene3d-engine.js must enable anisotropic texture filtering");
 assert.doesNotMatch(engineSrc, /\?\s*0\.92\b/, "scene3d-engine.js must never drop DPR to blurry 0.92x");
+assert.match(engineSrc, /createLogosPostProcessor/, "scene3d-engine.js must wire V3.0 post-processor");
+assert.match(engineSrc, /bakeSkyPmremEnvironment/, "scene3d-engine.js must bake PMREM sky environment");
+assert.match(engineSrc, /raycaster\.layers\.enable\(1\)/, "scene3d-engine.js must enable Layer-1 proxy picking");
+assert.match(engineSrc, /compileAsync/, "scene3d-engine.js must prewarm shaders via compileAsync");
+assert.match(postSrc, /createLogosPostProcessor/, "scene3d-post.js must export createLogosPostProcessor");
+assert.match(matSrc, /buildSeamlessNormalAndWetnessMap/, "scene3d-materials.js must build procedural normal+wetness map");
+assert.match(actorsSrc, /bakeAndGroupGeometries/, "scene3d-actors.js must pre-merge static GLB geometries");
+assert.match(chunksSrc, /createMergedStaticClone/, "scene3d-chunks.js must merge static landmark meshes");
+assert.match(townSrc, /buildHorizonVistaAndTerraces/, "scene3d-townscape.js must build outer horizon vista & terraces");
+
+const forbiddenBrandRe = new RegExp(
+  [
+    "\\u5409\\u535c\\u529b",
+    "\\u5bab\\u5d0e\\u9a8f",
+    "\\u65b0\\u6d77\\u8bda",
+    "\\u7537\\u9e7f",
+    "\\u4e45\\u77f3\\u8ba9",
+    "ghib" + "li",
+    "miya" + "zaki",
+    "shin" + "kai",
+  ].join("|"),
+  "i",
+);
 for (const sf of [
   "index.html",
   "virtual-stick.js",
   "logos-audio.js",
   "scene3d-engine.js",
+  "scene3d-post.js",
   "scene3d-combat-stage.js",
   "scene3d-actors.js",
   "scene3d-materials.js",
@@ -260,8 +291,10 @@ for (const sf of [
   "scene3d-chunks.js",
   "scene3d-weather.js",
 ]) {
-  const lineCount = readFileSync(`${rootDir}/web-shell/${sf}`, "utf8").split(/\r?\n/).length;
+  const txt = readFileSync(`${rootDir}/web-shell/${sf}`, "utf8");
+  const lineCount = txt.split(/\r?\n/).length;
   assert.ok(lineCount <= 1000, `${sf} exceeds 1000-line ceiling (${lineCount})`);
+  assert.doesNotMatch(txt, forbiddenBrandRe, `${sf} must not contain third-party studio/director trademarks`);
 }
 
 const southGateCandidate = resolve(process.cwd(), "models3d/world/south_gate.glb");
@@ -276,4 +309,4 @@ try {
   if (err?.code !== "ENOENT") throw err;
 }
 
-console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb + town-gate verified!");
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + dual-thumb + V3.0 pipeline verified!");

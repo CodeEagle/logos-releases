@@ -392,6 +392,7 @@ jobs:
             "virtual-stick.js",
             "logos-audio.js",
             "scene3d-engine.js",
+            "scene3d-post.js",
             "scene3d-combat-stage.js",
             "scene3d-actors.js",
             "scene3d-materials.js",
@@ -478,6 +479,7 @@ jobs:
               "build:mobile",
               "build:web",
               "wasm:safari-stack-gate",
+              "web:virtual-stick-gate",
             ],
             artifact_sizes: sizes,
           };
@@ -542,7 +544,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 全端原生 Retina 超清抗锯齿与 16x 各向异性锐化版 V2.9"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — PMREM 天光湿路法线、半分辨率辉光与极速合批版 V3.0"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
 
@@ -582,6 +584,7 @@ jobs:
             "## 🎨 浏览器免下载即开畅玩 (青空水彩 3D 奇幻言灵 ARPG · 商业典藏版)",
             "",
             `- **在线畅玩入口 (支持 PWA 添加至主屏全屏运行)**：[${report.pages_url}](${report.pages_url})`,
+            "- **V3.0 次世代光影与极速合批管线**：新增零依赖 WebGL2 多重采样（MSAA 2x/4x）+ 半分辨率 Dual-Kawase 柔膝阈值辉光与 ACES Filmic 色调映射后处理、PMREM 天光漫反射球 (`scene.environment`)、Sobel 倒角青石法线与雨天砖缝积水倒影 (`uRainWetness`)、同材质静态 `.glb` 网格 `WeakMap` 预合并、Layer-1 隐式代理拾取（射线检测零高模遍历）、双层环城远山/西北石拱引水渠/运河白帆扁舟，以及 `compileAsync` 异步着色器预热。",
             "- **手绘青空水彩赛璐珞、昼夜五态天象与多画风一键切换**：搭载 4 阶柔边水彩 Toon 色阶、暖阳高光与群青冷调暗部着色器、傍晚屋舍暖黄窗光 (`uWindowGlow`)、雨天双层同心涟漪、瑞雪覆檐积雪 (`uSnowAmount` + GPU 飘雪)、山谷盘旋白鸟与夏夜草甸萤火虫 GPU 粒子群，支持切换「🎨 青空水彩 / 🌇 暮色流霞 / 🪵 微缩木盒」。",
             "- **零体积 Web Audio 程序化奇幻音景与全套战斗拟音**：实时合成溪流、细雨远雷、冬雪寒风、夏夜虫鸣、五声竖琴留白旋律及草石脚步、风铃清音、真名古碑和弦、四象挥斩与金铁弹反声效。",
             "- **商业版完整心流闭环**：3D 实景环绕主标题序幕、渐进式旅人指引契约、10 枚可领赏金与专属封号的荣誉勋章、公会考棚三试真题连考、真实语音收音识别、3D 地面/拱桥直接点选自动寻路，以及 `1.65x~2.0x` 可见半径动态流式地图与 Safari `< 176 KB` 极限栈门禁。",
@@ -628,7 +631,7 @@ jobs:
             node -e '
               const fs = require("node:fs");
               const p = process.env.STAGE + "/ci-report.json";
-              const cur = JSON.parse(fs.readFileSync(p, "utf8"));
+              const cur = JSON.parse(readFileSync(p, "utf8"));
               let pg = {};
               try { pg = JSON.parse(process.env.PAGES_JSON || "{}"); } catch {}
               const ok = process.env.PUB_OUTCOME === "success" && Boolean(process.env.GH_PAGES_SHA);

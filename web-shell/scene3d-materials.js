@@ -1,10 +1,10 @@
 /**
- * 言灵大陆 · WebGL2 手绘青空水彩 1024 超清草甸、暖砂岩无缝石板路、各向异性过滤与 2x 超采样名牌库 (`web-shell/scene3d-materials.js`)
+ * 言灵大陆 · WebGL2 手绘青空水彩 1024 超清草甸、程序化凹凸石板法线、积水镜面遮罩、PMREM 天光烘焙与 2x 名牌库 (`web-shell/scene3d-materials.js`)
  *
- * V2.9 超清锐利画质升级：
- * 1. `meadowMap` & `pavingMap` 升级至 `1024x1024` 超清画布并开启 `16x` 各向异性过滤 (`anisotropy`)，彻底消除斜视角地面模糊；
- * 2. `getOrCreateNpcBillboardMaterial` 升级至 `512x168` (`2x` Retina 超采样字形 + 描边锐化)，远近阅读清亮锐利；
- * 3. `updateOpticsDomOverlay` 在青空水彩与暮色画风下彻底禁用 `#tilt-top/#tilt-bottom` CSS 模糊遮罩，100% 画面通透锐利。
+ * V3.0 次世代光影与质感升级：
+ * 1. `createCobblestoneTextures` 新增无缝高度场差分法线贴图 (`pavingNormalMap` / `meadowNormalMap`)，Alpha 通道编码砖缝与微凹水洼遮罩；
+ * 2. `bakeSkyPmremEnvironment` 使用 `PMREMGenerator` 烘焙三段青空与草木漫反射预过滤环境贴图，赋予水面、甲胄与湿石板自然天光反射；
+ * 3. `getOrCreateNpcBillboardMaterial` 保持 `512x168` (`2x` Retina 超采样) 描边汉字，远近阅读清亮锐利。
  */
 
 export function createWalnutWoodTexture(THREE, anisotropy = 8) {
@@ -37,6 +37,56 @@ export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = anisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildSeamlessNormalAndWetnessMap(THREE, size, heightFn, wetFn, strength = 2.6, anisotropy = 8) {
+  const heights = new Float32Array(size * size);
+  const wets = new Float32Array(size * size);
+  for (let y = 0; y < size; y += 1) {
+    const v = y / size;
+    for (let x = 0; x < size; x += 1) {
+      const u = x / size;
+      const idx = y * size + x;
+      heights[idx] = heightFn(u, v);
+      wets[idx] = wetFn(u, v, heights[idx]);
+    }
+  }
+
+  const data = new Uint8Array(size * size * 4);
+  const mask = size - 1;
+  for (let y = 0; y < size; y += 1) {
+    const ym = ((y - 1) & mask) * size;
+    const yp = ((y + 1) & mask) * size;
+    const y0 = y * size;
+    for (let x = 0; x < size; x += 1) {
+      const xm = (x - 1) & mask;
+      const xp = (x + 1) & mask;
+      const dx = (heights[y0 + xp] - heights[y0 + xm]) * strength;
+      const dy = (heights[yp + x] - heights[ym + x]) * strength;
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+      const o = (y0 + x) * 4;
+      data[o] = Math.max(0, Math.min(255, Math.round((nx * 0.5 + 0.5) * 255)));
+      data[o + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.5 + 0.5) * 255)));
+      data[o + 2] = Math.max(128, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
+      data[o + 3] = Math.max(0, Math.min(255, Math.round(wets[y0 + x] * 255)));
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -188,7 +238,110 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   pavingMap.anisotropy = anisotropy;
   pavingMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { meadowMap, classicMap, pavingMap };
+  const TAU = Math.PI * 2;
+  const pavingNormalMap = buildSeamlessNormalAndWetnessMap(
+    THREE,
+    256,
+    (u, v) => {
+      const rowF = v * pRows;
+      const rIdx = Math.floor(rowF);
+      const fy = rowF - rIdx;
+      const shift = (rIdx % 2) * 0.5;
+      const colF = u * pCols - shift;
+      const cIdx = Math.floor(colF);
+      const fx = colF - cIdx;
+      const edgeX = Math.min(fx, 1 - fx);
+      const edgeY = Math.min(fy, 1 - fy);
+      const corner = Math.min(edgeX, edgeY);
+      const bevel = Math.min(1, Math.max(0, (corner - 0.045) / 0.12));
+      const smoothBevel = bevel * bevel * (3 - 2 * bevel);
+      const cellHash = Math.sin((cIdx * 19.7 + rIdx * 47.3) * 1.3) * 0.5 + 0.5;
+      const chisel =
+        Math.sin(u * TAU * 16 + cellHash * 4.0) * Math.cos(v * TAU * 16 - cellHash * 3.0) * 0.045;
+      return 0.08 + smoothBevel * (0.82 + cellHash * 0.08) + chisel * smoothBevel;
+    },
+    (u, v, h) => {
+      const puddleWave =
+        Math.sin(u * TAU * 2 + 0.7) * Math.cos(v * TAU * 2 - 0.4) * 0.5 + 0.5;
+      const seamWet = 1.0 - Math.min(1, Math.max(0, (h - 0.12) / 0.55));
+      return Math.min(1, Math.max(0.12, seamWet * 0.78 + puddleWave * 0.34));
+    },
+    3.1,
+    anisotropy,
+  );
+
+  const meadowNormalMap = buildSeamlessNormalAndWetnessMap(
+    THREE,
+    128,
+    (u, v) => {
+      const tuftA = Math.sin(u * TAU * 7) * Math.cos(v * TAU * 7) * 0.25;
+      const tuftB = Math.sin((u + v) * TAU * 13) * 0.14;
+      const mound = Math.sin(u * TAU * 2) * Math.sin(v * TAU * 2) * 0.32;
+      return 0.5 + mound + tuftA + tuftB;
+    },
+    (u, v, h) => Math.min(0.85, Math.max(0.14, (1 - h) * 0.58 + 0.16)),
+    1.65,
+    anisotropy,
+  );
+  meadowNormalMap.repeat.set(4, 4);
+
+  return { meadowMap, classicMap, pavingMap, pavingNormalMap, meadowNormalMap };
+}
+
+export function bakeSkyPmremEnvironment(
+  THREE,
+  renderer,
+  { zenithHex = 0x1f6ec4, midHex = 0x6cc6f5, horizonHex = 0xfef3c7, groundHex = 0x3b5e46 } = {},
+) {
+  if (!THREE?.PMREMGenerator || typeof renderer?.getContext !== "function") {
+    return null;
+  }
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileCubemapShader?.();
+    const envScene = new THREE.Scene();
+    const domeGeo = new THREE.SphereGeometry(24, 20, 14);
+    const domeMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uZenith: { value: new THREE.Color(zenithHex) },
+        uMid: { value: new THREE.Color(midHex) },
+        uHorizon: { value: new THREE.Color(horizonHex) },
+        uGround: { value: new THREE.Color(groundHex) },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uGround;
+        varying vec3 vDir;
+        void main() {
+          float y = clamp(vDir.y, -1.0, 1.0);
+          vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.38, y));
+          sky = mix(sky, uZenith, smoothstep(0.34, 0.92, y));
+          vec3 col = y >= 0.0 ? sky : mix(uHorizon * 0.78, uGround, smoothstep(0.0, 0.55, -y));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const domeMesh = new THREE.Mesh(domeGeo, domeMat);
+    envScene.add(domeMesh);
+    const target = pmrem.fromScene(envScene, 0.04);
+    domeGeo.dispose();
+    domeMat.dispose();
+    pmrem.dispose();
+    return target ? { target, texture: target.texture } : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createArenaRuneTexture(THREE, anisotropy = 8) {

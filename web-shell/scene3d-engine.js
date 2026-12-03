@@ -1,10 +1,12 @@
 /**
- * 言灵大陆 · Three.js WebGL2 青空水彩动态区块流式加载 (`1.65x ~ 2.0x`)、地面点选寻路与昼夜瑞雪生态引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 原生 Retina、PMREM 天光湿路、半分辨率辉光与并行着色器预编译主引擎 (`web-shell/scene3d-engine.js`)
  *
- * V2.7 模块化瘦身与体验升级：
- * 1. **抽离独立 `scene3d-combat-stage.js`**：主引擎精简近 240 行，演武台升级为高山云海四域战旗要塞；
- * 2. **首屏极速启动 (`5` 个核心 `.glb`) + 延迟后台预热 NPC**：世界地图由 `ChunkedWorldStreamer` 实时按需拉取；
- * 3. **实景双人对话柔顺运镜 + 疾行踏尘翠风反馈 + Web Audio 四域声景联动**。
+ * V3.0 五步次世代光影与极速性能全栈升级：
+ * 1. **PMREM 天光环境反射 + 程序化石板/草甸凹凸法线与雨夜水洼倒影**；
+ * 2. **WebGL2 MSAA 半分辨率双迭代 Kawase 高光辉光与 ACES 色调后处理 (`scene3d-post.js`)**；
+ * 3. **静态 `.glb` 同材质预合并 + Layer-1 零绘制开销包围柱代理拾取**（覆盖街区地标、石碑、风铃与全体 NPC）；
+ * 4. **外圈双层苍翠覆雪群山环、古引水石桥剪影与东西运河远帆景深包裹**；
+ * 5. **启动阶段 `compileAsync` 并行着色器预热**，消除跑图新区块与切入演武台首帧微卡顿。
  */
 
 import {
@@ -17,6 +19,7 @@ import {
 import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
 import {
+  bakeSkyPmremEnvironment,
   createArenaRuneTexture,
   createCobblestoneTextures,
   createContactShadowTexture,
@@ -25,6 +28,7 @@ import {
   getOrCreateNpcBillboardMaterial,
   updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
+import { createLogosPostProcessor } from "./scene3d-post.js";
 import {
   StylizedMaterialPool,
   WindSpiritOrbsManager,
@@ -75,12 +79,18 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
+  const postProcessor = createLogosPostProcessor({ THREE, renderer, isMobile });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6ec9f7);
   scene.fog = new THREE.FogExp2(0xdcf4ff, 0.0022);
+  const skyPmrem = bakeSkyPmremEnvironment(THREE, renderer);
+  if (skyPmrem?.texture) {
+    scene.environment = skyPmrem.texture;
+    if ("environmentIntensity" in scene) scene.environmentIntensity = 0.52;
+  }
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 145);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 165);
   camera.position.set(0, 6.5, 17);
 
   const matPool = new StylizedMaterialPool(THREE, maxAniso);
@@ -115,23 +125,34 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   scene.add(townGroup, combatGroup);
 
   const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
-  const bankMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }));
+  const bankMaterial = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }), {
+      normalMap: cobbleTex.meadowNormalMap,
+    }),
+  );
   const pavingMaterial = matPool.getStylizedMaterial(
     Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff }), {
-      userData: { worldMap: cobbleTex.pavingMap, worldUvScale: 0.34 },
+      userData: {
+        worldMap: cobbleTex.pavingMap,
+        worldNormalMap: cobbleTex.pavingNormalMap,
+        worldUvScale: 0.34,
+      },
     }),
   );
   const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xe6dac4 }));
 
   const clickableTargets = [];
   const walkableMeshes = [];
-  const bridgeWarmLight = new THREE.PointLight(0xffb454, 4.0, 22, 1.5);
+  const npcProxyHitGeo = new THREE.CylinderGeometry(0.54, 0.54, 2.15, 8);
+  const npcProxyHitMat = new THREE.MeshBasicMaterial();
+
+  const bridgeWarmLight = new THREE.PointLight(0xffb454, 4.2, 22, 1.5);
   bridgeWarmLight.position.set(0, 3.6, 0);
   townGroup.add(bridgeWarmLight);
 
   const lanternSpriteMat = new THREE.SpriteMaterial({
     map: glowTex,
-    color: 0xffe096,
+    color: 0xffe8a3,
     transparent: true,
     opacity: 0.85,
     blending: THREE.AdditiveBlending,
@@ -139,7 +160,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   for (const [lx, lz] of [[-3.3, 3.2], [3.3, 3.2], [-3.3, -3.2], [3.3, -3.2]]) {
     const sp = new THREE.Sprite(lanternSpriteMat);
     sp.position.set(lx, 2.55, lz);
-    sp.scale.setScalar(1.3);
+    sp.scale.setScalar(1.26);
     townGroup.add(sp);
   }
 
@@ -180,6 +201,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let loadedGlbCount = 0;
   let coreHeroReady = false;
   let npcPackStarted = false;
+  let shadersPrewarmed = false;
 
   const loadGlbCached = (relPath) => {
     if (glbPromiseCache.has(relPath)) return glbPromiseCache.get(relPath);
@@ -278,6 +300,25 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const townNpcActors = new Map();
   const heroMoveState = { moving: false, sprint: false, x: 0, y: 0, z: 9.5, yaw: Math.PI };
 
+  function prewarmSceneShaders() {
+    if (shadersPrewarmed) return;
+    shadersPrewarmed = true;
+    try {
+      const prevCombatVis = combatGroup.visible;
+      combatGroup.visible = true;
+      if (typeof renderer.compileAsync === "function") {
+        void renderer.compileAsync(scene, camera).finally(() => {
+          combatGroup.visible = latestSnapshot?.stageMode === "combat" ? true : prevCombatVis;
+        });
+      } else {
+        renderer.compile?.(scene, camera);
+        combatGroup.visible = prevCombatVis;
+      }
+    } catch {
+      combatGroup.visible = latestSnapshot?.stageMode === "combat";
+    }
+  }
+
   void (async () => {
     const [animGen, animMove, knightG, swordG, shieldG] = await Promise.all([
       ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
@@ -309,6 +350,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       townGroup.add(townPlayerActor.group);
     }
     coreHeroReady = true;
+    setTimeout(prewarmSceneShaders, 180);
     setTimeout(ensureNpcCharProtosLoaded, 320);
   })();
 
@@ -368,6 +410,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
 
   const raycaster = new THREE.Raycaster();
+  raycaster.layers.enable(1);
   const ndc = new THREE.Vector2();
 
   function raycastSceneClick(clientX, clientY) {
@@ -434,6 +477,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let measuredDrawCalls = 0;
   let qualityMode = "auto";
   let adaptiveEco = false;
+  let lastCssWidth = 1;
+  let lastCssHeight = 1;
 
   function resolveEffectiveTier(guestTier = "high") {
     if (qualityMode === "eco" || guestTier === "eco" || adaptiveEco) return "eco";
@@ -454,6 +499,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           ? Math.min(3.0, rawDeviceDpr)
           : maxNativeDpr;
     renderer.setPixelRatio(targetDpr);
+    postProcessor.resize(lastCssWidth, lastCssHeight, targetDpr);
     renderer.shadowMap.enabled = useShadows;
     sunLight.castShadow = useShadows;
     bridgeWarmLight.visible = useShadows;
@@ -489,7 +535,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       isDio ? 2.5 : town.playerZ,
       isDio ? 19.5 : town.visibleRadius || 12.2,
     );
-    matPool.uniforms.uMistRadius.value = isDio ? 38.0 : Math.max(28.0, (town.unloadRadius || 24.0) * 1.32);
+    matPool.uniforms.uMistRadius.value = isDio ? 44.0 : Math.max(32.0, (town.unloadRadius || 24.0) * 1.42);
 
     spiritOrbs.sync(town.spirits);
     mysteryAltars.sync(town.mysteries);
@@ -523,12 +569,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           clickableTargets.push(tagSprite);
           actor.group.add(tagSprite);
           actor.tagSprite = tagSprite;
-          actor.group.traverse((m) => {
-            if (m.isMesh) {
-              m.userData = { npcId: npc.id };
-              clickableTargets.push(m);
-            }
-          });
+
+          const npcProxy = new THREE.Mesh(npcProxyHitGeo, npcProxyHitMat);
+          npcProxy.position.y = 1.05;
+          npcProxy.layers.set(1);
+          npcProxy.userData = { npcId: npc.id };
+          clickableTargets.push(npcProxy);
+          actor.group.add(npcProxy);
+
           townGroup.add(actor.group);
           townNpcActors.set(npc.id, actor);
         }
@@ -556,7 +604,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     if (!parent) return;
     const w = Math.max(1, parent.clientWidth);
     const h = Math.max(1, parent.clientHeight);
+    lastCssWidth = w;
+    lastCssHeight = h;
     renderer.setSize(w, h, false);
+    postProcessor.resize(w, h, renderer.getPixelRatio());
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -579,6 +630,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
     matPool.uniforms.uTime.value = nowSec;
     atmosphereBlender.step(rawDt, atmosphereRefs);
+    matPool.uniforms.uRainWetness.value = Math.min(1.0, atmosphereBlender.rainIntensity * 1.15);
+    matPool.uniforms.uSkyZenithColor.value.copy(skyAndClouds.skyUniforms.uZenith.value);
+    matPool.uniforms.uSkyHorizonColor.value.copy(skyAndClouds.skyUniforms.uHorizon.value);
     skyAndClouds.spinClouds(currentArtStyle, nowSec);
     windowKit.update(nowSec, atmosphereBlender.windowGlow);
     fireflyKit.update(nowSec, atmosphereBlender.fireflyGlow);
@@ -610,7 +664,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       petalBreeze.mesh.visible = false;
       sunbeamShafts.mesh.visible = false;
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
-      matPool.uniforms.uMistRadius.value = 38.0;
+      matPool.uniforms.uMistRadius.value = 42.0;
       combatStage.step(rawDt, now, nowSec, tmpCamGoal, tmpLookGoal);
       smoothCamPos.lerp(tmpCamGoal, 0.14);
       smoothCamLook.lerp(tmpLookGoal, 0.18);
@@ -632,6 +686,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         currentArtStyle,
         atmosphereBlender.fireflyGlow,
         atmosphereBlender.windowGlow,
+        atmosphereBlender.rainIntensity,
+        skyAndClouds.skyUniforms,
       );
       rainCurtain.update(nowSec, atmosphereBlender.rainIntensity, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
       snowfall.update(nowSec, atmosphereBlender.snowAmount, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
@@ -724,7 +780,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       camera.lookAt(smoothCamLook);
     }
 
-    renderer.render(scene, camera);
+    const nightOrRainBoost =
+      atmosphereBlender.windowGlow * 0.16 + atmosphereBlender.rainIntensity * 0.08 + (isCombat ? 0.06 : 0);
+    postProcessor.render(scene, camera, {
+      enabled: !isEco,
+      bloomStrength: Math.min(0.52, 0.26 + nightOrRainBoost),
+      threshold: atmosphereBlender.windowGlow > 0.3 ? 0.84 : 0.92,
+      exposure: 1.08,
+      vignette: isCombat ? 0.15 : 0.1,
+    });
     measuredDrawCalls = renderer.info.render.calls;
 
     fpsFrameCount += 1;

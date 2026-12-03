@@ -1,14 +1,13 @@
 /**
- * 言灵大陆 · 16 区块立体城邦流式加载、敞门石拱城楼、二层彩篷街坊与自然生态引擎 (`web-shell/scene3d-chunks.js`)
+ * 言灵大陆 · 16 区块立体城邦流式加载、敞门石拱城楼、静态网格预合并与 Layer-1 代理拾取引擎 (`web-shell/scene3d-chunks.js`)
  *
- * V2.5 核心升级：
- * 1. **彻底剔除地牢铁栅栏模型**：南城门升级为双扇木门敞开的中世纪石拱城楼 (`south_gate.glb`) 并退后至 `z = 27.6`，
- *    首屏南城门大道两侧夹道排布二层木筋阁楼、红蓝条纹市集彩篷、迎风旌旗、高冠繁茂乔木与鲜花灌木；
- * 2. **真实人居建筑尺度 (`scale = 3.8~4.45`)**：水井广场、东市集、酒馆与北岸公会城堡高低错落，天际线层次饱满；
- * 3. **全区块附属建筑与市井花草全 `InstancedMesh` 合批**，兼顾丰富度与手机端 60FPS。
+ * V3.0 核心升级：
+ * 1. 静态地标同材质网格预合并 (`createMergedStaticClone`)，大幅降低地标建筑 Draw Calls；
+ * 2. 街区地标与真名古碑统一采用 Layer-1 隐式代理圆柱体参与射线拾取，彻底告别高模逐三角面遍历；
+ * 3. 运河水体实时同步天光天顶/地平线色温 (`uSkyZenith` / `uSkyHorizon`) 与降雨涟漪强度 (`uRainIntensity`)。
  */
 
-import { addInstancedProto } from "./scene3d-actors.js";
+import { addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
 import { createStylizedWaterMesh } from "./scene3d-stylized.js";
 
 const CHUNK_SIZE = 16;
@@ -332,6 +331,8 @@ export class ChunkedWorldStreamer {
     this.fireflyKit = fireflyKit;
     this.isMobile = Boolean(isMobile);
     this.spinningRotors = [];
+    this.proxyHitGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    this.proxyHitMat = new THREE.MeshBasicMaterial();
     this.shadowDiscGeo = new THREE.PlaneGeometry(1, 1);
     this.shadowDiscGeo.rotateX(-Math.PI / 2);
     this.shadowDiscMat = contactShadowTex
@@ -614,20 +615,31 @@ export class ChunkedWorldStreamer {
           glbPath.includes("south_gate");
         const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
         if (needsCustomNodes || isPrimaryClickable) {
-          const inst = proto.clone(true);
+          let inst;
+          if (needsCustomNodes) {
+            inst = proto.clone(true);
+            this.matPool.applyToObjectTree(inst, { castShadow: !this.isMobile, receiveShadow: !this.isMobile });
+            this._configureSpecialSubmeshes(inst, glbPath);
+          } else {
+            inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
+              castShadow: !this.isMobile,
+              receiveShadow: !this.isMobile,
+            });
+          }
           inst.scale.setScalar(bScale);
           inst.position.set(bx, 0, bz);
           inst.rotation.y = bYaw || 0;
-          this.matPool.applyToObjectTree(inst, { castShadow: !this.isMobile, receiveShadow: !this.isMobile });
-          if (needsCustomNodes) this._configureSpecialSubmeshes(inst, glbPath);
           if (isPrimaryClickable) {
-            inst.traverse((m) => {
-              if (m.isMesh) {
-                m.userData = { districtId: spec.districtId };
-                entry.clickMeshes.push(m);
-                if (entry.mounted) this.clickableTargets.push(m);
-              }
-            });
+            const hitR = Math.max(2.1, bScale * 0.88);
+            const hitH = Math.max(3.4, bScale * 1.32);
+            const proxy = new this.THREE.Mesh(this.proxyHitGeo, this.proxyHitMat);
+            proxy.position.set(bx, hitH * 0.5, bz);
+            proxy.scale.set(hitR, hitH, hitR);
+            proxy.layers.set(1);
+            proxy.userData = { districtId: spec.districtId };
+            entry.group.add(proxy);
+            entry.clickMeshes.push(proxy);
+            if (entry.mounted) this.clickableTargets.push(proxy);
           }
           entry.group.add(inst);
         } else {
@@ -683,7 +695,7 @@ export class ChunkedWorldStreamer {
     }
   }
 
-  step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0) {
+  step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0, rainIntensity = 0, skyUniforms = null) {
     if (this.buildQueue.length > 0) {
       const nextEntry = this.buildQueue.shift();
       nextEntry.queued = false;
@@ -693,6 +705,17 @@ export class ChunkedWorldStreamer {
     }
 
     this.waterProto.uniforms.uTime.value = nowSec;
+    if (this.waterProto.uniforms.uRainIntensity) {
+      this.waterProto.uniforms.uRainIntensity.value = rainIntensity;
+    }
+    if (skyUniforms) {
+      if (this.waterProto.uniforms.uSkyZenith && skyUniforms.uZenith?.value) {
+        this.waterProto.uniforms.uSkyZenith.value.copy(skyUniforms.uZenith.value);
+      }
+      if (this.waterProto.uniforms.uSkyHorizon && skyUniforms.uHorizon?.value) {
+        this.waterProto.uniforms.uSkyHorizon.value.copy(skyUniforms.uHorizon.value);
+      }
+    }
     this.grassUniforms.uTime.value = nowSec;
     const isEco = perfTier === "eco";
     const showGrass = !isEco && artStyle !== "miniature_pbr";
@@ -751,6 +774,8 @@ export class MysteryAltarsManager {
     this.clickableTargets = clickableTargets;
     this.glowTex = glowTex;
     this.nodes = new Map();
+    this.proxyGeo = new THREE.CylinderGeometry(0.78, 0.78, 2.15, 8);
+    this.proxyMat = new THREE.MeshBasicMaterial();
     this.plinthGeo = new THREE.CylinderGeometry(0.56, 0.68, 0.24, 8);
     this.pillarGeo = new THREE.CylinderGeometry(0.28, 0.38, 1.12, 8);
     this.collarGeo = new THREE.TorusGeometry(0.32, 0.055, 6, 16);
@@ -793,14 +818,10 @@ export class MysteryAltarsManager {
 
         const plinth = new THREE.Mesh(this.plinthGeo, this.pedestalMat);
         plinth.position.y = 0.12;
-        plinth.userData = { mysteryId: m.id };
-        this.clickableTargets.push(plinth);
         root.add(plinth);
 
         const base = new THREE.Mesh(this.pillarGeo, this.pedestalMat);
         base.position.y = 0.72;
-        base.userData = { mysteryId: m.id };
-        this.clickableTargets.push(base);
         root.add(base);
 
         const collar = new THREE.Mesh(this.collarGeo, this.goldMat);
@@ -811,9 +832,14 @@ export class MysteryAltarsManager {
         const crystalMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
         const crystal = new THREE.Mesh(this.crystalGeo, crystalMat);
         crystal.position.y = 1.68;
-        crystal.userData = { mysteryId: m.id };
-        this.clickableTargets.push(crystal);
         root.add(crystal);
+
+        const proxyHit = new THREE.Mesh(this.proxyGeo, this.proxyMat);
+        proxyHit.position.y = 1.08;
+        proxyHit.layers.set(1);
+        proxyHit.userData = { mysteryId: m.id };
+        this.clickableTargets.push(proxyHit);
+        root.add(proxyHit);
 
         const orbitGroup = new THREE.Group();
         orbitGroup.position.y = 1.68;
@@ -856,7 +882,7 @@ export class MysteryAltarsManager {
       node.root.visible = true;
       node.solved = Boolean(m.solved);
       const col = node.solved ? 0xfacc15 : 0x38bdf8;
-      node.crystalMat.color.setHex(col);
+      node.crystalMat.color.setHex(col).multiplyScalar(node.solved ? 1.15 : 1.32);
       node.glow.material.color.setHex(col);
       node.glow.material.opacity = node.solved ? 0.48 : 0.88;
       node.ringMat.color.setHex(node.solved ? 0x34d399 : 0x38bdf8);
