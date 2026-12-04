@@ -228,7 +228,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh);
 
   const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile });
-  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE,
     parentGroup: townGroup,

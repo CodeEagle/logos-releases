@@ -278,6 +278,8 @@ assert.match(engineSrc, /guideTrailDots/, "scene3d-engine.js must render 3D gold
 assert.match(engineSrc, /createLivelyTownDetails/, "scene3d-engine.js must mount V5.1 lively town details");
 assert.match(livelySrc, /triggerForgeSparkBurst/, "scene3d-lively.js must emit blacksmith forge spark bursts");
 assert.match(livelySrc, /sampleWebCaravanPose/, "scene3d-lively.js must animate patrolling merchant caravan");
+assert.match(livelySrc, /wagonHitProxy/, "scene3d-lively.js must mount clickable hit proxy on caravan wagon");
+assert.match(livelySrc, /caravanRestHalo/, "scene3d-lively.js must show golden halo when caravan rests at silk-tea stops");
 assert.match(livelySrc, /EAVE_SPECS/, "scene3d-lively.js must build 10-district semi-open eave interiors");
 assert.match(audioSrc, /watermillGain/, "logos-audio.js must synthesize spatial watermill paddle splash audio");
 assert.match(audioSrc, /playForgeAnvilStrike/, "logos-audio.js must synthesize spatial blacksmith anvil strikes");

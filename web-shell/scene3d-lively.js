@@ -15,22 +15,22 @@ export const MAIN_WATERMILL_POS = { x: -21.6, y: 1.85, z: -3.95, radius: 2.15, r
 export const LUMBER_WHEEL_POS = { x: -48.6, y: 1.55, z: 49.4, radius: 1.65, radPerSec: 0.72 };
 
 const CARAVAN_NODES = [
-  { x: 0.0, z: 44.5, pauseSec: 2.4 },
-  { x: 0.0, z: 18.0, pauseSec: 2.0 },
-  { x: 0.0, z: 8.5, pauseSec: 0 },
-  { x: 28.0, z: 8.5, pauseSec: 0 },
-  { x: 28.0, z: 18.5, pauseSec: 3.2 },
-  { x: 28.0, z: 8.5, pauseSec: 0 },
-  { x: 28.0, z: -8.5, pauseSec: 0 },
-  { x: 28.0, z: -18.5, pauseSec: 2.2 },
-  { x: 28.0, z: -8.5, pauseSec: 0 },
-  { x: 0.0, z: -8.5, pauseSec: 0 },
-  { x: 0.0, z: -16.5, pauseSec: 2.6 },
-  { x: 0.0, z: 8.5, pauseSec: 0 },
-  { x: -26.0, z: 8.5, pauseSec: 0 },
-  { x: -26.0, z: 18.5, pauseSec: 2.8 },
-  { x: -26.0, z: 8.5, pauseSec: 0 },
-  { x: 0.0, z: 8.5, pauseSec: 0 },
+  { x: 0.0, z: 44.5, districtId: "south_gate", pauseSec: 2.4 },
+  { x: 0.0, z: 18.0, districtId: "well_plaza", pauseSec: 9.0 },
+  { x: 0.0, z: 8.5, districtId: "well_plaza", pauseSec: 0 },
+  { x: 28.0, z: 8.5, districtId: "east_market", pauseSec: 0 },
+  { x: 28.0, z: 18.5, districtId: "east_market", pauseSec: 10.5 },
+  { x: 28.0, z: 8.5, districtId: "east_market", pauseSec: 0 },
+  { x: 28.0, z: -8.5, districtId: "cathedral", pauseSec: 0 },
+  { x: 28.0, z: -18.5, districtId: "cathedral", pauseSec: 2.2 },
+  { x: 28.0, z: -8.5, districtId: "cathedral", pauseSec: 0 },
+  { x: 0.0, z: -8.5, districtId: "guild", pauseSec: 0 },
+  { x: 0.0, z: -16.5, districtId: "guild", pauseSec: 2.6 },
+  { x: 0.0, z: 8.5, districtId: "well_plaza", pauseSec: 0 },
+  { x: -26.0, z: 8.5, districtId: "tavern", pauseSec: 0 },
+  { x: -26.0, z: 18.5, districtId: "tavern", pauseSec: 9.5 },
+  { x: -26.0, z: 8.5, districtId: "tavern", pauseSec: 0 },
+  { x: 0.0, z: 8.5, districtId: "well_plaza", pauseSec: 0 },
 ];
 
 const CARAVAN_SPEED = 3.4;
@@ -75,7 +75,12 @@ export function sampleWebCaravanPose(timeSec) {
   const x = seg.a.x + dx * u;
   const z = seg.a.z + dz * u;
   const y = bridgeDeckHeight(x, z);
-  return { x, y, z, yaw: Math.atan2(dx, dz), moving };
+  const isSilkTeaStop =
+    !moving &&
+    (seg.a.districtId === "well_plaza" ||
+      seg.a.districtId === "east_market" ||
+      seg.a.districtId === "tavern");
+  return { x, y, z, yaw: Math.atan2(dx, dz), moving, isSilkTeaStop };
 }
 
 const EAVE_SPECS = [
@@ -119,6 +124,7 @@ function buildWaterwheelMesh(THREE, radius, woodMaterial, ironMat) {
 export function createLivelyTownDetails({
   THREE,
   parentGroup,
+  clickableTargets,
   matPool,
   woodMaterial,
   stoneMaterial,
@@ -302,7 +308,32 @@ export function createLivelyTownDetails({
     wagonWheels.push(wg);
     caravanGroup.add(wg);
   }
-  caravanGroup.add(wagonBed, sideRailL, sideRailR, canopyArch, caravanStripe, caravanLantern);
+  const caravanRestHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+  });
+  const caravanRestHalo = new THREE.Mesh(
+    new THREE.RingGeometry(1.52, 1.98, 32),
+    caravanRestHaloMat,
+  );
+  caravanRestHalo.rotation.x = -Math.PI / 2;
+  caravanRestHalo.position.y = 0.06;
+  caravanRestHalo.visible = false;
+
+  const wagonHitProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(2.35, 2.35, 3.35),
+    new THREE.MeshBasicMaterial(),
+  );
+  wagonHitProxy.position.y = 1.15;
+  wagonHitProxy.layers.set(1);
+  wagonHitProxy.userData = { npcId: "NPC-CARAVAN-LEAD" };
+  if (Array.isArray(clickableTargets)) {
+    clickableTargets.push(wagonHitProxy);
+  }
+  caravanGroup.add(wagonBed, sideRailL, sideRailR, canopyArch, caravanStripe, caravanLantern, caravanRestHalo, wagonHitProxy);
 
   // =========================================================================
   // 4. 十座街区半开放挑檐敞轩内景
@@ -564,7 +595,7 @@ export function createLivelyTownDetails({
         foamPoints.visible = false;
       }
 
-      // 3. 巡逻商队四轮篷车移动与车轮转动
+      // 3. 巡逻商队四轮篷车移动、车轮转动与驻车丝茶奇遇鎏金光环
       const caravan = sampleWebCaravanPose(nowSec);
       caravanGroup.position.set(caravan.x, caravan.y, caravan.z);
       caravanGroup.rotation.y = caravan.yaw;
@@ -572,8 +603,17 @@ export function createLivelyTownDetails({
         const spin = nowSec * 4.2;
         for (const wg of wagonWheels) wg.rotation.x = spin;
         caravanLantern.position.x = Math.sin(nowSec * 4.8) * 0.08;
+        caravanRestHalo.visible = false;
+      } else if (caravan.isSilkTeaStop) {
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.4);
+        caravanRestHalo.visible = true;
+        caravanRestHalo.rotation.z = nowSec * 0.9;
+        caravanRestHalo.scale.setScalar(0.95 + pulse * 0.1);
+        caravanRestHaloMat.opacity = 0.48 + pulse * 0.36;
+      } else {
+        caravanRestHalo.visible = false;
       }
-      caravanLantern.material.opacity = 0.55 + windowGlow * 0.42;
+      caravanLantern.material.opacity = caravan.isSilkTeaStop ? 0.92 : 0.55 + windowGlow * 0.42;
 
       // 4. 十街区半开放屋檐内景动态（茶烟/药雾袅袅升腾、绘马绸缎微摆、浑天仪自转）
       const cullDistSq = isEco ? 1850 : 3200;
