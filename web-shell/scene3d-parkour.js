@@ -36,6 +36,18 @@ const ROOFTOP_SECRET_CHESTS = [
   { id: "chest_guild_crest", x: -8.6, y: 2.52, z: -20.8, yaw: 0.45 },
 ];
 
+const CANAL_FISHING_PIERS = [
+  { id: "pier_willow", standX: -14.6, standZ: 5.2, bobberX: -14.6, bobberZ: 2.35, dirZ: -1 },
+  { id: "pier_harbor", standX: 39.5, standZ: 5.2, bobberX: 39.5, bobberZ: 2.25, dirZ: -1 },
+  { id: "pier_watermill", standX: -16.2, standZ: -5.2, bobberX: -16.2, bobberZ: -2.45, dirZ: 1 },
+];
+
+const HEARTH_COOKING_STATIONS = [
+  { id: "hearth_south", x: 4.2, z: 33.2 },
+  { id: "hearth_tavern", x: -24.8, z: 15.6 },
+  { id: "hearth_camp", x: 28.2, z: -39.6 },
+];
+
 export function createParkourAndSecretChests({
   THREE,
   parentGroup,
@@ -244,6 +256,174 @@ export function createParkourAndSecretChests({
   burstPoints.visible = false;
   root.add(burstPoints);
 
+  // V6.0 建造 3 座翡翠运河木栈垂钓台（木栈桥面、鱼篓木桶、弧形竹钓竿、朱红浮漂、涟漪环与 Layer-1 点击代理）
+  const fishingVisuals = [];
+  const bambooMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xa16207 }));
+  const bobberRedMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+  const lineMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 });
+  const rippleGeo = new THREE.RingGeometry(0.18, 0.34, 24);
+  const fishBucketMounts = [];
+
+  for (let fIdx = 0; fIdx < CANAL_FISHING_PIERS.length; fIdx += 1) {
+    const fp = CANAL_FISHING_PIERS[fIdx];
+    const pierGroup = new THREE.Group();
+    const deckZ = fp.standZ + fp.dirZ * 0.95;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 2.35), woodMaterial);
+    deck.position.set(fp.standX, 0.16, deckZ);
+    deck.receiveShadow = true;
+    pierGroup.add(deck);
+    if (Array.isArray(walkableMeshes)) walkableMeshes.push(deck);
+
+    const postGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.85, 8);
+    for (const sx of [-0.88, 0.88]) {
+      const p = new THREE.Mesh(postGeo, crateTrimMat);
+      p.position.set(fp.standX + sx, -0.05, fp.standZ + fp.dirZ * 1.85);
+      pierGroup.add(p);
+    }
+
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.048, 2.85, 7), bambooMat);
+    rod.position.set(fp.standX + 0.38, 1.05, fp.standZ + fp.dirZ * 1.38);
+    rod.rotation.x = fp.dirZ * 0.92;
+    pierGroup.add(rod);
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(fp.standX + 0.38, 1.92, fp.standZ + fp.dirZ * 2.52),
+      new THREE.Vector3(fp.bobberX, -0.14, fp.bobberZ),
+    ]);
+    pierGroup.add(new THREE.Line(lineGeo, lineMat));
+
+    const bobberGroup = new THREE.Group();
+    bobberGroup.position.set(fp.bobberX, -0.16, fp.bobberZ);
+    const bobberBall = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bobberRedMat);
+    const bobberTip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 6), brassMat);
+    bobberTip.position.y = 0.14;
+    bobberGroup.add(bobberBall, bobberTip);
+    pierGroup.add(bobberGroup);
+
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+    });
+    const ripple = new THREE.Mesh(rippleGeo, rippleMat);
+    ripple.rotation.x = -Math.PI / 2;
+    ripple.position.set(fp.bobberX, -0.21, fp.bobberZ);
+    pierGroup.add(ripple);
+
+    const pierGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    pierGlow.position.set(fp.standX + 0.38, 1.35, fp.standZ + fp.dirZ * 0.95);
+    pierGlow.scale.setScalar(1.35);
+    pierGroup.add(pierGlow);
+
+    const pierHit = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 2.2, 10), proxyMat);
+    pierHit.position.set(fp.standX, 1.0, deckZ);
+    pierHit.layers.set(1);
+    pierHit.userData = { fishingSpotId: fp.id };
+    clickableTargets.push(pierHit);
+    pierGroup.add(pierHit);
+
+    const bobberHit = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.4, 8), proxyMat);
+    bobberHit.position.set(fp.bobberX, 0.2, fp.bobberZ);
+    bobberHit.layers.set(1);
+    bobberHit.userData = { fishingSpotId: fp.id };
+    clickableTargets.push(bobberHit);
+    pierGroup.add(bobberHit);
+
+    fishBucketMounts.push({ group: pierGroup, x: fp.standX - 0.68, z: fp.standZ + fp.dirZ * 0.55 });
+    fishingVisuals.push({ bobberGroup, ripple, rippleMat, phase: fIdx * 1.7 });
+    root.add(pierGroup);
+  }
+
+  // V6.0 建造 3 座篝火铁釜与铜釜暖灶烹饪台（青石火塘圈、交叉柴薪、跃动火焰、三脚黑铁炖锅、袅袅炊烟与 Layer-1 点击代理）
+  const hearthVisuals = [];
+  const ironMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x1e293b }));
+  const brothMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+
+  for (let hIdx = 0; hIdx < HEARTH_COOKING_STATIONS.length; hIdx += 1) {
+    const hs = HEARTH_COOKING_STATIONS[hIdx];
+    const hg = new THREE.Group();
+    hg.position.set(hs.x, 0, hs.z);
+
+    for (let s = 0; s < 8; s += 1) {
+      const ang = (s / 8) * Math.PI * 2;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), stoneMaterial);
+      rock.position.set(Math.cos(ang) * 0.66, 0.1, Math.sin(ang) * 0.66);
+      hg.add(rock);
+    }
+    for (let l = 0; l < 3; l += 1) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.05, 7), crateTrimMat);
+      log.position.y = 0.12;
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = (l / 3) * Math.PI;
+      hg.add(log);
+    }
+    for (let t = 0; t < 3; t += 1) {
+      const ang = (t / 3) * Math.PI * 2 + 0.3;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 1.78, 6), ironMat);
+      pole.position.set(Math.cos(ang) * 0.38, 0.82, Math.sin(ang) * 0.38);
+      pole.rotation.z = Math.cos(ang) * 0.28;
+      pole.rotation.x = -Math.sin(ang) * 0.28;
+      hg.add(pole);
+    }
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10, 0, Math.PI * 2, Math.PI * 0.28, Math.PI * 0.72), ironMat);
+    pot.position.y = 0.74;
+    const broth = new THREE.Mesh(new THREE.CircleGeometry(0.33, 14), brothMat);
+    broth.rotation.x = -Math.PI / 2;
+    broth.position.y = 0.82;
+    hg.add(pot, broth);
+
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+    });
+    const flameCone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 9), flameMat);
+    flameCone.position.y = 0.34;
+    hg.add(flameCone);
+
+    const fireGlowMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xffb74d,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
+    });
+    const fireGlow = new THREE.Sprite(fireGlowMat);
+    fireGlow.position.y = 0.48;
+    fireGlow.scale.setScalar(1.85);
+    hg.add(fireGlow);
+
+    const steamPuffs = Array.from({ length: 3 }, (_, pIdx) => {
+      const sm = new THREE.SpriteMaterial({ map: glowTex, color: 0xfffbeb, transparent: true, opacity: 0.35 });
+      const sp = new THREE.Sprite(sm);
+      sp.position.y = 1.05 + pIdx * 0.35;
+      sp.scale.setScalar(0.55);
+      hg.add(sp);
+      return { sprite: sp, mat: sm, offset: pIdx * 0.33 };
+    });
+
+    const hearthHit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10), proxyMat);
+    hearthHit.position.y = 0.95;
+    hearthHit.layers.set(1);
+    hearthHit.userData = { cookingSpotId: hs.id };
+    clickableTargets.push(hearthHit);
+    hg.add(hearthHit);
+
+    hearthVisuals.push({ flameCone, fireGlow, fireGlowMat, steamPuffs, phase: hIdx * 1.4 });
+    root.add(hg);
+  }
+
   // 异步挂载真实 GLB 描金宝箱与木箱酒桶装饰
   void (async () => {
     const [chestG, crateG, barrelG] = await Promise.all([
@@ -251,6 +431,14 @@ export function createParkourAndSecretChests({
       loadGlbCached("world/crate_open.glb"),
       loadGlbCached("world/barrel.glb"),
     ]);
+    if (barrelG?.scene) {
+      for (const bm of fishBucketMounts) {
+        const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false });
+        bucket.scale.setScalar(0.46);
+        bucket.position.set(bm.x, 0.22, bm.z);
+        bm.group.add(bucket);
+      }
+    }
     if (chestG?.scene) {
       for (const entry of chestsById.values()) {
         const clone = createMergedStaticClone(THREE, chestG.scene, matPool, { castShadow: !isMobile });
@@ -334,6 +522,28 @@ export function createParkourAndSecretChests({
         if (!ent.solved) {
           ent.beamMat.opacity = 0.16 + pulse * 0.18;
           ent.beam.rotation.y = nowSec * 0.9;
+        }
+      }
+
+      for (const fv of fishingVisuals) {
+        const dip = Math.sin(nowSec * 3.4 + fv.phase) * 0.035 - Math.max(0, Math.sin(nowSec * 1.35 + fv.phase) - 0.72) * 0.18;
+        fv.bobberGroup.position.y = -0.16 + dip;
+        const rp = (nowSec * 0.65 + fv.phase * 0.2) % 1;
+        fv.ripple.scale.setScalar(0.75 + rp * 2.1);
+        fv.rippleMat.opacity = (1 - rp) * 0.68;
+      }
+
+      for (const hv of hearthVisuals) {
+        const flick = 0.85 + 0.22 * Math.sin(nowSec * 9.5 + hv.phase) + 0.1 * Math.cos(nowSec * 15.2);
+        hv.flameCone.scale.set(0.92 + 0.1 * Math.sin(nowSec * 7.1), flick, 0.92 + 0.1 * Math.cos(nowSec * 6.7));
+        hv.fireGlow.scale.setScalar(1.65 + flick * 0.35);
+        hv.fireGlowMat.opacity = 0.68 + flick * 0.2;
+        for (const sp of hv.steamPuffs) {
+          const u = (nowSec * 0.48 + sp.offset + hv.phase * 0.1) % 1;
+          sp.sprite.position.y = 0.96 + u * 1.35;
+          sp.sprite.position.x = Math.sin(nowSec * 2.1 + u * 4.0) * 0.12;
+          sp.sprite.scale.setScalar(0.42 + u * 0.68);
+          sp.mat.opacity = Math.sin(u * Math.PI) * 0.38;
         }
       }
 

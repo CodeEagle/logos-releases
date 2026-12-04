@@ -365,6 +365,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     tappedNpcId: null,
     tappedSpiritId: null,
     tappedMysteryId: null,
+    tappedFishingId: null,
+    tappedCookingId: null,
     tappedWalkX: null,
     tappedWalkZ: null,
     combatAction: null,
@@ -416,6 +418,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const hits = raycaster.intersectObjects(clickableTargets, false);
     if (hits.length > 0) {
       const ud = hits[0].object.userData || {};
+      if (ud.fishingSpotId) { pendingInput.tappedFishingId = ud.fishingSpotId; audioEngine?.playSpiritChime?.(); return; }
+      if (ud.cookingSpotId) { pendingInput.tappedCookingId = ud.cookingSpotId; audioEngine?.playStepTarget?.(); return; }
       if (ud.mysteryId) {
         pendingInput.tappedMysteryId = ud.mysteryId;
         audioEngine?.playMysteryChord?.();
@@ -937,6 +941,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         tappedNpcId: pendingInput.tappedNpcId,
         tappedSpiritId: pendingInput.tappedSpiritId,
         tappedMysteryId: pendingInput.tappedMysteryId,
+        tappedFishingId: pendingInput.tappedFishingId,
+        tappedCookingId: pendingInput.tappedCookingId,
         tappedWalkX: pendingInput.tappedWalkX,
         tappedWalkZ: pendingInput.tappedWalkZ,
         combatAction: pendingInput.combatAction,
@@ -954,6 +960,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       pendingInput.tappedNpcId = null;
       pendingInput.tappedSpiritId = null;
       pendingInput.tappedMysteryId = null;
+      pendingInput.tappedFishingId = null;
+      pendingInput.tappedCookingId = null;
       pendingInput.tappedWalkX = null;
       pendingInput.tappedWalkZ = null;
       pendingInput.combatAction = null;

@@ -267,6 +267,10 @@ assert.match(engineSrc, /antialias:\s*true/, "scene3d-engine.js must enable MSAA
 assert.match(engineSrc, /createParkourAndSecretChests/, "scene3d-engine.js must mount V5.2 rooftop parkour & secret chests");
 assert.match(parkourSrc, /ROOFTOP_SECRET_CHESTS/, "scene3d-parkour.js must define 5 glowing rooftop secret chests");
 assert.match(parkourSrc, /chest_gold\.glb/, "scene3d-parkour.js must load world/chest_gold.glb for rooftop chests");
+assert.match(parkourSrc, /CANAL_FISHING_PIERS/, "scene3d-parkour.js must build 3 clickable 3D canal fishing piers");
+assert.match(parkourSrc, /HEARTH_COOKING_STATIONS/, "scene3d-parkour.js must build 3 clickable 3D hearth cooking stations");
+assert.match(engineSrc, /tappedFishingId/, "scene3d-engine.js must forward tappedFishingId from 3D fishing piers");
+assert.match(engineSrc, /tappedCookingId/, "scene3d-engine.js must forward tappedCookingId from 3D cooking hearths");
 assert.match(engineSrc, /getMaxAnisotropy/, "scene3d-engine.js must enable anisotropic texture filtering");
 assert.doesNotMatch(engineSrc, /\?\s*0\.92\b/, "scene3d-engine.js must never drop DPR to blurry 0.92x");
 assert.match(engineSrc, /createLogosPostProcessor/, "scene3d-engine.js must wire V3.0 post-processor");
