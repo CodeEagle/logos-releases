@@ -2,7 +2,7 @@
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷与十街区烟火细节主引擎 (`web-shell/scene3d-engine.js`)
  */
 import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
-import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
+import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
 import { createLivelyTownDetails } from "./scene3d-lively.js";
 import {
@@ -10,6 +10,7 @@ import {
   createContactShadowTexture, createSoftGlowTexture, createWalnutWoodTexture,
   getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
+import { createParkourAndSecretChests } from "./scene3d-parkour.js";
 import { createLogosPostProcessor } from "./scene3d-post.js";
 import { StylizedMaterialPool, WindSpiritOrbsManager, createSkyAndClouds } from "./scene3d-stylized.js";
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
@@ -267,7 +268,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
-  const mysteryAltars = new MysteryAltarsManager(THREE, townGroup, clickableTargets, glowTex, stoneMaterial, matPool);
+  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
   const atmosphereRefs = {
     skyAndClouds,
     sceneFog: scene.fog,

@@ -260,9 +260,13 @@ const actorsSrc = readFileSync(`${rootDir}/web-shell/scene3d-actors.js`, "utf8")
 const chunksSrc = readFileSync(`${rootDir}/web-shell/scene3d-chunks.js`, "utf8");
 const townSrc = readFileSync(`${rootDir}/web-shell/scene3d-townscape.js`, "utf8");
 const livelySrc = readFileSync(`${rootDir}/web-shell/scene3d-lively.js`, "utf8");
+const parkourSrc = readFileSync(`${rootDir}/web-shell/scene3d-parkour.js`, "utf8");
 const audioSrc = readFileSync(`${rootDir}/web-shell/logos-audio.js`, "utf8");
 
 assert.match(engineSrc, /antialias:\s*true/, "scene3d-engine.js must enable MSAA antialias for crisp edges");
+assert.match(engineSrc, /createParkourAndSecretChests/, "scene3d-engine.js must mount V5.2 rooftop parkour & secret chests");
+assert.match(parkourSrc, /ROOFTOP_SECRET_CHESTS/, "scene3d-parkour.js must define 5 glowing rooftop secret chests");
+assert.match(parkourSrc, /chest_gold\.glb/, "scene3d-parkour.js must load world/chest_gold.glb for rooftop chests");
 assert.match(engineSrc, /getMaxAnisotropy/, "scene3d-engine.js must enable anisotropic texture filtering");
 assert.doesNotMatch(engineSrc, /\?\s*0\.92\b/, "scene3d-engine.js must never drop DPR to blurry 0.92x");
 assert.match(engineSrc, /createLogosPostProcessor/, "scene3d-engine.js must wire V3.0 post-processor");
@@ -310,6 +314,7 @@ for (const sf of [
   "scene3d-townscape.js",
   "scene3d-chunks.js",
   "scene3d-lively.js",
+  "scene3d-parkour.js",
   "scene3d-weather.js",
 ]) {
   const txt = readFileSync(`${rootDir}/web-shell/${sf}`, "utf8");
