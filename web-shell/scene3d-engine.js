@@ -1,39 +1,17 @@
 /**
- * 言灵大陆 · Three.js WebGL2 原生 Retina、PMREM 天光湿路、半分辨率辉光、单语引路与并行着色器预编译主引擎 (`web-shell/scene3d-engine.js`)
- *
- * V4.0 + V3.0 全栈特性：
- * 1. **PMREM 天光环境反射 + 程序化石板/草甸凹凸法线与雨夜水洼倒影**；
- * 2. **WebGL2 MSAA 半分辨率双迭代 Kawase 高光辉光与 ACES 色调后处理 (`scene3d-post.js`)**；
- * 3. **静态 `.glb` 同材质预合并 + Layer-1 零绘制开销包围柱代理拾取**（覆盖街区地标、石碑、实物词卡与全体 NPC）；
- * 4. **外圈双层苍翠覆雪群山环、古引水石桥剪影与东西运河远帆景深包裹**；
- * 5. **地面流金引路光点、`Space` 空格键抛物线腾空跳跃与轻快漫游插值，以及 `compileAsync` 并行着色器预热**。
+ * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷与十街区烟火细节主引擎 (`web-shell/scene3d-engine.js`)
  */
-
-import {
-  FACTION_HEX,
-  RiggedActorInstance,
-  TOWN_ANIM_PACKS,
-  TOWN_CHAR_FILES,
-  TOWN_WEAPON_FILES,
-} from "./scene3d-actors.js";
+import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
 import { ChunkedWorldStreamer, MysteryAltarsManager } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
+import { createLivelyTownDetails } from "./scene3d-lively.js";
 import {
-  bakeSkyPmremEnvironment,
-  createArenaRuneTexture,
-  createCobblestoneTextures,
-  createContactShadowTexture,
-  createSoftGlowTexture,
-  createWalnutWoodTexture,
-  getOrCreateNpcBillboardMaterial,
-  updateOpticsDomOverlay,
+  bakeSkyPmremEnvironment, createArenaRuneTexture, createCobblestoneTextures,
+  createContactShadowTexture, createSoftGlowTexture, createWalnutWoodTexture,
+  getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import { createLogosPostProcessor } from "./scene3d-post.js";
-import {
-  StylizedMaterialPool,
-  WindSpiritOrbsManager,
-  createSkyAndClouds,
-} from "./scene3d-stylized.js";
+import { StylizedMaterialPool, WindSpiritOrbsManager, createSkyAndClouds } from "./scene3d-stylized.js";
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
 import {
   DiurnalAtmosphereBlender,
@@ -248,18 +226,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunbeamShafts = createSunbeamShafts(THREE);
   townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh);
 
-  const townscape = createTownscapeInfrastructure({
-    THREE,
-    parentGroup: townGroup,
-    matPool,
-    pavingMaterial,
-    woodMaterial,
-    stoneMaterial,
-    glowTex,
-    walkableMeshes,
-    loadGlbCached,
-    isMobile,
-  });
+  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile });
+  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE,
     parentGroup: townGroup,
@@ -664,6 +632,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const isCombat = latestSnapshot?.stageMode === "combat";
     const isMoving = townPlayerClipName.includes("Walk") || townPlayerClipName.includes("Run");
     const isSprint = townPlayerClipName.includes("Run");
+    const livelySnap = !isCombat
+      ? livelyDetails.update(nowSec, rawDt, townPlayerTargetPos.x, townPlayerTargetPos.z, atmosphereBlender.windowGlow, isEco)
+      : null;
     audioEngine?.syncEnvironment?.({
       stageMode: latestSnapshot?.stageMode || "town",
       districtId: latestSnapshot?.town?.activeDistrictId || "",
@@ -676,6 +647,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       rainIntensity: atmosphereBlender.rainIntensity,
       isWalking: !isCombat && isMoving,
       sprint: isSprint,
+      playerX: townPlayerTargetPos.x,
+      playerZ: townPlayerTargetPos.z,
+      forgeStruck: Boolean(livelySnap?.forgeStruck),
+      caravanX: livelySnap?.caravanX ?? 0,
+      caravanZ: livelySnap?.caravanZ ?? 45,
+      caravanMoving: Boolean(livelySnap?.caravanMoving),
     });
 
     townGroup.visible = !isCombat;

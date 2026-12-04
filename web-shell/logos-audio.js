@@ -1,25 +1,20 @@
 /**
- * 《言灵大陆：异乡旅人》零资产体积 Web Audio 四域动态音景与演武战鼓打击合成器 (`web-shell/logos-audio.js`)
+ * 《言灵大陆：异乡旅人》零资产体积 Web Audio 四域动态音景、空间水车/打铁/商队铃声与演武战鼓合成器
+ * (`web-shell/logos-audio.js`)
  *
  * 纯 Web Audio API 实时合成（0 KB 外部音频包体积，首屏零网络负担）：
  * 1. 动态自然声景：雾桥溪流底噪、细雨淅沥 + 雷雨远雷轰鸣、瑞雪寒风共鸣、夏夜草甸虫鸣；
- * 2. 四域文化调式随步流转：
- *    - 奥尔德 (`alde`)：凯尔特多利亚竖琴与五度泛音；
- *    - 粤港 (`yue`)：岭南清亮羽/徵五声丝弦；
- *    - 和州 (`washu`)：都节音阶 (Hirajoshi) 筝音与风铃泛音；
- *    - 神州 (`shenzhou`)：古琴宫商五声沉厚泛音；
- *    跨入新文化街区时自动奏响轻柔的地域风物迎宾双音；
- * 3. 演武战鼓脉冲与全套拟音：随连击与破韧加速的低频战鼓心跳、四象挥斩、金铁弹反、破韧碎甲与受击闷响。
+ * 2. V5.1 距离衰减空间烟火声效：
+ *    - **水车转动声效 (`watermillGain` + `playWaterwheelCreak`)**：靠近西溪水车湾或西南水锯坊时，随木桨转速律动的翻水哗啦声与木轴吱呀声；
+ *    - **黑铁工坊打铁声 (`playForgeAnvilStrike`)**：靠近铁匠敞棚时，与 3D 挥锤火星严格同频的清脆铁砧敲击声与淬火余音；
+ *    - **巡逻商队驼铃 (`playCaravanBell`)**：四轮行商篷车行经身侧时的轻脆黄铜双铃；
+ * 3. 四域文化调式随步流转与演武战鼓全套拟音。
  */
 
 const REALM_SCALES_HZ = {
-  // 奥尔德：D Dorian (D4 E4 F4 G4 A4 B4 C5 D5 F5 A5)
   alde: [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33, 698.46, 880.0],
-  // 粤港：岭南清亮五声 (G4 A4 C5 D5 E5 G5 A5 C6)
   yue: [392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5],
-  // 和州：都节/平调子音阶 (D4 Eb4 G4 A4 Bb4 D5 Eb5 G5 A5)
   washu: [293.66, 311.13, 392.0, 440.0, 466.16, 587.33, 622.25, 783.99, 880.0],
-  // 神州：古琴宫商五声 (C4 D4 E4 G4 A4 C5 D5 E5 G5)
   shenzhou: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99],
 };
 
@@ -48,10 +43,18 @@ export function resolveRealmFromContext(districtId = "", dominantFaction = "alde
   return "alde";
 }
 
+function computeDistanceGain(px, pz, sx, sz, maxDist) {
+  const d = Math.hypot(px - sx, pz - sz);
+  if (d >= maxDist) return 0;
+  const t = 1 - d / maxDist;
+  return t * t;
+}
+
 export function createLogosAudioEngine() {
   let ctx = null;
   let masterGain = null;
   let streamGain = null;
+  let watermillGain = null;
   let rainGain = null;
   let snowGain = null;
   let enabled = true;
@@ -63,6 +66,8 @@ export function createLogosAudioEngine() {
   let nextCricketAt = 0;
   let nextThunderAt = 0;
   let nextFootstepAt = 0;
+  let nextWheelCreakAt = 0;
+  let nextCaravanBellAt = 0;
 
   function buildNoiseBuffer(audioCtx, seconds = 2.0, pink = true) {
     const len = Math.floor(audioCtx.sampleRate * seconds);
@@ -108,7 +113,27 @@ export function createLogosAudioEngine() {
     streamSrc.connect(streamFilter).connect(streamGain).connect(masterGain);
     streamSrc.start();
 
-    // 2. 烟雨淅沥声床
+    // 2. 临河木桨大水车翻水哗啦空间声床（带桨叶入水节拍滤波调制）
+    const millSrc = ctx.createBufferSource();
+    millSrc.buffer = pinkBuf;
+    millSrc.loop = true;
+    const millFilter = ctx.createBiquadFilter();
+    millFilter.type = "bandpass";
+    millFilter.frequency.value = 390;
+    millFilter.Q.value = 1.45;
+    const paddleLfo = ctx.createOscillator();
+    paddleLfo.type = "sine";
+    paddleLfo.frequency.value = 1.08;
+    const paddleLfoGain = ctx.createGain();
+    paddleLfoGain.gain.value = 145;
+    paddleLfo.connect(paddleLfoGain).connect(millFilter.frequency);
+    paddleLfo.start();
+    watermillGain = ctx.createGain();
+    watermillGain.gain.value = 0.0;
+    millSrc.connect(millFilter).connect(watermillGain).connect(masterGain);
+    millSrc.start();
+
+    // 3. 烟雨淅沥声床
     const rainSrc = ctx.createBufferSource();
     rainSrc.buffer = whiteBuf;
     rainSrc.loop = true;
@@ -121,7 +146,7 @@ export function createLogosAudioEngine() {
     rainSrc.connect(rainFilter).connect(rainGain).connect(masterGain);
     rainSrc.start();
 
-    // 3. 瑞雪寒风轻吟声床
+    // 4. 瑞雪寒风轻吟声床
     const snowSrc = ctx.createBufferSource();
     snowSrc.buffer = pinkBuf;
     snowSrc.loop = true;
@@ -181,28 +206,71 @@ export function createLogosAudioEngine() {
     overtone.stop(t0 + duration + 0.04);
   }
 
+  function playWaterwheelCreak(atten = 0.5) {
+    if (!enabled || !unlocked || !ctx || atten <= 0.02) return;
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(168, t0);
+    osc.frequency.linearRampToValueAtTime(212, t0 + 0.14);
+    osc.frequency.linearRampToValueAtTime(142, t0 + 0.32);
+    bp.type = "bandpass";
+    bp.frequency.value = 460;
+    bp.Q.value = 3.2;
+    g.gain.setValueAtTime(0.0005, t0);
+    g.gain.linearRampToValueAtTime(0.032 * atten, t0 + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0004, t0 + 0.36);
+    osc.connect(bp).connect(g).connect(masterGain);
+    osc.start(t0);
+    osc.stop(t0 + 0.38);
+  }
+
+  function playForgeAnvilStrike(atten = 0.6) {
+    if (!enabled || !unlocked || !ctx || atten <= 0.02) return;
+    const peak = 0.095 * atten;
+    playPluck(1188.0, 0, 0.42, peak, "triangle", 2.76);
+    playPluck(1782.0, 0.008, 0.36, peak * 0.72, "sine", 2.14);
+    // 轻微炉火风箱吐息声
+    const t0 = ctx.currentTime + 0.03;
+    const src = ctx.createBufferSource();
+    src.buffer = buildNoiseBuffer(ctx, 0.18, false);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "bandpass";
+    hp.frequency.value = 2600;
+    hp.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.028 * atten, t0);
+    g.gain.exponentialRampToValueAtTime(0.0004, t0 + 0.16);
+    src.connect(hp).connect(g).connect(masterGain);
+    src.start(t0);
+  }
+
+  function playCaravanBell(atten = 0.5) {
+    if (!enabled || !unlocked || !ctx || atten <= 0.03) return;
+    playPluck(1318.5, 0, 0.52, 0.036 * atten, "sine", 2.02);
+    playPluck(1568.0, 0.14, 0.58, 0.03 * atten, "sine", 2.02);
+  }
+
   function playRealmPhrase(realm) {
     const scale = REALM_SCALES_HZ[realm] || REALM_SCALES_HZ.alde;
     const baseIdx = Math.floor(Math.random() * Math.max(1, scale.length - 3));
     if (realm === "washu") {
-      // 和州筝与风铃：清脆泛音 + 小二度/四度留白
       playPluck(scale[baseIdx], 0, 2.35, 0.046, "triangle", 2.98);
       if (Math.random() > 0.3) {
         playPluck(scale[baseIdx + 2], 0.42, 2.5, 0.038, "sine", 2.98);
       }
     } else if (realm === "yue") {
-      // 粤港茶肆丝弦：轻快连珠双拨
       playPluck(scale[baseIdx], 0, 1.65, 0.048, "triangle", 2.0);
       playPluck(scale[baseIdx + 1], 0.22, 1.7, 0.04, "sine", 2.0);
       if (Math.random() > 0.45) {
         playPluck(scale[baseIdx + 3], 0.48, 1.9, 0.036, "sine", 2.0);
       }
     } else if (realm === "shenzhou") {
-      // 神州古琴宫商：低八度五度共鸣 + 悠长余韵
       playPluck(scale[baseIdx] * 0.5, 0, 3.1, 0.044, "sine", 1.5);
       playPluck(scale[baseIdx + 2], 0.34, 2.7, 0.04, "sine", 2.0);
     } else {
-      // 奥尔德多利亚竖琴
       playPluck(scale[baseIdx], 0, 2.25, 0.046, "sine", 2.0);
       if (Math.random() > 0.35) {
         playPluck(scale[baseIdx + 2], 0.38, 2.4, 0.038, "sine", 2.0);
@@ -376,12 +444,50 @@ export function createLogosAudioEngine() {
       rainIntensity = 0,
       isWalking = false,
       sprint = false,
+      playerX = 0,
+      playerZ = 18,
+      forgeStruck = false,
+      caravanX = 0,
+      caravanZ = 45,
+      caravanMoving = false,
     } = {}) {
       if (!enabled || !unlocked || !ctx) return;
       const now = ctx.currentTime;
       const inTown = stageMode !== "combat";
 
-      streamGain.gain.setTargetAtTime(inTown ? 0.042 : 0.012, now, 0.4);
+      // 运河流水与两处旋转水车的空间距离衰减混音
+      const canalNear = inTown ? Math.max(0.22, 1 - Math.min(1, Math.abs(playerZ) / 36)) : 0.15;
+      streamGain.gain.setTargetAtTime(inTown ? 0.024 + canalNear * 0.032 : 0.012, now, 0.35);
+
+      const millAtten = inTown
+        ? Math.max(
+            computeDistanceGain(playerX, playerZ, -21.6, -3.95, 36),
+            computeDistanceGain(playerX, playerZ, -48.6, 49.4, 28) * 0.85,
+          )
+        : 0;
+      watermillGain.gain.setTargetAtTime(millAtten * 0.115, now, 0.25);
+      if (inTown && millAtten > 0.08 && now > nextWheelCreakAt) {
+        nextWheelCreakAt = now + 2.75 + Math.random() * 0.8;
+        playWaterwheelCreak(millAtten);
+      }
+
+      // 黑铁工坊打铁声（与 3D 挥锤火星同帧触发，36m 距离平方衰减）
+      if (inTown && forgeStruck) {
+        const forgeAtten = computeDistanceGain(playerX, playerZ, -43.8, 36.8, 36);
+        if (forgeAtten > 0.03) {
+          playForgeAnvilStrike(forgeAtten);
+        }
+      }
+
+      // 环城商队铜铃（车队行进至玩家 22m 内轻摇双铃）
+      if (inTown && caravanMoving && now > nextCaravanBellAt) {
+        const bellAtten = computeDistanceGain(playerX, playerZ, caravanX, caravanZ, 22);
+        if (bellAtten > 0.06) {
+          nextCaravanBellAt = now + 2.3 + Math.random() * 1.1;
+          playCaravanBell(bellAtten);
+        }
+      }
+
       rainGain.gain.setTargetAtTime(inTown ? rainIntensity * 0.11 : rainIntensity * 0.04, now, 0.4);
       snowGain.gain.setTargetAtTime(inTown ? snowAmount * 0.065 : 0.0, now, 0.5);
 
@@ -410,7 +516,6 @@ export function createLogosAudioEngine() {
         playFootstep(sprint);
       }
 
-      // 演武模式：随连击与破韧阶段律动的低频战鼓脉冲
       if (!inTown && now > nextDrumAt) {
         const intense = combatPhase === "broken" || combatPhase === "chant" || comboCount >= 3;
         nextDrumAt = now + (intense ? 0.62 : 0.96);

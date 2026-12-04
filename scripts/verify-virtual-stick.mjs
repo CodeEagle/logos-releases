@@ -259,6 +259,8 @@ const matSrc = readFileSync(`${rootDir}/web-shell/scene3d-materials.js`, "utf8")
 const actorsSrc = readFileSync(`${rootDir}/web-shell/scene3d-actors.js`, "utf8");
 const chunksSrc = readFileSync(`${rootDir}/web-shell/scene3d-chunks.js`, "utf8");
 const townSrc = readFileSync(`${rootDir}/web-shell/scene3d-townscape.js`, "utf8");
+const livelySrc = readFileSync(`${rootDir}/web-shell/scene3d-lively.js`, "utf8");
+const audioSrc = readFileSync(`${rootDir}/web-shell/logos-audio.js`, "utf8");
 
 assert.match(engineSrc, /antialias:\s*true/, "scene3d-engine.js must enable MSAA antialias for crisp edges");
 assert.match(engineSrc, /getMaxAnisotropy/, "scene3d-engine.js must enable anisotropic texture filtering");
@@ -269,6 +271,12 @@ assert.match(engineSrc, /raycaster\.layers\.enable\(1\)/, "scene3d-engine.js mus
 assert.match(engineSrc, /compileAsync/, "scene3d-engine.js must prewarm shaders via compileAsync");
 assert.match(engineSrc, /pendingInput\.jump\s*=\s*true/, "scene3d-engine.js must trigger town jump on Spacebar");
 assert.match(engineSrc, /guideTrailDots/, "scene3d-engine.js must render 3D golden guidance trail");
+assert.match(engineSrc, /createLivelyTownDetails/, "scene3d-engine.js must mount V5.1 lively town details");
+assert.match(livelySrc, /triggerForgeSparkBurst/, "scene3d-lively.js must emit blacksmith forge spark bursts");
+assert.match(livelySrc, /sampleWebCaravanPose/, "scene3d-lively.js must animate patrolling merchant caravan");
+assert.match(livelySrc, /EAVE_SPECS/, "scene3d-lively.js must build 10-district semi-open eave interiors");
+assert.match(audioSrc, /watermillGain/, "logos-audio.js must synthesize spatial watermill paddle splash audio");
+assert.match(audioSrc, /playForgeAnvilStrike/, "logos-audio.js must synthesize spatial blacksmith anvil strikes");
 assert.match(indexHtml, /consumeJump/, "index.html must forward virtual-stick jump signal");
 assert.match(postSrc, /createLogosPostProcessor/, "scene3d-post.js must export createLogosPostProcessor");
 assert.match(matSrc, /buildSeamlessNormalAndWetnessMap/, "scene3d-materials.js must build procedural normal+wetness map");
@@ -301,6 +309,7 @@ for (const sf of [
   "scene3d-stylized.js",
   "scene3d-townscape.js",
   "scene3d-chunks.js",
+  "scene3d-lively.js",
   "scene3d-weather.js",
 ]) {
   const txt = readFileSync(`${rootDir}/web-shell/${sf}`, "utf8");
