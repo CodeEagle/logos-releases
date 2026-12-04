@@ -156,8 +156,12 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
     };
   }
 
-  const rtType = THREE.HalfFloatType || THREE.UnsignedByteType;
-  const msaaSamples = isMobile ? 2 : 4;
+  const gl = renderer?.getContext?.();
+  const dbg = gl?.getExtension?.("WEBGL_debug_renderer_info");
+  const gpuStr = String((dbg && gl?.getParameter?.(dbg.UNMASKED_RENDERER_WEBGL)) || "");
+  const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(gpuStr);
+  const rtType = isSoftwareGl ? THREE.UnsignedByteType : (THREE.HalfFloatType || THREE.UnsignedByteType);
+  const msaaSamples = isSoftwareGl ? 0 : (isMobile ? 2 : 4);
   let pixelW = 0;
   let pixelH = 0;
   let sceneRt = null;

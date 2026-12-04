@@ -644,6 +644,14 @@ jobs:
             --notes-file "$STAGE/release-notes.md" \
             --latest
 
+      - name: Upload Headless WebGL2 Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logos-visual-regression-evidence
+          path: ${{ runner.temp }}/stage-bundle/visual-regression
+          if-no-files-found: ignore
+
       - name: Publish verified Web & Pages status to ci-status
         if: always()
         env:
@@ -669,8 +677,12 @@ jobs:
               cur.gh_pages_sha = process.env.GH_PAGES_SHA || null;
               cur.pages_deployed = ok;
               cur.safari_176kb_verified = ok;
+              const visPath = process.env.STAGE + "/visual-regression/visual_regression_report.json";
+              if (fs.existsSync(visPath)) {
+                try { cur.visual_regression_full = JSON.parse(fs.readFileSync(visPath, "utf8")); } catch {}
+              }
               if (!ok && fs.existsSync(process.env.RUNNER_TEMP + "/pub-pages.log")) {
-                cur.diagnostics = fs.readFileSync(process.env.RUNNER_TEMP + "/pub-pages.log", "utf8").slice(-3000);
+                cur.diagnostics = fs.readFileSync(process.env.RUNNER_TEMP + "/pub-pages.log", "utf8").slice(-3500);
               }
               if (pg.html_url) cur.pages_url = pg.html_url;
               fs.writeFileSync(p, JSON.stringify(cur, null, 2));

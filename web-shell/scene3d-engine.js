@@ -80,10 +80,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const hemiLight = new THREE.HemisphereLight(0xc8e4fa, 0x524c3a, 0.76);
   scene.add(hemiLight);
 
+  const glCtx = renderer.getContext?.();
+  const dbgExt = glCtx?.getExtension?.("WEBGL_debug_renderer_info");
+  const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(
+    String((dbgExt && glCtx?.getParameter?.(dbgExt.UNMASKED_RENDERER_WEBGL)) || ""),
+  );
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
   sunLight.position.set(-14, 24, 15);
   sunLight.castShadow = !isMobile;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  const shadowRes = isSoftwareGl ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 90;
   sunLight.shadow.camera.left = -25;
@@ -260,6 +266,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const townNpcActors = new Map();
   const heroMoveState = { moving: false, sprint: false, x: 0, y: 0, z: 9.5, yaw: Math.PI };
   let visualProbeOverride = null;
+  let pauseAutoLoop = false;
 
   function prewarmSceneShaders() {
     if (shadersPrewarmed) return;
@@ -780,6 +787,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let prevNow = performance.now();
   function animate(now) {
     requestAnimationFrame(animate);
+    if (pauseAutoLoop) return;
     const rawDt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
     prevNow = now;
     renderFrameNow(now, rawDt);
@@ -833,13 +841,26 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   };
 
   window.__logosVisualProbe = {
-    isReady: () => Boolean(coreHeroReady),
+    isReady: () => Boolean(coreHeroReady && firstFrameRendered),
+    captureHudComposite() {
+      renderFrameNow(performance.now(), 0.016);
+      renderer.getContext?.()?.finish?.();
+      const comp = document.createElement("canvas");
+      comp.width = canvas.width || 1376;
+      comp.height = canvas.height || 768;
+      const ctx = comp.getContext("2d");
+      ctx.drawImage(canvas, 0, 0, comp.width, comp.height);
+      const hud = document.getElementById("pocket");
+      if (hud && hud.width > 0) ctx.drawImage(hud, 0, 0, comp.width, comp.height);
+      return comp.toDataURL("image/png");
+    },
     async captureMasterView(cfg = {}) {
+      pauseAutoLoop = true;
       qualityMode = "high";
       adaptiveEco = false;
       const eye = cfg.eye || [-6.8, 5.8, 12.6];
       const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
-      await chunkStreamer.flushForPose(lookAt[0], lookAt[2], 68);
+      await chunkStreamer.flushForPose(lookAt[0], lookAt[2], 46);
       await Promise.all(Array.from(glbPromiseCache.values()));
       visualProbeOverride = {
         eye,
@@ -856,9 +877,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       atmosphereBlender.initialized = false;
       resize();
       renderFrameNow(visualProbeOverride.uTime * 1000, 0.016);
-      renderFrameNow(visualProbeOverride.uTime * 1000, 0.016);
+      renderer.getContext?.()?.finish?.();
+      const dataUrl = canvas.toDataURL("image/png");
       return {
         ok: true,
+        dataUrl,
         loadedGlbCount,
         loadedChunks: chunkStreamer.countMountedChunks(),
         drawCalls: measuredDrawCalls,
@@ -867,6 +890,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       };
     },
     clearView() {
+      pauseAutoLoop = false;
       visualProbeOverride = null;
       livelyDetails.setCaravanOverride(null);
       toggleCleanScene(false);
@@ -940,41 +964,21 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
             : "微缩流式3D";
 
       const out = {
-        moveX,
-        moveZ,
-        sprint: keysDown.has("shift"),
-        jump: Boolean(pendingInput.jump),
-        cameraYawDelta: pendingInput.cameraYawDelta,
-        cameraPitchDelta: pendingInput.cameraPitchDelta,
-        cameraZoomDelta: pendingInput.cameraZoomDelta,
-        tappedDistrictId: pendingInput.tappedDistrictId,
-        tappedNpcId: pendingInput.tappedNpcId,
-        tappedSpiritId: pendingInput.tappedSpiritId,
-        tappedMysteryId: pendingInput.tappedMysteryId,
-        tappedFishingId: pendingInput.tappedFishingId,
-        tappedCookingId: pendingInput.tappedCookingId,
-        tappedWalkX: pendingInput.tappedWalkX,
-        tappedWalkZ: pendingInput.tappedWalkZ,
-        combatAction: pendingInput.combatAction,
-        backend: styleTag,
-        loadedGlbCount,
-        loadedChunks: chunkStreamer.countMountedChunks(),
-        fps: measuredFps,
-        drawCalls: measuredDrawCalls,
+        moveX, moveZ, sprint: keysDown.has("shift"), jump: Boolean(pendingInput.jump),
+        cameraYawDelta: pendingInput.cameraYawDelta, cameraPitchDelta: pendingInput.cameraPitchDelta,
+        cameraZoomDelta: pendingInput.cameraZoomDelta, tappedDistrictId: pendingInput.tappedDistrictId,
+        tappedNpcId: pendingInput.tappedNpcId, tappedSpiritId: pendingInput.tappedSpiritId,
+        tappedMysteryId: pendingInput.tappedMysteryId, tappedFishingId: pendingInput.tappedFishingId,
+        tappedCookingId: pendingInput.tappedCookingId, tappedWalkX: pendingInput.tappedWalkX,
+        tappedWalkZ: pendingInput.tappedWalkZ, combatAction: pendingInput.combatAction,
+        backend: styleTag, loadedGlbCount, loadedChunks: chunkStreamer.countMountedChunks(),
+        fps: measuredFps, drawCalls: measuredDrawCalls,
       };
-      pendingInput.jump = false;
-      pendingInput.cameraYawDelta = 0;
-      pendingInput.cameraPitchDelta = 0;
-      pendingInput.cameraZoomDelta = 0;
-      pendingInput.tappedDistrictId = null;
-      pendingInput.tappedNpcId = null;
-      pendingInput.tappedSpiritId = null;
-      pendingInput.tappedMysteryId = null;
-      pendingInput.tappedFishingId = null;
-      pendingInput.tappedCookingId = null;
-      pendingInput.tappedWalkX = null;
-      pendingInput.tappedWalkZ = null;
-      pendingInput.combatAction = null;
+      Object.assign(pendingInput, {
+        jump: false, cameraYawDelta: 0, cameraPitchDelta: 0, cameraZoomDelta: 0,
+        tappedDistrictId: null, tappedNpcId: null, tappedSpiritId: null, tappedMysteryId: null,
+        tappedFishingId: null, tappedCookingId: null, tappedWalkX: null, tappedWalkZ: null, combatAction: null,
+      });
       return out;
     },
   };

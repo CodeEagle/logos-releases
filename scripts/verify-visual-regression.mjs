@@ -21,6 +21,12 @@ if (!existsSync(join(webRoot, "index.html"))) {
 }
 mkdirSync(outDir, { recursive: true });
 
+function saveDataUrlPng(dataUrl, destPath) {
+  const idx = String(dataUrl || "").indexOf(",");
+  if (idx < 0) throw new Error(`Invalid PNG dataUrl for ${destPath}`);
+  writeFileSync(destPath, Buffer.from(dataUrl.slice(idx + 1), "base64"));
+}
+
 const port = 18923;
 const pyServer = spawn(
   "python3",
@@ -74,9 +80,9 @@ try {
     { timeout: 45000 },
   );
   const wallBootMs = Date.now() - navStart;
-  await page.waitForTimeout(350);
 
-  await page.screenshot({ path: join(outDir, "00_boot_gameplay_hud.png") });
+  const hudDataUrl = await page.evaluate(() => window.__logosVisualProbe.captureHudComposite());
+  saveDataUrlPng(hudDataUrl, join(outDir, "00_boot_gameplay_hud.png"));
   const bootMetrics = await page.evaluate(() => window.__logosVisualProbe.getMetrics());
 
   const viewTelemetry = {};
@@ -105,12 +111,12 @@ try {
       },
       { cam: p.camera, opt: p.optics, caravan: caravanOverride },
     );
-    await page.waitForTimeout(80);
     const prefix = String(i + 1).padStart(2, "0");
     const slug = p.id.replace(/^view_\d+_/, "");
-    const outPng = join(outDir, `${prefix}_${slug}_render.png`);
-    await page.screenshot({ path: outPng });
-    viewTelemetry[p.id] = { ...snapMeta, file: `${prefix}_${slug}_render.png` };
+    const fileName = `${prefix}_${slug}_render.png`;
+    saveDataUrlPng(snapMeta.dataUrl, join(outDir, fileName));
+    const { dataUrl: _unused, ...cleanMeta } = snapMeta;
+    viewTelemetry[p.id] = { ...cleanMeta, file: fileName };
   }
 
   // 第 4 张：主视角 01 绕目标点水平环绕 +30° 视差验证帧（证明零 2D 贴片、真 3D 体积视差）
@@ -123,7 +129,7 @@ try {
     p0.camera.eye[1],
     p0.camera.lookAt[2] - dx * Math.sin(rad) + dz * Math.cos(rad),
   ];
-  await page.evaluate(
+  const yawSnap = await page.evaluate(
     async ({ eye, lookAt, fov, opt }) => {
       return await window.__logosVisualProbe.captureMasterView({
         eye,
@@ -138,8 +144,7 @@ try {
     },
     { eye: rotEye, lookAt: p0.camera.lookAt, fov: p0.camera.fov, opt: p0.optics },
   );
-  await page.waitForTimeout(80);
-  await page.screenshot({ path: join(outDir, "04_canal_parallax_yaw30.png") });
+  saveDataUrlPng(yawSnap.dataUrl, join(outDir, "04_canal_parallax_yaw30.png"));
 
   const telemetryPayload = {
     capturedAt: new Date().toISOString(),
@@ -149,7 +154,7 @@ try {
     views: viewTelemetry,
   };
   writeFileSync(join(outDir, "probe_telemetry.json"), JSON.stringify(telemetryPayload, null, 2));
-  console.log(`[visual-regression] Captured 5 WebGL2 frames (wallBootMs=${wallBootMs}ms, pageErrors=${pageErrors.length})`);
+  console.log(`[visual-regression] Captured 5 WebGL2 frames via direct framebuffer readback (wallBootMs=${wallBootMs}ms)`);
 
   if (pageErrors.length > 0) {
     console.error("[visual-regression] Uncaught page/console errors:", pageErrors);
