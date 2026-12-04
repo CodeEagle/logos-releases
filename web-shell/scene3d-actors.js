@@ -41,7 +41,7 @@ export class RiggedActorInstance {
         if (matPool) {
           n.material = matPool.getStylizedMaterial(n.material);
         }
-        if (withInkOutline && this.sharedOutlineMat) {
+        if (withInkOutline && this.flashOutlineMat) {
           sourceMeshes.push(n);
         }
       }
@@ -52,14 +52,15 @@ export class RiggedActorInstance {
     for (const m of sourceMeshes) {
       let shell = null;
       if (m.isSkinnedMesh && m.skeleton) {
-        shell = new THREE.SkinnedMesh(m.geometry, this.sharedOutlineMat);
+        shell = new THREE.SkinnedMesh(m.geometry, this.flashOutlineMat);
         shell.bind(m.skeleton, m.bindMatrix);
       } else {
-        shell = new THREE.Mesh(m.geometry, this.sharedOutlineMat);
+        shell = new THREE.Mesh(m.geometry, this.flashOutlineMat);
       }
       shell.userData = { isOutlineShell: true };
       shell.castShadow = false;
       shell.receiveShadow = false;
+      shell.visible = false;
       m.parent?.add(shell);
       this.outlineMeshes.push(shell);
     }
@@ -76,10 +77,10 @@ export class RiggedActorInstance {
   }
 
   setOutlineVisible(visible) {
-    this.outlineVisible = Boolean(visible);
-    if (this.flashTimer <= 0) {
+    this.outlineVisible = false;
+    if (this.flashTimer <= 0 && !visible) {
       for (const s of this.outlineMeshes) {
-        s.visible = this.outlineVisible;
+        s.visible = false;
       }
     }
   }

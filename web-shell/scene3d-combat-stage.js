@@ -167,10 +167,10 @@ export function createCombatStageController({
     combatGroup.add(combatTelegraphRing);
 
     combatParryDome = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.25, 1),
+      new THREE.SphereGeometry(1.22, 20, 14),
       new THREE.MeshBasicMaterial({
         color: 0xfde047,
-        wireframe: true,
+        wireframe: false,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,

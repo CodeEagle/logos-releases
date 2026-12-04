@@ -9,6 +9,7 @@ on:
       - ".github/workflows/logos-source-ci.yml"
       - "web-shell/**"
       - "scripts/**"
+      - "docs/design_mockups/**"
   workflow_dispatch:
     inputs:
       source_sha:
@@ -397,6 +398,7 @@ jobs:
             "scene3d-actors.js",
             "scene3d-materials.js",
             "scene3d-stylized.js",
+            "scene3d-scenic.js",
             "scene3d-townscape.js",
             "scene3d-chunks.js",
             "scene3d-lively.js",
@@ -446,7 +448,7 @@ jobs:
                 sdk_version: sdkPkg.version,
                 open_sdk_ref: "sdk-v0.1.35",
                 bytecode_abi: bcMeta.runtimeAbi,
-                scene3d_backend: "three@0.170.0-webgl2 + flutter-native-3d",
+                scene3d_backend: "three@0.170.0-webgl2-pbr-agx + flutter-native-3d",
                 models3d_glb_count: glbFileCount,
                 safari_stack_budget_kb: 176,
                 built_at: new Date().toISOString(),
@@ -482,6 +484,7 @@ jobs:
               "build:web",
               "wasm:safari-stack-gate",
               "web:virtual-stick-gate",
+              "webgl2:nano-banana2-1to1-visual-regression",
             ],
             artifact_sizes: sizes,
           };
@@ -514,14 +517,14 @@ jobs:
           path: stage-bundle
 
   publish-web-and-release:
-    name: Publish Playable 3D GitHub Pages & Release
+    name: Headless WebGL2 1:1 Visual Regression, GitHub Pages & Release
     needs: [compliance, guest-and-web-build]
     runs-on: ubuntu-24.04
     env:
       SOURCE_SHA: ${{ needs.compliance.outputs.target_sha }}
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - name: Checkout CI runner repository
         uses: actions/checkout@v4
@@ -538,7 +541,17 @@ jobs:
           name: logos-web-and-guest-stage
           path: ${{ runner.temp }}/stage-bundle
 
-      - name: Re-verify 176KB Linux V8 WASM Stack & Publish gh-pages + Release
+      - name: Install Headless Chromium WebGL2 & Pillow Visual Gate
+        working-directory: ci-repo
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
+          npm init -y >/dev/null 2>&1
+          npm install --no-save --silent playwright@1.50.1
+          npx playwright install --with-deps chromium
+
+      - name: Run 1:1 WebGL2 Visual Regression, Verify 176KB Stack & Publish gh-pages + Release
         id: pub_pages
         run: |
           set -euo pipefail
@@ -546,11 +559,17 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 剑与魔法四幕史诗、运河垂钓与篝火烹饪异界生活版 V6.0"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — Nano Banana 2 主视觉 1:1 真 3D 还原、极速并发首屏与无杂线 PBR/AgX 光学版 V6.2"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
+          NODE_PATH="${GITHUB_WORKSPACE}/ci-repo/node_modules" node "ci-repo/scripts/verify-visual-regression.mjs" "$STAGE/web-playable" "$STAGE/visual-regression"
 
           mkdir -p "$STAGE/release-assets"
+          cp "$STAGE/visual-regression/logos_visual_regression_sheet.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/01_canal_hearth_render.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/02_plaza_guild_render.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/03_camp_dusk_render.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/visual_regression_report.json" "$STAGE/release-assets/"
           cp "$STAGE/web-playable/index.html" "$STAGE/web-playable/404.html"
           touch "$STAGE/web-playable/.nojekyll"
           (cd "$STAGE/web-playable" && zip -qr "$STAGE/release-assets/logos-web-playable-${SHORT_SHA}.zip" .)
@@ -581,27 +600,29 @@ jobs:
           import { readFileSync, writeFileSync } from "node:fs";
           const stage = process.env.STAGE_DIR;
           const report = JSON.parse(readFileSync(`${stage}/ci-report.json`, "utf8"));
+          const vis = JSON.parse(readFileSync(`${stage}/visual-regression/visual_regression_report.json`, "utf8"));
+          report.visual_regression = {
+            status: vis.status,
+            overall_18zone_rgb_dist: vis.overall_18zone_rgb_dist,
+            parallax_yaw30_mad: vis.parallax_yaw30_mad,
+            wall_boot_ms: vis.wall_boot_ms,
+            scene_triangles: vis.scene_triangles,
+            scene_draw_calls: vis.scene_draw_calls,
+          };
+          writeFileSync(`${stage}/ci-report.json`, JSON.stringify(report, null, 2));
           const shortSha = String(report.source_sha || "").slice(0, 7);
           const notes = [
-            "## 🎨 浏览器免下载即开畅玩 (青空水彩 3D 奇幻言灵 ARPG · 商业典藏版)",
+            "## 🎨 浏览器免下载即开畅玩 (Nano Banana 2 场景 1:1 建模还原 · 第一性原理 PBR/AgX 光学版 V6.2)",
             "",
             `- **在线畅玩入口 (支持 PWA 添加至主屏全屏运行)**：[${report.pages_url}](${report.pages_url})`,
-            "- **V6.0 剑与魔法完整世界观四幕主线与真实异界生活（垂钓·烹饪·起居）**：确立「艾瑟尔·言灵大陆」神言圣剑与万声古桥结界三柱法典，贯通四幕渐进主线（配古桥精灵艾可手记、目标语咒文咏唱与四道圣剑封印，最高永久 `+28%` 剑威并授勋「神言圣剑使」）；沿翡翠运河增设西岸柳荫钓台、东港木栈钓埠与北溪水车深潭三座可点击 3D 木栈垂钓台（60Hz 浮漂水纹咬钩与口令提竿，钓获银鳞雾鳟、金丝鲈鱼、月影河虾与传说星纹龙鲤）；在南门、龙息酒馆与观星营地架设三座 3D 篝火铁釜暖灶，支持 6 道外语魔法料理火候烹制（品尝恢复饱腹并获步速/剑威/经验增益，或装盘出售赚取生计赏金）及归家安寝至清晨 `07:00`。",
-            "- **V5.3 驻车商队限时丝茶外语口语奇遇**：行商林掌柜与四轮篷车在水井广场（`9.0s`）、越海东市集（`10.5s`）与龙息酒馆（`9.5s`）驻车歇脚时展开脚下鎏金贸易光环，点击 3D 篷车或林掌柜即开启 `18s` 沙漏限时丝茶外语口语奇遇（支持麦克风真实开口说外语 `+15` 文彩头与速答旅费加成，单次最高可赢 `130` 文赏金并收录随身词袋；途中点击商队则播报下一处驻车点剩余秒数并自动寻路）。",
-            "- **V5.2 五条高台连跳登檐探索路线与屋顶发光言灵秘宝箱**：基于 `7.2 m/s` 跃空物理新增 10 座青石踏跺/樟木货垛/橡木酒桶/挑梁跳台（单跳高差 `0.58m~0.70m`）衔接喷泉石阶与王城裙座，打通水井广场、越海市集、龙息酒馆、黑铁工坊与公会城堡五条连跳登檐路线（挑檐顶 `2.48m~2.52m` 可稳稳落脚且地面自由通行）；屋顶安置 5 座通天金柱描金秘宝箱（`chest_gold.glb`），登顶开启即播报目标语登高真言、收录随身词袋并奖励 `445` 文赏金与最高 `+18%` 永久剑威加成。",
-            "- **V5.1 十街区半开放屋檐内景、铁匠打铁火星、水车空间声效与跨桥巡城商队**：为全部十座街区增建挑檐敞轩与 GLB 室内陈设（茶烟/药雾升腾、绘马绸缎微摆、双环浑天仪自转）；黑铁工坊新增呼吸炭火床、挥锤动画与 64 粒弹跳打铁火星及 36m 距离衰减铁砧声；西溪医馆与林场大水车实时旋转并合成桨叶入水哗啦声与木轴吱呀声；新增 16 节点跨桥环城四轮篷车商队与沿途铜铃。",
-            "- **V5.0 广袤山谷扩容、全场景实体碰撞与奇幻手绘 RPG 界面全面焕新**：雾桥山谷由 `64m × 64m` 扩容 **5.06 倍**至 **`144m × 144m`（`36` 个 `24m × 24m` 流式区块）**，铺设宽阔御道、11 座八角青石广场、3 座跨河桥梁与远郊果园古迹；实装 80+ 处建筑/城墙/桥栏/树木/礁石 1:1 滑动物理碰撞（南门拱洞畅通、两侧城墙阻挡）与 `Space` 腾空跃上木箱、喷泉石阶、公会双层露台的立体落脚物理；由 Nano Banana 2 生成手绘奇幻火漆羊皮卷轴、月桂双铃纹章、常春藤星盘、雕花橡木三圣印底坞与冰蓝水晶词牌，彻底告别扁平移动 App 药丸风。",
-            "- **V4.0 单一目标语沉浸习得、轻快步速与空格跳跃闭环**：全局锁定玩家所选唯一目标语言（英语 / 日语 / 粤语 / 古雅汉语，彻底消除四语混弹）、取消靠近 NPC 自动抢焦点弹窗、10 街区 × 2 枚 3D 场景羊皮词卷先拾词发声 → 三行夹心双语轻对话 + 开口跟读闭环、漫游步速 `8.2 m/s`（疾跑 `13.2 m/s`）与 `Space` 空格键 / 触屏跳跃。",
-            "- **V3.0 次世代光影与极速合批管线**：搭载零依赖 WebGL2 多重采样（MSAA 2x/4x）+ 半分辨率 Dual-Kawase 柔膝阈值辉光与 ACES Filmic 色调映射后处理、PMREM 天光漫反射球 (`scene.environment`)、Sobel 倒角青石法线与雨天砖缝积水倒影 (`uRainWetness`)、同材质静态 `.glb` 网格 `WeakMap` 预合并、Layer-1 隐式代理拾取与 `compileAsync` 异步着色器预热。",
-            "- **手绘青空水彩赛璐珞、昼夜五态天象与多画风一键切换**：搭载 4 阶柔边水彩 Toon 色阶、暖阳高光与群青冷调暗部着色器、傍晚屋舍暖黄窗光 (`uWindowGlow`)、雨天双层同心涟漪、瑞雪覆檐积雪 (`uSnowAmount` + GPU 飘雪)、山谷盘旋白鸟与夏夜草甸萤火虫 GPU 粒子群，支持切换「🎨 青空水彩 / 🌇 暮色流霞 / 🪵 微缩木盒」。",
-            "- **零体积 Web Audio 程序化奇幻音景与全套战斗拟音**：实时合成溪流、细雨远雷、冬雪寒风、夏夜虫鸣、五声竖琴留白旋律及草石脚步、风铃清音、真名古碑和弦、四象挥斩与金铁弹反声效。",
-            "- **商业版完整心流闭环**：3D 实景环绕主标题序幕、渐进式旅人指引契约、10 枚可领赏金与专属封号的荣誉勋章、公会考棚三试真题连考、真实语音收音识别、3D 地面/拱桥直接点选自动寻路，以及动态流式地图与 Safari `< 176 KB` 极限栈门禁。",
+            `- **V6.2 Nano Banana 2 三大主视觉 1:1 真 3D 还原、极速并发首屏与无头 WebGL2 视觉回归门禁**：遵循 \`IMAGE_TO_3D_MODELING_SOP.md\` 零 2D 底图真 3D 规范，精雕雾桥拱券契石 + 28 根宝瓶石栏 + 6 盏黄铜桥灯、4 株迎风垂柳 + 临水胡桃木钓台 + 220 枚水下鹅卵石浅滩 + 双尺度 Voronoi \`d2 - d1\` 阳光焦散碧水、八角板岩镶边广场 + 双层莲瓣雕花涌泉 + 6 座鲜花石坛 + 5 箍木篷四轮商队 + 北岸五级礼仪石阶与多尖塔王城主堡、观星高台原木长凳围火 + 内透暖灯双帆布帐篷 + 4 尊青金发光符文参天巨石；升级 \`MeshStandardMaterial\` 五类粗糙度分级 + 双角三平面微凹凸颗粒 + AgX 保色色调映射；根除硬边裂纹黑线、24m 区块接缝线、地面 Z-fighting 闪线与阴影斜斑马线；\`t=0\` 并发预加载唤醒星盘与 Three.js 引擎（无头 WebGL2 实测 18 区 \`dRGB=${vis.overall_18zone_rgb_dist}\`、\`+30°\` 视差 \`MAD=${vis.parallax_yaw30_mad}\`、三角面 \`${vis.scene_triangles}\`、Draw Calls \`${vis.scene_draw_calls}\`）。`,
+            "- **V6.0 剑与魔法完整世界观四幕主线与真实异界生活（垂钓·烹饪·起居）**：贯通神言圣剑四幕主线（最高永久 `+28%` 剑威）、三座 3D 翡翠运河垂钓木栈、三座 3D 篝火铁釜暖灶（6 道外语魔法料理）与归家安寝昼夜起居。",
             "",
             "## 📦 验收产物",
             "",
+            "- **`logos_visual_regression_sheet.png` & `visual_regression_report.json`**：GitHub Actions 无头 Chromium WebGL2 实测渲染三视角 50/50 竖直对半切分验收图与 6 重门禁定量报告。",
             `- **\`logos-web-playable-${shortSha}.zip\`**：含自托管 Three.js WebGL2 引擎、${report.artifact_sizes.models3d_glb_count} 枚 \`.glb\` 3D 资产与 WebAssembly 字节码的完整离线可玩包。`,
             `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`（${report.artifact_sizes.app_qjbc_bytes} B）与 \`app.pak\`（${report.artifact_sizes.app_pak_bytes} B）。`,
-            "- 原生客户端（`Logos-Android-arm64` / `Logos-macOS-arm64`）由并行原生打包流水线自动追加至同一 Release。",
             "",
             "## ✅ 已通过门禁",
             "",

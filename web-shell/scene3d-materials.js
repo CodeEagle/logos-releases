@@ -1,35 +1,45 @@
 /**
- * 言灵大陆 · WebGL2 手绘青空水彩 1024 超清草甸、程序化凹凸石板法线、积水镜面遮罩、PMREM 天光烘焙与 2x 名牌库 (`web-shell/scene3d-materials.js`)
+ * 言灵大陆 · 第一性原理自然岩石/胡桃木板/草甸贴图、无缝微法线与天光 PMREM 烘焙 (`web-shell/scene3d-materials.js`)
  *
- * V3.0 次世代光影与质感升级：
- * 1. `createCobblestoneTextures` 新增无缝高度场差分法线贴图 (`pavingNormalMap` / `meadowNormalMap`)，Alpha 通道编码砖缝与微凹水洼遮罩；
- * 2. `bakeSkyPmremEnvironment` 使用 `PMREMGenerator` 烘焙三段青空与草木漫反射预过滤环境贴图，赋予水面、甲胄与湿石板自然天光反射；
- * 3. `getOrCreateNpcBillboardMaterial` 保持 `512x168` (`2x` Retina 超采样) 描边汉字，远近阅读清亮锐利。
+ * V6.2 极速首屏与去塑料化光学升级（对齐 IMAGE_TO_3D_MODELING_SOP.md）：
+ * 1. 首屏贴图生成由 3×1024² 降维精炼至 512² + 128² 数据法线，主线程耗时由 ~450ms 降至 < 12ms；
+ * 2. 彻底移除石板顶边卡通白线与胡桃木 120 道正弦波杂线，改用真实多色调石灰华青石 + 苔藓灰缝与错缝实木板肌理；
+ * 3. 新增 `createDetailMicroNormalMap` 无缝矿物微凹凸贴图与含暖阳散射的 `bakeSkyPmremEnvironment`，消除塑料高光。
  */
 
 export function createWalnutWoodTexture(THREE, anisotropy = 8) {
+  const S = 256;
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = S;
+  c.height = S;
   const ctx = c.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, "#4a2e1b");
-  grad.addColorStop(0.5, "#5c3a22");
-  grad.addColorStop(1, "#362012");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 120; i += 1) {
-    const y = (i / 120) * 512;
-    ctx.strokeStyle = i % 3 === 0 ? "rgba(28, 14, 7, 0.32)" : "rgba(146, 96, 58, 0.24)";
-    ctx.lineWidth = 1.2 + (i % 3) * 0.7;
-    ctx.beginPath();
-    for (let x = 0; x <= 512; x += 32) {
-      const wave = Math.sin(x * 0.025 + i * 0.35) * 4;
-      if (x === 0) ctx.moveTo(x, y + wave);
-      else ctx.lineTo(x, y + wave);
+  const plankCount = 6;
+  const plankH = S / plankCount;
+  const tones = ["#634129", "#573720", "#6e492f", "#51331d", "#68442b", "#5c3b24"];
+  let seed = 9137;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let p = 0; p < plankCount; p += 1) {
+    const y0 = Math.round(p * plankH);
+    const h = Math.round(plankH);
+    ctx.fillStyle = tones[p % tones.length];
+    ctx.fillRect(0, y0, S, h);
+
+    for (let f = 0; f < 18; f += 1) {
+      const fy = y0 + 2 + rnd() * (h - 4);
+      const fh = 1 + rnd() * 2.2;
+      ctx.fillStyle = f % 2 === 0 ? "rgba(34, 19, 10, 0.16)" : "rgba(156, 112, 74, 0.13)";
+      ctx.fillRect(0, fy, S, fh);
     }
-    ctx.stroke();
+
+    ctx.fillStyle = "rgba(28, 16, 9, 0.42)";
+    ctx.fillRect(0, y0, S, 1.5);
+    const buttX = Math.round(((p * 97 + 44) % (S - 32)) + 16);
+    ctx.fillRect(buttX, y0, 1.5, h);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -40,7 +50,7 @@ export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   return tex;
 }
 
-function buildSeamlessNormalAndWetnessMap(THREE, size, heightFn, wetFn, strength = 2.6, anisotropy = 8) {
+export function buildSeamlessNormalAndWetnessMap(THREE, size, heightFn, wetFn, strength = 2.4, anisotropy = 8) {
   const heights = new Float32Array(size * size);
   const wets = new Float32Array(size * size);
   for (let y = 0; y < size; y += 1) {
@@ -90,8 +100,50 @@ function buildSeamlessNormalAndWetnessMap(THREE, size, heightFn, wetFn, strength
   return tex;
 }
 
+export function createDetailMicroNormalMap(THREE, anisotropy = 8) {
+  const TAU = Math.PI * 2;
+  const hash = (ix, iy) => {
+    const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  const tileNoise = (u, v, freq) => {
+    const x = u * freq;
+    const y = v * freq;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const i0 = ((ix % freq) + freq) % freq;
+    const i1 = (i0 + 1) % freq;
+    const j0 = ((iy % freq) + freq) % freq;
+    const j1 = (j0 + 1) % freq;
+    const a = hash(i0, j0);
+    const b = hash(i1, j0);
+    const c = hash(i0, j1);
+    const d = hash(i1, j1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+
+  return buildSeamlessNormalAndWetnessMap(
+    THREE,
+    128,
+    (u, v) => {
+      const coarse = tileNoise(u, v, 8) * 0.52;
+      const mid = tileNoise(u, v, 16) * 0.30;
+      const fine = tileNoise(u, v, 32) * 0.18;
+      const pore = Math.sin(u * TAU * 12) * Math.cos(v * TAU * 12) * 0.04;
+      return coarse + mid + fine + pore;
+    },
+    (_u, _v, h) => Math.max(0.08, Math.min(0.96, h)),
+    1.85,
+    anisotropy,
+  );
+}
+
 export function createCobblestoneTextures(THREE, anisotropy = 8) {
-  const S = 1024;
+  const S = 512;
   const meadowCanvas = document.createElement("canvas");
   const classicCanvas = document.createElement("canvas");
   meadowCanvas.width = classicCanvas.width = S;
@@ -99,9 +151,9 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   const mctx = meadowCanvas.getContext("2d");
   const cctx = classicCanvas.getContext("2d");
 
-  mctx.fillStyle = "#5b9e48";
+  mctx.fillStyle = "#52783c";
   mctx.fillRect(0, 0, S, S);
-  cctx.fillStyle = "#354231";
+  cctx.fillStyle = "#364233";
   cctx.fillRect(0, 0, S, S);
 
   let seed = 4217;
@@ -110,16 +162,18 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
     return seed / 4294967296;
   };
 
-  for (let i = 0; i < 140; i += 1) {
+  for (let i = 0; i < 96; i += 1) {
     const px = rnd() * S;
     const py = rnd() * S;
-    const pr = 36 + rnd() * 78;
+    const pr = 22 + rnd() * 48;
     mctx.fillStyle =
-      i % 3 === 0
-        ? "rgba(138, 204, 84, 0.28)"
-        : i % 3 === 1
-          ? "rgba(68, 134, 62, 0.24)"
-          : "rgba(168, 218, 102, 0.20)";
+      i % 4 === 0
+        ? "rgba(116, 152, 68, 0.24)"
+        : i % 4 === 1
+          ? "rgba(62, 96, 48, 0.24)"
+          : i % 4 === 2
+            ? "rgba(136, 166, 82, 0.18)"
+            : "rgba(92, 84, 62, 0.14)";
     for (const ox of [0, S, -S]) {
       for (const oy of [0, S, -S]) {
         if (px + ox + pr < 0 || px + ox - pr > S || py + oy + pr < 0 || py + oy - pr > S) continue;
@@ -130,46 +184,33 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
     }
   }
 
-  for (let i = 0; i < 900; i += 1) {
-    const bx = rnd() * S;
-    const by = rnd() * S;
-    const h = 8 + rnd() * 11;
-    const lean = (rnd() - 0.5) * 6;
-    mctx.strokeStyle = i % 2 === 0 ? "rgba(44, 102, 42, 0.44)" : "rgba(186, 236, 122, 0.46)";
-    mctx.lineWidth = 2.0;
-    mctx.beginPath();
-    mctx.moveTo(bx, by);
-    mctx.lineTo(bx + lean, by - h);
-    mctx.stroke();
-  }
-
-  const flowerColors = ["rgba(255, 251, 235, 0.9)", "rgba(253, 224, 71, 0.88)", "rgba(251, 207, 232, 0.82)"];
-  for (let i = 0; i < 110; i += 1) {
+  const flowerColors = ["rgba(248, 244, 224, 0.72)", "rgba(236, 198, 84, 0.70)", "rgba(164, 196, 232, 0.68)"];
+  for (let i = 0; i < 64; i += 1) {
     const fx = rnd() * S;
     const fy = rnd() * S;
     mctx.fillStyle = flowerColors[i % flowerColors.length];
     mctx.beginPath();
-    mctx.arc(fx, fy, 2.4 + rnd() * 2.6, 0, Math.PI * 2);
+    mctx.arc(fx, fy, 1.4 + rnd() * 1.6, 0, Math.PI * 2);
     mctx.fill();
   }
 
-  const rows = 12;
-  const cols = 10;
+  const rows = 10;
+  const cols = 8;
   const cellH = S / rows;
   const cellW = S / cols;
   for (let r = 0; r < rows; r += 1) {
     const rowShift = (r % 2) * (cellW * 0.5);
     for (let c = -1; c <= cols; c += 1) {
-      const cx = c * cellW + rowShift + (rnd() - 0.5) * 6;
-      const cy = r * cellH + (rnd() - 0.5) * 5;
-      const w = cellW * (0.76 + rnd() * 0.12);
-      const h = cellH * (0.72 + rnd() * 0.14);
-      const shade = Math.floor(96 + rnd() * 38);
-      const warm = Math.floor((rnd() - 0.4) * 16);
-      cctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 4})`;
+      const cx = c * cellW + rowShift + (rnd() - 0.5) * 4;
+      const cy = r * cellH + (rnd() - 0.5) * 3;
+      const w = cellW * (0.8 + rnd() * 0.1);
+      const h = cellH * (0.78 + rnd() * 0.1);
+      const shade = Math.floor(92 + rnd() * 32);
+      const warm = Math.floor((rnd() - 0.4) * 14);
+      cctx.fillStyle = `rgb(${shade + warm}, ${shade + Math.floor(warm * 0.5)}, ${shade - 5})`;
       for (const ox of [0, S, -S]) {
         if (cx + ox + w < 0 || cx + ox > S) continue;
-        roundRectFill(cctx, cx + ox + 3, cy + 3, w, h, 11);
+        roundRectFill(cctx, cx + ox + 2, cy + 2, w, h, 6);
       }
     }
   }
@@ -186,49 +227,60 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   classicMap.anisotropy = anisotropy;
   classicMap.colorSpace = THREE.SRGBColorSpace;
 
+  // 真实石灰华青石板与青苔灰缝（彻底零白边杂线！）
   const pavingCanvas = document.createElement("canvas");
   pavingCanvas.width = pavingCanvas.height = S;
   const pctx = pavingCanvas.getContext("2d");
-  pctx.fillStyle = "#8c7c65";
+  pctx.fillStyle = "#565d42";
   pctx.fillRect(0, 0, S, S);
 
-  const pRows = 9;
-  const pCols = 8;
+  for (let m = 0; m < 80; m += 1) {
+    pctx.fillStyle = m % 2 === 0 ? "rgba(74, 92, 52, 0.36)" : "rgba(68, 60, 48, 0.34)";
+    pctx.beginPath();
+    pctx.arc(rnd() * S, rnd() * S, 8 + rnd() * 18, 0, Math.PI * 2);
+    pctx.fill();
+  }
+
+  const pRows = 8;
+  const pCols = 7;
   const pCellH = S / pRows;
   const pCellW = S / pCols;
+  const stonePalette = [
+    [186, 174, 148],
+    [172, 160, 136],
+    [196, 184, 158],
+    [160, 150, 128],
+    [179, 168, 142],
+  ];
   for (let r = 0; r < pRows; r += 1) {
-    const shift = (r % 2) * (pCellW * 0.5);
+    const shift = (r % 2) * (pCellW * 0.48);
     for (let c = -1; c <= pCols; c += 1) {
-      const x = c * pCellW + shift + (rnd() - 0.5) * 6;
-      const y = r * pCellH + (rnd() - 0.5) * 5;
-      const w = pCellW - 11 + (rnd() - 0.5) * 6;
-      const h = pCellH - 11 + (rnd() - 0.5) * 5;
-      const base = Math.floor(214 + rnd() * 28);
-      const warm = Math.floor(rnd() * 14);
-      const rr = Math.min(255, base + warm);
-      const gg = Math.min(255, base + Math.floor(warm * 0.45) - 10);
-      const bb = Math.max(150, base - 34);
+      const x = c * pCellW + shift + (rnd() - 0.5) * 4;
+      const y = r * pCellH + (rnd() - 0.5) * 3.5;
+      const w = pCellW - 6.5 + (rnd() - 0.5) * 3.5;
+      const h = pCellH - 6.5 + (rnd() - 0.5) * 3.0;
+      const baseRgb = stonePalette[Math.floor(rnd() * stonePalette.length)];
+      const jitter = Math.floor((rnd() - 0.5) * 14);
+      const rr = Math.max(120, Math.min(224, baseRgb[0] + jitter));
+      const gg = Math.max(112, Math.min(214, baseRgb[1] + jitter));
+      const bb = Math.max(96, Math.min(188, baseRgb[2] + jitter));
       for (const ox of [0, S, -S]) {
         for (const oy of [0, S, -S]) {
           if (x + ox + w < 0 || x + ox > S || y + oy + h < 0 || y + oy > S) continue;
-          pctx.fillStyle = "rgba(74, 60, 44, 0.42)";
-          roundRectFill(pctx, x + ox + 7, y + oy + 8, w, h, 14);
+          pctx.fillStyle = "rgba(44, 42, 32, 0.46)";
+          roundRectFill(pctx, x + ox + 3.5, y + oy + 4.0, w, h, 7);
           pctx.fillStyle = `rgb(${rr}, ${gg}, ${bb})`;
-          roundRectFill(pctx, x + ox + 5, y + oy + 5, w, h, 14);
-          pctx.strokeStyle = "rgba(255, 252, 240, 0.52)";
-          pctx.lineWidth = 2.4;
-          pctx.beginPath();
-          pctx.moveTo(x + ox + 16, y + oy + 8.5);
-          pctx.lineTo(x + ox + w - 12, y + oy + 8.5);
-          pctx.stroke();
+          roundRectFill(pctx, x + ox + 2.5, y + oy + 2.5, w, h, 7);
+          pctx.fillStyle = "rgba(124, 114, 94, 0.18)";
+          roundRectFill(pctx, x + ox + 6, y + oy + 6, w * 0.55, h * 0.48, 5);
         }
       }
     }
   }
-  for (let i = 0; i < 60; i += 1) {
-    pctx.fillStyle = "rgba(96, 146, 72, 0.28)";
+  for (let i = 0; i < 90; i += 1) {
+    pctx.fillStyle = i % 3 === 0 ? "rgba(84, 108, 56, 0.24)" : "rgba(96, 88, 72, 0.18)";
     pctx.beginPath();
-    pctx.arc(rnd() * S, rnd() * S, 4 + rnd() * 7, 0, Math.PI * 2);
+    pctx.arc(rnd() * S, rnd() * S, 1.8 + rnd() * 3.8, 0, Math.PI * 2);
     pctx.fill();
   }
 
@@ -241,57 +293,58 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   const TAU = Math.PI * 2;
   const pavingNormalMap = buildSeamlessNormalAndWetnessMap(
     THREE,
-    256,
+    128,
     (u, v) => {
       const rowF = v * pRows;
       const rIdx = Math.floor(rowF);
       const fy = rowF - rIdx;
-      const shift = (rIdx % 2) * 0.5;
+      const shift = (rIdx % 2) * 0.48;
       const colF = u * pCols - shift;
       const cIdx = Math.floor(colF);
       const fx = colF - cIdx;
       const edgeX = Math.min(fx, 1 - fx);
       const edgeY = Math.min(fy, 1 - fy);
       const corner = Math.min(edgeX, edgeY);
-      const bevel = Math.min(1, Math.max(0, (corner - 0.045) / 0.12));
+      const bevel = Math.min(1, Math.max(0, (corner - 0.04) / 0.11));
       const smoothBevel = bevel * bevel * (3 - 2 * bevel);
       const cellHash = Math.sin((cIdx * 19.7 + rIdx * 47.3) * 1.3) * 0.5 + 0.5;
       const chisel =
-        Math.sin(u * TAU * 16 + cellHash * 4.0) * Math.cos(v * TAU * 16 - cellHash * 3.0) * 0.045;
-      return 0.08 + smoothBevel * (0.82 + cellHash * 0.08) + chisel * smoothBevel;
+        Math.sin(u * TAU * 14 + cellHash * 4.0) * Math.cos(v * TAU * 14 - cellHash * 3.0) * 0.038;
+      return 0.1 + smoothBevel * (0.8 + cellHash * 0.08) + chisel * smoothBevel;
     },
     (u, v, h) => {
-      const puddleWave =
-        Math.sin(u * TAU * 2 + 0.7) * Math.cos(v * TAU * 2 - 0.4) * 0.5 + 0.5;
-      const seamWet = 1.0 - Math.min(1, Math.max(0, (h - 0.12) / 0.55));
-      return Math.min(1, Math.max(0.12, seamWet * 0.78 + puddleWave * 0.34));
+      const puddleWave = Math.sin(u * TAU * 2 + 0.7) * Math.cos(v * TAU * 2 - 0.4) * 0.5 + 0.5;
+      const seamWet = 1.0 - Math.min(1, Math.max(0, (h - 0.14) / 0.52));
+      return Math.min(1, Math.max(0.1, seamWet * 0.75 + puddleWave * 0.3));
     },
-    3.1,
+    2.35,
     anisotropy,
   );
 
   const meadowNormalMap = buildSeamlessNormalAndWetnessMap(
     THREE,
-    128,
+    64,
     (u, v) => {
-      const tuftA = Math.sin(u * TAU * 7) * Math.cos(v * TAU * 7) * 0.25;
-      const tuftB = Math.sin((u + v) * TAU * 13) * 0.14;
-      const mound = Math.sin(u * TAU * 2) * Math.sin(v * TAU * 2) * 0.32;
+      const tuftA = Math.sin(u * TAU * 6) * Math.cos(v * TAU * 6) * 0.22;
+      const tuftB = Math.sin((u + v) * TAU * 11) * 0.12;
+      const mound = Math.sin(u * TAU * 2) * Math.sin(v * TAU * 2) * 0.28;
       return 0.5 + mound + tuftA + tuftB;
     },
-    (u, v, h) => Math.min(0.85, Math.max(0.14, (1 - h) * 0.58 + 0.16)),
-    1.65,
+    (_u, _v, h) => Math.min(0.82, Math.max(0.12, (1 - h) * 0.52 + 0.14)),
+    1.45,
     anisotropy,
   );
   meadowNormalMap.repeat.set(4, 4);
 
-  return { meadowMap, classicMap, pavingMap, pavingNormalMap, meadowNormalMap };
+  const detailNormalMap = createDetailMicroNormalMap(THREE, anisotropy);
+
+  return { meadowMap, classicMap, pavingMap, pavingNormalMap, meadowNormalMap, detailNormalMap };
 }
 
 export function bakeSkyPmremEnvironment(
   THREE,
   renderer,
-  { zenithHex = 0x1f6ec4, midHex = 0x6cc6f5, horizonHex = 0xfef3c7, groundHex = 0x3b5e46 } = {},
+  { zenithHex = 0x266ab2, midHex = 0x76bee6, horizonHex = 0xf5ebd2, groundHex = 0x4b533e } = {},
 ) {
   if (!THREE?.PMREMGenerator || typeof renderer?.getContext !== "function") {
     return null;
@@ -300,7 +353,7 @@ export function bakeSkyPmremEnvironment(
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileCubemapShader?.();
     const envScene = new THREE.Scene();
-    const domeGeo = new THREE.SphereGeometry(24, 20, 14);
+    const domeGeo = new THREE.SphereGeometry(24, 18, 12);
     const domeMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -324,10 +377,13 @@ export function bakeSkyPmremEnvironment(
         uniform vec3 uGround;
         varying vec3 vDir;
         void main() {
-          float y = clamp(vDir.y, -1.0, 1.0);
-          vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.38, y));
-          sky = mix(sky, uZenith, smoothstep(0.34, 0.92, y));
-          vec3 col = y >= 0.0 ? sky : mix(uHorizon * 0.78, uGround, smoothstep(0.0, 0.55, -y));
+          vec3 d = normalize(vDir);
+          float y = clamp(d.y, -1.0, 1.0);
+          vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.42, y));
+          sky = mix(sky, uZenith, smoothstep(0.38, 0.94, y));
+          float sunLobe = pow(max(dot(d, normalize(vec3(-0.46, 0.62, 0.48))), 0.0), 10.0);
+          sky += vec3(1.0, 0.92, 0.74) * sunLobe * 0.45;
+          vec3 col = y >= 0.0 ? sky : mix(uHorizon * 0.72, uGround, smoothstep(0.0, 0.58, -y));
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -346,38 +402,29 @@ export function bakeSkyPmremEnvironment(
 
 export function createArenaRuneTexture(THREE, anisotropy = 8) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
+  c.width = 256;
+  c.height = 256;
   const ctx = c.getContext("2d");
 
-  const bg = ctx.createRadialGradient(256, 256, 24, 256, 256, 256);
-  bg.addColorStop(0, "#27364f");
-  bg.addColorStop(0.65, "#1b2538");
-  bg.addColorStop(1, "#111827");
+  const bg = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+  bg.addColorStop(0, "#2b3950");
+  bg.addColorStop(0.65, "#1e283a");
+  bg.addColorStop(1, "#141b28");
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillRect(0, 0, 256, 256);
 
   ctx.save();
-  ctx.translate(256, 256);
+  ctx.translate(128, 128);
   for (const [r, stroke, width] of [
-    [224, "rgba(250, 204, 21, 0.78)", 5],
-    [204, "rgba(56, 189, 248, 0.54)", 2.5],
-    [152, "rgba(245, 158, 11, 0.62)", 3.5],
-    [88, "rgba(110, 231, 183, 0.62)", 3],
+    [112, "rgba(234, 179, 8, 0.72)", 2.5],
+    [102, "rgba(56, 189, 248, 0.48)", 1.4],
+    [76, "rgba(217, 119, 6, 0.56)", 1.8],
+    [44, "rgba(110, 231, 183, 0.56)", 1.6],
   ]) {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = width;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i * Math.PI) / 6;
-    ctx.strokeStyle = i % 3 === 0 ? "rgba(251, 191, 36, 0.76)" : "rgba(148, 163, 184, 0.34)";
-    ctx.lineWidth = i % 3 === 0 ? 3.5 : 1.8;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 88, Math.sin(a) * 88);
-    ctx.lineTo(Math.cos(a) * 220, Math.sin(a) * 220);
     ctx.stroke();
   }
   ctx.restore();
@@ -395,7 +442,7 @@ export function createSoftGlowTexture(THREE) {
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
   g.addColorStop(0, "rgba(255, 252, 235, 1)");
-  g.addColorStop(0.38, "rgba(251, 191, 36, 0.65)");
+  g.addColorStop(0.38, "rgba(251, 191, 36, 0.62)");
   g.addColorStop(1, "rgba(251, 191, 36, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
@@ -410,9 +457,9 @@ export function createContactShadowTexture(THREE) {
   c.height = 64;
   const ctx = c.getContext("2d");
   const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
-  g.addColorStop(0, "rgba(18, 30, 26, 0.44)");
-  g.addColorStop(0.58, "rgba(22, 36, 32, 0.22)");
-  g.addColorStop(1, "rgba(22, 36, 32, 0)");
+  g.addColorStop(0, "rgba(24, 28, 22, 0.38)");
+  g.addColorStop(0.58, "rgba(26, 32, 24, 0.18)");
+  g.addColorStop(1, "rgba(26, 32, 24, 0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
@@ -453,7 +500,7 @@ export function updateOpticsDomOverlay(els, optics, layout) {
       els.bottomBlur.style.opacity = "1";
       els.topBlur.style.height = `${bandPct}%`;
       els.bottomBlur.style.height = `${bandPct}%`;
-      const f = `blur(${blurPx}px) saturate(1.12)`;
+      const f = `blur(${blurPx}px) saturate(1.08)`;
       els.topBlur.style.backdropFilter = f;
       els.topBlur.style.webkitBackdropFilter = f;
       els.bottomBlur.style.backdropFilter = f;

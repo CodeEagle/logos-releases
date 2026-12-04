@@ -1,0 +1,48 @@
+{
+  "version": "6.2.0",
+  "sop_reference": "TypewriterKeyboard/docs/IMAGE_TO_3D_MODELING_SOP.md (Track B Zero-2D-Backdrop True-3D)",
+  "nano_banana2_master_plates": [
+    {
+      "id": "view_01_canal_hearth",
+      "title": "翡翠运河石拱桥、西岸垂柳钓台、水底焦散卵石滩与酒馆篝火铁釜",
+      "camera": { "eye": [-6.8, 5.8, 12.6], "lookAt": [0.6, 1.15, 1.2], "fov": 42 },
+      "optics": { "artStyle": "watercolor", "hour": 15.5, "weather": "clear", "uTime": 12.0 },
+      "zones": {
+        "sky": { "box": [0.22, 0.02, 0.78, 0.22], "target_rgb": [116, 178, 224] },
+        "mountains": { "box": [0.46, 0.12, 0.74, 0.30], "target_rgb": [146, 184, 192] },
+        "bridge_masonry": { "box": [0.34, 0.30, 0.68, 0.52], "target_rgb": [176, 166, 144] },
+        "canal_water": { "box": [0.24, 0.54, 0.56, 0.94], "target_rgb": [24, 108, 98] },
+        "willow_pier_left": { "box": [0.04, 0.18, 0.28, 0.78], "target_rgb": [92, 116, 62] },
+        "flagstone_hearth_right": { "box": [0.62, 0.56, 0.95, 0.95], "target_rgb": [156, 144, 118] }
+      }
+    },
+    {
+      "id": "view_02_plaza_guild",
+      "title": "水井八角青石广场、双层雕花涌泉、丝茶四轮篷车与北岸阶梯王城",
+      "camera": { "eye": [0.6, 6.8, 28.8], "lookAt": [0.0, 2.3, 4.0], "fov": 42 },
+      "optics": { "artStyle": "watercolor", "hour": 15.0, "weather": "clear", "uTime": 9.0 },
+      "zones": {
+        "sky": { "box": [0.18, 0.02, 0.82, 0.22], "target_rgb": [118, 176, 222] },
+        "guild_castle_vista": { "box": [0.46, 0.08, 0.72, 0.42], "target_rgb": [158, 166, 176] },
+        "fountain_left": { "box": [0.16, 0.52, 0.42, 0.84], "target_rgb": [162, 158, 144] },
+        "octagonal_plaza_center": { "box": [0.36, 0.52, 0.64, 0.94], "target_rgb": [168, 154, 128] },
+        "caravan_wagon_right": { "box": [0.64, 0.50, 0.92, 0.90], "target_rgb": [154, 134, 106] },
+        "cottages_pavilions": { "box": [0.02, 0.18, 0.28, 0.54], "target_rgb": [132, 112, 88] }
+      }
+    },
+    {
+      "id": "view_03_camp_dusk",
+      "title": "观星营地暮色松林、原木长凳围火铁釜、黄铜浑天仪与发光符文巨石阵",
+      "camera": { "eye": [28.2, 4.8, -31.2], "lookAt": [29.0, 1.35, -41.5], "fov": 42 },
+      "optics": { "artStyle": "twilight_anime", "hour": 18.2, "weather": "clear", "uTime": 15.0 },
+      "zones": {
+        "dusk_sky": { "box": [0.18, 0.02, 0.80, 0.26], "target_rgb": [132, 116, 148] },
+        "valley_mountains": { "box": [0.22, 0.22, 0.66, 0.44], "target_rgb": [96, 98, 124] },
+        "tents_left": { "box": [0.06, 0.42, 0.48, 0.72], "target_rgb": [128, 108, 88] },
+        "campfire_cauldron_center": { "box": [0.36, 0.58, 0.60, 0.90], "target_rgb": [154, 114, 78] },
+        "armillary_rune_stones_right": { "box": [0.62, 0.20, 0.96, 0.68], "target_rgb": [92, 98, 78] },
+        "mossy_flagstone_floor": { "box": [0.24, 0.76, 0.76, 0.96], "target_rgb": [96, 92, 76] }
+      }
+    }
+  ]
+}

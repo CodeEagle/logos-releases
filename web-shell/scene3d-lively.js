@@ -264,21 +264,35 @@ export function createLivelyTownDetails({
   const caravanGroup = new THREE.Group();
   root.add(caravanGroup);
 
-  const wagonBed = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.24, 2.85), woodMaterial);
+  const wagonBed = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.24, 3.05), woodMaterial);
   wagonBed.position.y = 0.68;
-  const sideRailL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 2.75), woodMaterial);
-  sideRailL.position.set(-0.81, 0.98, 0);
+  wagonBed.castShadow = !isMobile;
+  const sideRailL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 2.95), woodMaterial);
+  sideRailL.position.set(-0.88, 1.0, 0);
   const sideRailR = sideRailL.clone();
-  sideRailR.position.x = 0.81;
+  sideRailR.position.x = 0.88;
   const canopyArch = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.92, 0.92, 2.25, 12, 1, true, 0, Math.PI),
+    new THREE.CylinderGeometry(1.02, 1.02, 2.52, 16, 1, false, 0, Math.PI),
     parchmentMat,
   );
   canopyArch.rotation.z = Math.PI / 2;
   canopyArch.rotation.y = Math.PI / 2;
   canopyArch.position.set(0, 1.24, -0.15);
+  canopyArch.castShadow = !isMobile;
 
-  const caravanStripe = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.14, 2.26), goldClothMat);
+  for (let r = 0; r < 5; r += 1) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.036, 6, 18, Math.PI), woodMaterial);
+    rib.position.set(0, 1.24, -1.25 + r * 0.55);
+    caravanGroup.add(rib);
+  }
+  for (const sx of [-0.42, 0.42]) {
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.45, 7), woodMaterial);
+    shaft.rotation.x = Math.PI / 2 + 0.14;
+    shaft.position.set(sx, 0.56, 2.08);
+    caravanGroup.add(shaft);
+  }
+
+  const caravanStripe = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.14, 2.48), goldClothMat);
   caravanStripe.position.set(0, 1.26, -0.15);
 
   const caravanLantern = new THREE.Sprite(
@@ -290,24 +304,26 @@ export function createLivelyTownDetails({
       blending: THREE.AdditiveBlending,
     }),
   );
-  caravanLantern.position.set(0, 1.88, 1.38);
-  caravanLantern.scale.setScalar(1.05);
+  caravanLantern.position.set(0, 1.92, 1.38);
+  caravanLantern.scale.setScalar(1.12);
 
   const wagonWheels = [];
-  const wheelGeo = new THREE.TorusGeometry(0.42, 0.07, 6, 16);
-  const wheelSpokeGeo = new THREE.BoxGeometry(0.06, 0.82, 0.06);
-  for (const [wx, wz] of [[-0.92, 0.92], [0.92, 0.92], [-0.92, -0.92], [0.92, -0.92]]) {
+  const wheelGeo = new THREE.TorusGeometry(0.45, 0.075, 8, 20);
+  const wheelSpokeGeo = new THREE.BoxGeometry(0.055, 0.88, 0.055);
+  for (const [wx, wz] of [[-0.98, 0.96], [0.98, 0.96], [-0.98, -0.96], [0.98, -0.96]]) {
     const wg = new THREE.Group();
-    wg.position.set(wx, 0.44, wz);
-    const tire = new THREE.Mesh(wheelGeo, woodMaterial);
+    wg.position.set(wx, 0.46, wz);
+    const tire = new THREE.Mesh(wheelGeo, ironMat);
     tire.rotation.y = Math.PI / 2;
-    const sp1 = new THREE.Mesh(wheelSpokeGeo, woodMaterial);
-    const sp2 = new THREE.Mesh(wheelSpokeGeo, woodMaterial);
-    sp2.rotation.x = Math.PI / 2;
-    wg.add(tire, sp1, sp2);
+    for (let sp = 0; sp < 4; sp += 1) {
+      const spoke = new THREE.Mesh(wheelSpokeGeo, woodMaterial);
+      spoke.rotation.x = (sp * Math.PI) / 4;
+      wg.add(spoke);
+    }
     wagonWheels.push(wg);
     caravanGroup.add(wg);
   }
+  let caravanOverridePose = null;
   const caravanRestHaloMat = new THREE.MeshBasicMaterial({
     color: 0xfde047,
     side: THREE.DoubleSide,
@@ -528,6 +544,9 @@ export function createLivelyTownDetails({
   })();
 
   return {
+    setCaravanOverride(pose = null) {
+      caravanOverridePose = pose;
+    },
     update(nowSec, dt, playerX, playerZ, windowGlow = 0, isEco = false) {
       // 1. 铁匠挥锤与飞溅火星（玩家在 52m 视野内时更新粒子）
       const dForgeSq = (playerX - FORGE_POS.x) ** 2 + (playerZ - FORGE_POS.z) ** 2;
@@ -596,8 +615,8 @@ export function createLivelyTownDetails({
       }
 
       // 3. 巡逻商队四轮篷车移动、车轮转动与驻车丝茶奇遇鎏金光环
-      const caravan = sampleWebCaravanPose(nowSec);
-      caravanGroup.position.set(caravan.x, caravan.y, caravan.z);
+      const caravan = caravanOverridePose || sampleWebCaravanPose(nowSec);
+      caravanGroup.position.set(caravan.x, caravan.y || 0, caravan.z);
       caravanGroup.rotation.y = caravan.yaw;
       if (caravan.moving) {
         const spin = nowSec * 4.2;

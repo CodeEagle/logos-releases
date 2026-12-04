@@ -10,10 +10,7 @@
         }
       }
     </script>
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#14100C" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,14 +20,13 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=__LOGOS_REV__" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=__LOGOS_REV__" />
     <link rel="modulepreload" href="./pocket-web.js?v=__LOGOS_REV__" />
+    <link rel="modulepreload" href="./scene3d-engine.js?v=__LOGOS_REV__" />
+    <link rel="modulepreload" href="./vendor/three/build/three.module.min.js?v=__LOGOS_REV__" />
+    <link rel="modulepreload" href="./scene3d-stylized.js?v=__LOGOS_REV__" />
+    <link rel="modulepreload" href="./scene3d-materials.js?v=__LOGOS_REV__" />
+    <link rel="modulepreload" href="./scene3d-scenic.js?v=__LOGOS_REV__" />
     <style>
-      :root {
-        color-scheme: dark;
-        --parchment: #f6ebd2;
-        --walnut: #24160e;
-        --brass: #c89d46;
-        --ink: #fef3c7;
-      }
+      :root { color-scheme: dark; --parchment: #f6ebd2; --walnut: #24160e; --brass: #c89d46; --ink: #fef3c7; }
       * { box-sizing: border-box; }
       html, body {
         margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
@@ -40,255 +36,103 @@
       }
       #workspace { position: relative; width: 100%; height: 100dvh; display: flex; align-items: center; justify-content: center; }
       #stage-wrap { position: relative; overflow: hidden; width: 100%; height: 100%; background: #14100c; }
-      body[data-viewport="phone"] #workspace {
-        padding: 10px;
-      }
+      body[data-viewport="phone"] #workspace { padding: 10px; }
       body[data-viewport="phone"] #stage-wrap {
-        width: min(440px, 100%);
-        height: min(890px, 100%);
-        border: 2px solid var(--brass);
-        border-radius: 22px;
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+        width: min(440px, 100%); height: min(890px, 100%);
+        border: 2px solid var(--brass); border-radius: 22px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
       }
-      body[data-viewport="tablet"] #workspace {
-        padding: 12px;
-      }
+      body[data-viewport="tablet"] #workspace { padding: 12px; }
       body[data-viewport="tablet"] #stage-wrap {
-        width: min(1140px, 100%);
-        height: min(810px, 100%);
-        border: 2px solid var(--brass);
-        border-radius: 22px;
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+        width: min(1140px, 100%); height: min(810px, 100%);
+        border: 2px solid var(--brass); border-radius: 22px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
       }
       @media (max-width: 640px) {
-        #workspace {
-          padding: 0 !important;
-        }
-        #stage-wrap {
-          width: 100% !important;
-          height: 100% !important;
-          border: none !important;
-          border-radius: 0 !important;
-        }
-        .hide-mobile {
-          display: none;
-        }
+        #workspace { padding: 0 !important; }
+        #stage-wrap { width: 100% !important; height: 100% !important; border: none !important; border-radius: 0 !important; }
+        .hide-mobile { display: none; }
       }
       #satchel-root {
-        position: fixed;
-        right: 10px;
-        top: 46%;
-        transform: translateY(-50%);
-        z-index: 16;
-        display: flex;
-        flex-direction: row;
-        align-items: center;
-        gap: 8px;
+        position: fixed; right: 10px; top: 46%; transform: translateY(-50%); z-index: 16;
+        display: flex; flex-direction: row; align-items: center; gap: 8px;
       }
       #satchel-toggle {
-        appearance: none;
-        width: 36px;
-        height: 36px;
-        border: 2px solid #d4a84c;
-        background: linear-gradient(180deg, #4b2f1c 0%, #24150c 100%);
-        color: #fef08a;
-        font-size: 15px;
-        font-weight: 700;
-        padding: 0;
+        appearance: none; width: 36px; height: 36px; border: 2px solid #d4a84c;
+        background: linear-gradient(180deg, #4b2f1c 0%, #24150c 100%); color: #fef08a;
+        font-size: 15px; font-weight: 700; padding: 0;
         clip-path: polygon(28% 0%, 72% 0%, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0% 72%, 0% 28%);
-        cursor: pointer;
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+        cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
       }
-      #satchel-toggle:hover {
-        background: linear-gradient(180deg, #684126 0%, #331e11 100%);
-      }
+      #satchel-toggle:hover { background: linear-gradient(180deg, #684126 0%, #331e11 100%); }
       #satchel-drawer {
-        display: none;
-        flex-direction: column;
-        gap: 8px;
-        min-width: 236px;
-        padding: 13px;
-        background: linear-gradient(180deg, #331f12 0%, #1b1009 100%);
-        border: 2px solid #d4a84c;
-        border-radius: 4px;
-        box-shadow:
-          inset 0 1px 0 rgba(254, 240, 138, 0.35),
-          0 18px 44px rgba(0, 0, 0, 0.72);
+        display: none; flex-direction: column; gap: 8px; min-width: 236px; padding: 13px;
+        background: linear-gradient(180deg, #331f12 0%, #1b1009 100%); border: 2px solid #d4a84c; border-radius: 4px;
+        box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.35), 0 18px 44px rgba(0, 0, 0, 0.72);
       }
-      #satchel-drawer.open {
-        display: flex;
-      }
+      #satchel-drawer.open { display: flex; }
       .satchel-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-bottom: 6px;
-        border-bottom: 1px solid rgba(212, 168, 76, 0.42);
-        font-size: 12px;
-        font-weight: 700;
-        color: #fef08a;
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding-bottom: 6px; border-bottom: 1px solid rgba(212, 168, 76, 0.42);
+        font-size: 12px; font-weight: 700; color: #fef08a;
       }
-      .satchel-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-      }
+      .satchel-row { display: flex; flex-wrap: wrap; gap: 5px; }
       .btn {
-        appearance: none;
-        border-top: 1.5px solid #9a6d38;
-        border-left: 1.5px solid #9a6d38;
-        border-right: 1.5px solid #180e07;
-        border-bottom: 1.5px solid #180e07;
-        background: linear-gradient(180deg, #4b2e1b 0%, #2d1a0f 100%);
-        color: #fef3c7;
-        font-size: 11px;
-        font-weight: 700;
-        padding: 4px 9px;
-        border-radius: 2px;
-        cursor: pointer;
-        text-decoration: none;
+        appearance: none; border-top: 1.5px solid #9a6d38; border-left: 1.5px solid #9a6d38;
+        border-right: 1.5px solid #180e07; border-bottom: 1.5px solid #180e07;
+        background: linear-gradient(180deg, #4b2e1b 0%, #2d1a0f 100%); color: #fef3c7;
+        font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 2px; cursor: pointer; text-decoration: none;
       }
-      .btn:hover {
-        background: linear-gradient(180deg, #633d24 0%, #3d2415 100%);
-      }
+      .btn:hover { background: linear-gradient(180deg, #633d24 0%, #3d2415 100%); }
       .btn.active {
         background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
-        border-top-color: #fef08a;
-        border-left-color: #fef08a;
-        color: #fef9c3;
+        border-top-color: #fef08a; border-left-color: #fef08a; color: #fef9c3;
       }
-      #speech-status {
-        font-size: 11px;
-        color: #d6c4a8;
-        max-width: 220px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      #scene3d {
-        position: absolute;
-        inset: 0;
-        display: block;
-        width: 100%;
-        height: 100%;
-        z-index: 1;
-      }
-      #optics-overlay {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        z-index: 2;
-      }
-      .tilt-band {
-        position: absolute;
-        left: 0;
-        right: 0;
-        height: 18%;
-      }
+      #speech-status { font-size: 11px; color: #d6c4a8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #scene3d { position: absolute; inset: 0; display: block; width: 100%; height: 100%; z-index: 1; }
+      #optics-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+      .tilt-band { position: absolute; left: 0; right: 0; height: 18%; }
       #tilt-top {
-        top: 0;
-        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
+        top: 0; mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
         -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
       }
       #tilt-bottom {
-        bottom: 0;
-        mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
+        bottom: 0; mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
         -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0) 100%);
       }
       #crystal-loupe {
-        position: absolute;
-        width: 132px;
-        height: 132px;
-        transform: translate(-50%, -50%);
-        border-radius: 50%;
-        border: 2px solid rgba(253, 230, 138, 0.78);
-        box-shadow:
-          inset 0 6px 18px rgba(255, 255, 255, 0.35),
-          0 12px 28px rgba(0, 0, 0, 0.45);
-        backdrop-filter: contrast(1.1) saturate(1.2) brightness(1.06);
-        -webkit-backdrop-filter: contrast(1.1) saturate(1.2) brightness(1.06);
+        position: absolute; width: 132px; height: 132px; transform: translate(-50%, -50%);
+        border-radius: 50%; border: 2px solid rgba(253, 230, 138, 0.78);
+        box-shadow: inset 0 6px 18px rgba(255, 255, 255, 0.35), 0 12px 28px rgba(0, 0, 0, 0.45);
+        backdrop-filter: contrast(1.08) saturate(1.08) brightness(1.04);
+        -webkit-backdrop-filter: contrast(1.08) saturate(1.08) brightness(1.04);
         display: none;
       }
       #pocket {
-        position: relative;
-        z-index: 3;
-        display: block;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        touch-action: none;
-        outline: none;
-        user-select: none;
-        -webkit-user-select: none;
+        position: relative; z-index: 3; display: block; width: 100%; height: 100%;
+        background: transparent; touch-action: none; outline: none; user-select: none; -webkit-user-select: none;
       }
       #boot-overlay {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 12px;
-        padding: 24px;
-        background: radial-gradient(circle at 50% 38%, #1e3a5f 0%, #12100e 78%);
-        z-index: 20;
-        text-align: center;
-        transition: opacity 0.24s ease;
+        position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; padding: 24px; background: radial-gradient(circle at 50% 38%, #1e3a5f 0%, #12100e 78%);
+        z-index: 20; text-align: center; transition: opacity 0.2s ease;
       }
-      #boot-overlay.hidden {
-        opacity: 0;
-        pointer-events: none;
-      }
+      #boot-overlay.hidden { opacity: 0; pointer-events: none; }
       .astrolabe-ring {
-        width: 48px;
-        height: 48px;
-        border-radius: 50%;
-        border: 3px solid rgba(250, 204, 21, 0.26);
-        border-top-color: #fde047;
-        border-right-color: #34d399;
-        animation: spin 1s linear infinite;
+        width: 48px; height: 48px; border-radius: 50%; border: 3px solid rgba(250, 204, 21, 0.26);
+        border-top-color: #fde047; border-right-color: #34d399; animation: spin 1s linear infinite;
       }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      #boot-title {
-        font-size: 20px;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        color: #fef3c7;
-      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      #boot-title { font-size: 20px; font-weight: 700; letter-spacing: 0.08em; color: #fef3c7; }
       #boot-bar {
-        width: min(260px, 72vw);
-        height: 7px;
-        border-radius: 999px;
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(200, 157, 70, 0.55);
-        overflow: hidden;
+        width: min(260px, 72vw); height: 7px; border-radius: 999px;
+        background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(200, 157, 70, 0.55); overflow: hidden;
       }
       #boot-bar-fill {
-        width: 12%;
-        height: 100%;
-        border-radius: 999px;
-        background: linear-gradient(90deg, #f59e0b 0%, #fde047 55%, #34d399 100%);
-        transition: width 0.16s ease-out;
+        width: 12%; height: 100%; border-radius: 999px;
+        background: linear-gradient(90deg, #f59e0b 0%, #fde047 55%, #34d399 100%); transition: width 0.14s ease-out;
       }
-      #boot-msg {
-        font-size: 13px;
-        color: #e2e8f0;
-        max-width: 380px;
-        line-height: 1.5;
-      }
-      #boot-sub {
-        font-size: 11px;
-        color: #fcd34d;
-      }
-      #boot-retry {
-        display: none;
-        margin-top: 4px;
-      }
+      #boot-msg { font-size: 13px; color: #e2e8f0; max-width: 380px; line-height: 1.5; }
+      #boot-sub { font-size: 11px; color: #fcd34d; }
+      #boot-retry { display: none; margin-top: 4px; }
     </style>
   </head>
   <body data-viewport="full">
@@ -305,7 +149,7 @@
           <div class="astrolabe-ring" id="boot-spinner"></div>
           <div id="boot-title">言灵大陆 · 异乡旅人</div>
           <div id="boot-bar"><div id="boot-bar-fill"></div></div>
-          <div id="boot-msg">正在并行唤醒言灵星盘与青空水彩流式山谷 (12%)…</div>
+          <div id="boot-msg">正在并发唤醒言灵星盘与 Three.js 3D 山谷 (12%)…</div>
           <div id="boot-sub">🏮 暮窗暖灯 · 🌧 烟雨涟漪 · ❄ 瑞雪覆檐 · ✨ 暗夜流萤</div>
           <button id="boot-retry" class="btn" type="button">🔄 重新连接星盘</button>
         </div>
@@ -333,9 +177,7 @@
         </div>
         <div class="satchel-row">
           <button id="btn-reset" class="btn" type="button">重置进度</button>
-          <a id="release-link" class="btn" href="./build-info.json" target="_blank" rel="noopener noreferrer">
-            版本产物页
-          </a>
+          <a id="release-link" class="btn" href="./build-info.json" target="_blank" rel="noopener noreferrer">版本产物页</a>
         </div>
       </div>
       <button id="satchel-toggle" type="button" title="系统与存档匣">⚙</button>
@@ -343,6 +185,9 @@
 
     <script>
       (function installBootErrorGuard() {
+        var bootT0 = performance.now();
+        window.__logosBootTelemetry = { t0: bootT0, hudReadyMs: 0, scene3dReadyMs: 0, first3dFrameMs: 0 };
+        if (location.search.indexOf("visualProbe=1") >= 0) window.__logosEnableVisualCapture = true;
         var retryBtn = document.getElementById("boot-retry");
         var overlay = document.getElementById("boot-overlay");
         var msg = document.getElementById("boot-msg");
@@ -364,9 +209,7 @@
           }
         });
         setTimeout(function () {
-          if (overlay && !overlay.classList.contains("hidden") && retryBtn) {
-            retryBtn.style.display = "inline-block";
-          }
+          if (overlay && !overlay.classList.contains("hidden") && retryBtn) retryBtn.style.display = "inline-block";
         }, 9000);
       })();
     </script>
@@ -395,7 +238,9 @@
       const btnExportSave = document.getElementById("btn-export-save");
       const RAW_DEVICE_DPR = Math.max(1, window.devicePixelRatio || 1);
       window.__logosRawDeviceDpr = RAW_DEVICE_DPR;
-      const IS_MOBILE_SHELL = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""));
+      const IS_MOBILE_SHELL = Boolean(
+        window.matchMedia?.("(pointer: coarse)")?.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
+      );
       if (IS_MOBILE_SHELL && RAW_DEVICE_DPR > 2.25) {
         window.__pocketBrowserDevicePixelRatio = () => 2.25;
       }
@@ -412,10 +257,7 @@
       };
 
       if (!IS_STAMPED) metaBadge.textContent = "DEV · 3D";
-
-      satchelToggle.addEventListener("click", () => {
-        satchelDrawer.classList.toggle("open");
-      });
+      satchelToggle.addEventListener("click", () => satchelDrawer.classList.toggle("open"));
 
       let speechEnabled = true;
       let runtimeAppId = "com.codeeagle.logos";
@@ -425,9 +267,7 @@
       let desiredStickVisible = false;
       let latestHudImageData = null;
 
-      const unlockAudioOnce = () => {
-        audioEngine?.unlock?.();
-      };
+      const unlockAudioOnce = () => audioEngine?.unlock?.();
       window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
       window.addEventListener("keydown", unlockAudioOnce, { passive: true });
 
@@ -474,9 +314,7 @@
           if (localStorage.getItem(expected) !== null) return expected;
           for (let i = 0; i < localStorage.length; i += 1) {
             const k = localStorage.key(i);
-            if (k && k.startsWith("pocketjs:v1:") && k.endsWith(`:${SAVE_STORAGE_KEY}`)) {
-              return k;
-            }
+            if (k && k.startsWith("pocketjs:v1:") && k.endsWith(`:${SAVE_STORAGE_KEY}`)) return k;
           }
         } catch {}
         return expected;
@@ -487,11 +325,8 @@
         let parsed = JSON.parse(raw);
         if (typeof parsed === "string") parsed = JSON.parse(parsed);
         else if (
-          parsed &&
-          typeof parsed === "object" &&
-          !Array.isArray(parsed) &&
-          typeof parsed.value === "string" &&
-          !("gameClock" in parsed)
+          parsed && typeof parsed === "object" && !Array.isArray(parsed) &&
+          typeof parsed.value === "string" && !("gameClock" in parsed)
         ) {
           parsed = JSON.parse(parsed.value);
         }
@@ -504,11 +339,8 @@
           try {
             const existingParsed = JSON.parse(existingRaw);
             if (
-              existingParsed &&
-              typeof existingParsed === "object" &&
-              !Array.isArray(existingParsed) &&
-              typeof existingParsed.value === "string" &&
-              !("gameClock" in existingParsed)
+              existingParsed && typeof existingParsed === "object" && !Array.isArray(existingParsed) &&
+              typeof existingParsed.value === "string" && !("gameClock" in existingParsed)
             ) {
               return JSON.stringify({ ...existingParsed, value: encodedString });
             }
@@ -524,9 +356,7 @@
         btn.addEventListener("click", () => {
           const mode = btn.getAttribute("data-vp") || "full";
           document.body.setAttribute("data-viewport", mode);
-          for (const b of document.querySelectorAll("[data-vp]")) {
-            b.classList.toggle("active", b === btn);
-          }
+          for (const b of document.querySelectorAll("[data-vp]")) b.classList.toggle("active", b === btn);
           requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
         });
       }
@@ -534,9 +364,7 @@
       btnMute.addEventListener("click", () => {
         speechEnabled = !speechEnabled;
         audioEngine?.setEnabled?.(speechEnabled);
-        if (!speechEnabled && "speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-        }
+        if (!speechEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
         btnMute.textContent = speechEnabled ? "🔊 音景+语音开" : "🔇 音景+语音关";
         speechStatus.textContent = speechEnabled ? "🔊 奇幻音景与四语配音就绪" : "🔇 已静音（仅字幕模式）";
       });
@@ -550,14 +378,9 @@
         try {
           const key = findSaveStorageKey();
           const raw = localStorage.getItem(key);
-          if (!raw) {
-            window.alert("尚无本地存档，请先游玩触发一次自动保存后再导出。");
-            return;
-          }
+          if (!raw) { window.alert("尚无本地存档，请先游玩触发一次自动保存后再导出。"); return; }
           const decoded = decodeStoredSave(raw);
-          const blob = new Blob([JSON.stringify(decoded, null, 2)], {
-            type: "application/json;charset=utf-8",
-          });
+          const blob = new Blob([JSON.stringify(decoded, null, 2)], { type: "application/json;charset=utf-8" });
           const url = URL.createObjectURL(blob);
           const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
           const link = document.createElement("a");
@@ -572,11 +395,7 @@
         }
       });
 
-      btnImportSave.addEventListener("click", () => {
-        saveImportInput.value = "";
-        saveImportInput.click();
-      });
-
+      btnImportSave.addEventListener("click", () => { saveImportInput.value = ""; saveImportInput.click(); });
       saveImportInput.addEventListener("change", async () => {
         const file = saveImportInput.files?.[0];
         saveImportInput.value = "";
@@ -584,9 +403,7 @@
         try {
           let candidate = JSON.parse(await file.text());
           if (typeof candidate === "string") candidate = JSON.parse(candidate);
-          else if (candidate?.payload && typeof candidate.payload === "object") {
-            candidate = candidate.payload;
-          }
+          else if (candidate?.payload && typeof candidate.payload === "object") candidate = candidate.payload;
           const key = findSaveStorageKey();
           localStorage.setItem(key, encodeSaveForStorage(candidate, localStorage.getItem(key)));
           location.reload();
@@ -613,9 +430,7 @@
         if (rect.width <= 0 || rect.height <= 0) return false;
         const px = Math.floor(((clientX - rect.left) / rect.width) * latestHudImageData.width);
         const py = Math.floor(((clientY - rect.top) / rect.height) * latestHudImageData.height);
-        if (px < 0 || py < 0 || px >= latestHudImageData.width || py >= latestHudImageData.height) {
-          return false;
-        }
+        if (px < 0 || py < 0 || px >= latestHudImageData.width || py >= latestHudImageData.height) return false;
         return latestHudImageData.data[(py * latestHudImageData.width + px) * 4 + 3] === 0;
       }
 
@@ -722,10 +537,7 @@
         let lastFrameHash = -1;
 
         hostObj.draw = function patchedTransparentDraw() {
-          if (this.headless) {
-            this.system?.childFrame(this);
-            return;
-          }
+          if (this.headless) { this.system?.childFrame(this); return; }
           if (!this.exports || !this.imageData || !this.context) return;
           const pointer = this.system ? this.system.composite() : this.exports.web_pixels(this.host);
           const length = this.system
@@ -743,21 +555,15 @@
           if (this.imageData.data.buffer !== cachedImageBuf) {
             cachedImageBuf = this.imageData.data.buffer;
             cachedImageU32 = new Uint32Array(
-              cachedImageBuf,
-              this.imageData.data.byteOffset,
-              this.imageData.data.byteLength >>> 2,
+              cachedImageBuf, this.imageData.data.byteOffset, this.imageData.data.byteLength >>> 2,
             );
           }
 
           const n = cachedWasmU32.length;
           let h = 2166136261;
           const stride = Math.max(1, (n / 1024) | 0);
-          for (let s = 0; s < n; s += stride) {
-            h = Math.imul(h ^ cachedWasmU32[s], 16777619) | 0;
-          }
-          if (h === lastFrameHash && latestHudImageData === this.imageData) {
-            return;
-          }
+          for (let s = 0; s < n; s += stride) h = Math.imul(h ^ cachedWasmU32[s], 16777619) | 0;
+          if (h === lastFrameHash && latestHudImageData === this.imageData) return;
           lastFrameHash = h;
 
           for (let i = 0; i < n; i += 1) {
@@ -771,7 +577,28 @@
 
       async function boot() {
         try {
-          setBootProgress(16, "正在并行拉取言灵引擎与手绘贴图包");
+          setBootProgress(16, "正在零串行并发拉取 WASM 星盘与 Three.js 3D 山谷");
+
+          // V6.2 极速并发首屏：t=0 同时唤醒 Three.js WebGL2 3D 引擎与 Pocket WASM Guest，彻底消除串行等待！
+          const scene3dBootPromise = Promise.all([
+            import(`./virtual-stick.js?v=${REV}`),
+            import(`./logos-audio.js?v=${REV}`),
+            import(`./scene3d-engine.js?v=${REV}`),
+          ])
+            .then(([stickMod, audioMod, sceneMod]) => {
+              virtualStick = stickMod.createVirtualStickController(stageWrap);
+              virtualStick.setVisible(desiredStickVisible);
+              audioEngine = audioMod.createLogosAudioEngine();
+              audioEngine.setEnabled(speechEnabled);
+              return sceneMod.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, audioEngine, rev: REV });
+            })
+            .then((eng) => {
+              scene3dEngine = eng;
+              if (window.__logosBootTelemetry) {
+                window.__logosBootTelemetry.scene3dReadyMs = Math.round(performance.now() - window.__logosBootTelemetry.t0);
+              }
+            })
+            .catch((err) => console.warn("[Logos Scene3D fallback]", err));
 
           let qjbcFrac = 0;
           let pakFrac = 0;
@@ -781,7 +608,6 @@
             setBootProgress(16 + combined * 68, "正在装载言灵字节码与 WebAssembly 引擎");
           };
 
-          // 单级全并行拉取：消除原 3 级串行等待瀑布流，并配合版本指纹命中浏览器磁盘缓存秒开！
           const wasmUrl = `./engine/pocketjs.wasm?v=${REV}`;
           const [pocketMod, config, qjbcBytes, pakBytes] = await Promise.all([
             import(`./pocket-web.js?v=${REV}`),
@@ -789,35 +615,24 @@
               if (!r.ok) throw new Error(`读取 pocket.config.json 失败 (HTTP ${r.status})`);
               return r.json();
             }),
-            fetchBytesWithProgress(`./app.qjbc?v=${REV}`, 830000, (got, tot) => {
-              qjbcFrac = got / tot;
-              refreshPct();
-            }),
-            fetchBytesWithProgress(`./app.pak?v=${REV}`, 620000, (got, tot) => {
-              pakFrac = got / tot;
-              refreshPct();
-            }),
-            fetchBytesWithProgress(wasmUrl, 2850000, (got, tot) => {
-              wasmFrac = got / tot;
-              refreshPct();
-            }),
+            fetchBytesWithProgress(`./app.qjbc?v=${REV}`, 830000, (got, tot) => { qjbcFrac = got / tot; refreshPct(); }),
+            fetchBytesWithProgress(`./app.pak?v=${REV}`, 620000, (got, tot) => { pakFrac = got / tot; refreshPct(); }),
+            fetchBytesWithProgress(wasmUrl, 2850000, (got, tot) => { wasmFrac = got / tot; refreshPct(); }),
           ]);
 
           const { PocketWebRuntime, registerCapability, setPermissionHandler } = pocketMod;
 
-          setPermissionHandler((capability) => {
-            return (
-              capability.startsWith("platform.storage.") ||
-              capability.startsWith("scene3d.") ||
-              capability === "logos.speech.speak" ||
-              capability === "logos.speech.listen"
-            );
-          });
+          setPermissionHandler((capability) =>
+            capability.startsWith("platform.storage.") ||
+            capability.startsWith("scene3d.") ||
+            capability === "logos.speech.speak" ||
+            capability === "logos.speech.listen",
+          );
 
           registerCapability("scene3d.configure", async () => ({ ok: true }));
-          registerCapability("scene3d.command", async (params) => {
-            return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
-          });
+          registerCapability("scene3d.command", async (params) =>
+            scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true },
+          );
           registerCapability("scene3d.sync", async (params) => {
             desiredStickVisible = Boolean(params?.stageMode === "town" && !params?.stickHidden);
             virtualStick?.setVisible?.(desiredStickVisible);
@@ -841,9 +656,7 @@
             const lang = String(params?.lang || "en-US");
             const speed = Math.max(0.5, Math.min(2.0, Number(params?.speed) || 1.0));
             speechStatus.textContent = `🔊 [${lang}] ${text}`;
-            if (!speechEnabled || !("speechSynthesis" in window) || !text) {
-              return { ok: true, spoken: false };
-            }
+            if (!speechEnabled || !("speechSynthesis" in window) || !text) return { ok: true, spoken: false };
             try {
               window.speechSynthesis.cancel();
               const utter = new SpeechSynthesisUtterance(text);
@@ -866,29 +679,15 @@
             if (!Recognition) return { ok: false, transcript: "", reason: "unsupported" };
             return new Promise((resolve) => {
               let settled = false;
-              const finish = (p) => {
-                if (!settled) {
-                  settled = true;
-                  resolve(p);
-                }
-              };
+              const finish = (p) => { if (!settled) { settled = true; resolve(p); } };
               try {
                 const rec = new Recognition();
                 rec.lang = String(params?.lang || "en-US");
                 rec.interimResults = false;
                 rec.maxAlternatives = 1;
-                const timer = setTimeout(() => {
-                  try { rec.stop(); } catch {}
-                  finish({ ok: false, transcript: "", reason: "timeout" });
-                }, 6000);
-                rec.onresult = (ev) => {
-                  clearTimeout(timer);
-                  finish({ ok: true, transcript: String(ev.results?.[0]?.[0]?.transcript || "") });
-                };
-                rec.onerror = () => {
-                  clearTimeout(timer);
-                  finish({ ok: false, transcript: "", reason: "error" });
-                };
+                const timer = setTimeout(() => { try { rec.stop(); } catch {} finish({ ok: false, transcript: "", reason: "timeout" }); }, 6000);
+                rec.onresult = (ev) => { clearTimeout(timer); finish({ ok: true, transcript: String(ev.results?.[0]?.[0]?.transcript || "") }); };
+                rec.onerror = () => { clearTimeout(timer); finish({ ok: false, transcript: "", reason: "error" }); };
                 rec.start();
               } catch {
                 finish({ ok: false, transcript: "", reason: "exception" });
@@ -896,21 +695,11 @@
             });
           });
 
-          if (config?.id || config?.appId) {
-            runtimeAppId = String(config.id || config.appId);
-          }
-
+          if (config?.id || config?.appId) runtimeAppId = String(config.id || config.appId);
           const extraOptional = [
-            "platform.storage.get",
-            "platform.storage.set",
-            "platform.storage.remove",
-            "platform.storage.keys",
-            "platform.storage.batch",
-            "logos.speech.speak",
-            "logos.speech.listen",
-            "scene3d.configure",
-            "scene3d.sync",
-            "scene3d.command",
+            "platform.storage.get", "platform.storage.set", "platform.storage.remove",
+            "platform.storage.keys", "platform.storage.batch", "logos.speech.speak",
+            "logos.speech.listen", "scene3d.configure", "scene3d.sync", "scene3d.command",
           ];
           config.optional = Array.from(new Set([...(config.optional || []), ...extraOptional]));
           config.externalGuest = {
@@ -921,21 +710,21 @@
           };
 
           setBootProgress(90, "正在点亮手绘星盘 HUD");
-
           const runtime = new PocketWebRuntime({
             canvas,
             engineUrl: wasmUrl,
             gameInput: false,
             cache: CACHE_MODE,
             config,
-            onError: (err) => {
-              console.error("[Logos PocketWebRuntime]", err);
-            },
+            onError: (err) => console.error("[Logos PocketWebRuntime]", err),
           });
 
           await runtime.mount();
           installChromaTransparentDraw(runtime);
           runtime.host?.draw?.();
+          if (window.__logosBootTelemetry) {
+            window.__logosBootTelemetry.hudReadyMs = Math.round(performance.now() - window.__logosBootTelemetry.t0);
+          }
           setBootProgress(100, "雾桥山谷已就绪");
           overlay.classList.add("hidden");
 
@@ -944,25 +733,7 @@
             scene3dEngine?.resize?.();
           });
 
-          // HUD 解锁后立即异步唤醒程序化奇幻音景与 Three.js WebGL2 流式 3D 山谷，零阻塞首屏交互！
-          Promise.all([
-            import(`./virtual-stick.js?v=${REV}`),
-            import(`./logos-audio.js?v=${REV}`),
-            import(`./scene3d-engine.js?v=${REV}`),
-          ])
-            .then(([stickMod, audioMod, sceneMod]) => {
-              virtualStick = stickMod.createVirtualStickController(stageWrap);
-              virtualStick.setVisible(desiredStickVisible);
-              audioEngine = audioMod.createLogosAudioEngine();
-              audioEngine.setEnabled(speechEnabled);
-              return sceneMod.createLogosScene3DEngine({ canvas: scene3dCanvas, opticsEls, audioEngine, rev: REV });
-            })
-            .then((eng) => {
-              scene3dEngine = eng;
-            })
-            .catch((err) => {
-              console.warn("[Logos Scene3D fallback]", err);
-            });
+          void scene3dBootPromise;
 
           fetch(`./release-meta.json?v=${REV}`, { cache: CACHE_MODE })
             .then((r) => (r.ok ? r.json() : null))

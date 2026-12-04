@@ -1,11 +1,11 @@
 /**
- * 言灵大陆 · 手绘青空水彩赛璐珞着色器、法线凹凸石缝、雨夜积水天光倒影、立体夏云海与 3D 语灵风铃 (`web-shell/scene3d-stylized.js`)
+ * 言灵大陆 · 第一性原理 PBR + 手绘矿物颜料调和着色器、双尺度三平面微凹凸与 Voronoi 焦散碧水 (`web-shell/scene3d-stylized.js`)
  *
- * V3.0 视觉质感与零 CPU 开销升级：
- * 1. `StylizedMaterialPool` 支持世界坐标程序化法线贴图 (`worldNormalMap`) 与雨天积水镜面反射 (`uRainWetness`)，
- *    晴天呈现温润石板砖缝浮雕，雨夜在石缝与微凹水洼中映出青空晚霞与暖黄街灯倒影；
- * 2. `createStylizedWaterMesh` 新增菲涅尔视线角度天光反射与 HDR 阳光碎钻波光，与半分辨率辉光管线自然联动；
- * 3. `WindSpiritOrbsManager` 升级为单一不可见代理柱拾取，保留流光祈愿短册与点亮花瓣绽放特效。
+ * V6.2 对齐 `TypewriterKeyboard/docs/IMAGE_TO_3D_MODELING_SOP.md` 光学铁律：
+ * 1. `StylizedMaterialPool` 由塑料卡通 `MeshToonMaterial` 升级为 `MeshStandardMaterial` 五类物理粗糙度/金属度分级
+ *    （哑光石灰岩 `0.91` / 温润胡桃木 `0.78` / 透光枝叶 `0.84 + 背光 SSS` / 陶瓦青石板 `0.82` / 锻造黄铜精铁 `0.28 + 0.78`）；
+ * 2. 注入双无理数旋转世界坐标微凹凸颗粒 (`uDetailMap`)、水岸湿石毛细浸润裙边、墙根青苔泥土接触 AO 与高饱和玩具原色调和；
+ * 3. `createStylizedWaterMesh` 实装浅滩水底卵石高度场、双尺度动态 Voronoi `d2 - d1` 金色阳光焦散与 Beer-Lambert 翡翠深潭吸收。
  */
 
 const LANG_HEX = {
@@ -16,7 +16,7 @@ const LANG_HEX = {
 };
 
 export function createToonRampTexture(THREE) {
-  const stops = [68, 72, 78, 96, 134, 140, 146, 168, 208, 214, 220, 236, 250, 253, 255, 255];
+  const stops = [76, 94, 118, 146, 174, 198, 222, 242];
   const data = new Uint8Array(stops.length * 4);
   for (let i = 0; i < stops.length; i += 1) {
     const v = stops[i];
@@ -34,59 +34,99 @@ export function createToonRampTexture(THREE) {
   return tex;
 }
 
+function createFallbackDetailMap(THREE) {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const h1 = Math.sin((x / size) * Math.PI * 16) * Math.cos((y / size) * Math.PI * 16) * 0.12;
+      const h2 = Math.sin(((x * 3 + y * 5) / size) * Math.PI * 8) * 0.18;
+      const g = Math.max(0, Math.min(255, Math.round((0.5 + h1 + h2) * 255)));
+      const o = (y * size + x) * 4;
+      data[o] = 128 + Math.round(h1 * 90);
+      data[o + 1] = 128 + Math.round(h2 * 90);
+      data[o + 2] = 248;
+      data[o + 3] = g;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function classifyPhysicalSurface(THREE, srcMat, windSway) {
+  const explicit = srcMat.userData?.matClass || "";
+  const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
+  const hsl = { h: 0, s: 0, l: 1 };
+  col.getHSL(hsl);
+
+  // 压制 KayKit 高饱和塑料原色，向自然矿物/植物颜料靠拢
+  if (hsl.s > 0.56 && explicit !== "emissive") {
+    const tamedS = 0.56 + (hsl.s - 0.56) * 0.35;
+    const tamedL = Math.min(0.86, Math.max(0.14, hsl.l * 0.96));
+    col.setHSL(hsl.h, tamedS, tamedL);
+  }
+
+  if (explicit === "metal" || (typeof srcMat.metalness === "number" && srcMat.metalness > 0.35)) {
+    return { color: col, roughness: 0.30, metalness: 0.76, envMapIntensity: 0.92, foliageSss: 0.0, cls: "m" };
+  }
+  if (explicit === "foliage" || windSway || (hsl.h >= 0.17 && hsl.h <= 0.45 && hsl.s > 0.16)) {
+    return { color: col, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36, foliageSss: 0.32, cls: "f" };
+  }
+  if (explicit === "wood" || (hsl.h >= 0.04 && hsl.h <= 0.13 && hsl.l < 0.52 && hsl.s > 0.18)) {
+    return { color: col, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.40, foliageSss: 0.0, cls: "w" };
+  }
+  if (explicit === "roof" || (hsl.h <= 0.04 || hsl.h >= 0.94 || (hsl.h >= 0.55 && hsl.h <= 0.68 && hsl.l < 0.48))) {
+    return { color: col, roughness: 0.82, metalness: 0.03, envMapIntensity: 0.44, foliageSss: 0.0, cls: "r" };
+  }
+  return { color: col, roughness: 0.91, metalness: 0.0, envMapIntensity: 0.35, foliageSss: 0.0, cls: "s" };
+}
+
 export class StylizedMaterialPool {
-  constructor(THREE, maxAnisotropy = 8) {
+  constructor(THREE, maxAnisotropy = 8, detailNormalMap = null) {
     this.THREE = THREE;
     this.maxAnisotropy = maxAnisotropy;
     this.rampTex = createToonRampTexture(THREE);
+    this.detailMap = detailNormalMap || createFallbackDetailMap(THREE);
     this.cache = new Map();
     this.uniforms = {
       uTime: { value: 0 },
       uPlayerPos: { value: new THREE.Vector3(0, 0, 9.5) },
-      uMistRadius: { value: 22.0 },
-      uMistColor: { value: new THREE.Color(0xdbeafe) },
-      uSunTint: { value: new THREE.Color(0xfff6dc) },
-      uShadowTint: { value: new THREE.Color(0x5e7bb0) },
-      uRimTint: { value: new THREE.Color(0xbef5d0) },
-      uSaturation: { value: 1.24 },
-      uStylizedMix: { value: 0.92 },
+      uMistRadius: { value: 32.0 },
+      uMistColor: { value: new THREE.Color(0xdcecf5) },
+      uSunTint: { value: new THREE.Color(0xfff5dc) },
+      uShadowTint: { value: new THREE.Color(0x52658a) },
+      uRimTint: { value: new THREE.Color(0xfef3c7) },
+      uSaturation: { value: 1.04 },
+      uStylizedMix: { value: 0.52 },
       uWindowGlow: { value: 0.0 },
       uSnowAmount: { value: 0.0 },
       uRainWetness: { value: 0.0 },
-      uSkyZenithColor: { value: new THREE.Color(0x1f6ec4) },
-      uSkyHorizonColor: { value: new THREE.Color(0xdcf4ff) },
+      uSkyZenithColor: { value: new THREE.Color(0x236bb8) },
+      uSkyHorizonColor: { value: new THREE.Color(0xf9eed2) },
+      uDetailMap: { value: this.detailMap },
     };
     this.outlineUniforms = {
-      uOutlineWidth: { value: 0.017 },
+      uOutlineWidth: { value: 0.0 },
       uOutlineColor: { value: new THREE.Color(0x2b1e1a) },
     };
-    this.sharedOutlineMat = this._buildOutlineMaterial();
-  }
-
-  _buildOutlineMaterial() {
-    const { THREE, outlineUniforms } = this;
-    const mat = new THREE.MeshBasicMaterial({
+    this.sharedOutlineMat = new THREE.MeshBasicMaterial({
       color: 0x2b1e1a,
       side: THREE.BackSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
     });
-    mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uOutlineWidth = outlineUniforms.uOutlineWidth;
-      shader.uniforms.uOutlineColor = outlineUniforms.uOutlineColor;
-      shader.vertexShader =
-        "uniform float uOutlineWidth;\n" +
-        shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          "vec3 transformed = vec3( position ) + normal * uOutlineWidth;",
-        );
-      shader.fragmentShader =
-        "uniform vec3 uOutlineColor;\n" +
-        shader.fragmentShader.replace(
-          "vec4 diffuseColor = vec4( diffuse, opacity );",
-          "vec4 diffuseColor = vec4( uOutlineColor, opacity );",
-        );
-    };
-    mat.customProgramCacheKey = () => "logos-watercolor-outline-v1";
-    return mat;
+  }
+
+  setDetailNormalMap(tex) {
+    if (!tex) return;
+    this.detailMap = tex;
+    this.uniforms.uDetailMap.value = tex;
   }
 
   getStylizedMaterial(srcMat, opts = null) {
@@ -95,13 +135,16 @@ export class StylizedMaterialPool {
       return srcMat.map((m) => this.getStylizedMaterial(m, opts));
     }
     const windSway = Boolean(opts?.windSway || srcMat.userData?.windSway);
+    const polyOffset = Number(opts?.polygonOffsetFactor ?? srcMat.userData?.polygonOffsetFactor ?? 0);
     const worldMap = srcMat.userData?.worldMap || null;
     const worldNormalMap = srcMat.userData?.worldNormalMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
+    const phys = classifyPhysicalSurface(this.THREE, srcMat, windSway);
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
-    const colKey = srcMat.color ? srcMat.color.getHexString() : "ffffff";
-    const key = `${mapKey}_${wnKey}_${colKey}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}`;
+    const colKey = phys.color.getHexString();
+    const emKey = srcMat.emissive ? srcMat.emissive.getHexString() : "000000";
+    const key = `${mapKey}_${wnKey}_${colKey}_${emKey}_${phys.cls}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}_${polyOffset}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
@@ -112,18 +155,30 @@ export class StylizedMaterialPool {
     if (srcMat.normalMap && this.maxAnisotropy > 1) {
       srcMat.normalMap.anisotropy = Math.max(srcMat.normalMap.anisotropy || 1, this.maxAnisotropy);
     }
-    const toon = new THREE.MeshToonMaterial({
-      color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
+
+    const pbr = new THREE.MeshStandardMaterial({
+      color: phys.color,
       map: worldMap ? null : srcMat.map || null,
       normalMap: worldNormalMap ? null : srcMat.normalMap || null,
-      gradientMap: this.rampTex,
+      roughness: opts?.roughness ?? srcMat.userData?.roughness ?? phys.roughness,
+      metalness: opts?.metalness ?? srcMat.userData?.metalness ?? phys.metalness,
+      envMapIntensity: phys.envMapIntensity,
+      emissive: srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
+      emissiveIntensity: srcMat.emissiveIntensity ?? 1.0,
       transparent: Boolean(srcMat.transparent),
       opacity: srcMat.opacity ?? 1,
       alphaTest: srcMat.alphaTest ?? 0,
       side: srcMat.side ?? THREE.FrontSide,
+      polygonOffset: polyOffset !== 0 || Boolean(srcMat.polygonOffset),
+      polygonOffsetFactor: polyOffset !== 0 ? polyOffset : (srcMat.polygonOffsetFactor || 0),
+      polygonOffsetUnits: polyOffset !== 0 ? polyOffset * 2 : (srcMat.polygonOffsetUnits || 0),
     });
+    if (pbr.normalMap) {
+      pbr.normalScale.set(0.65, 0.65);
+    }
 
-    toon.onBeforeCompile = (shader) => {
+    const foliageSss = phys.foliageSss;
+    pbr.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
       shader.uniforms.uMistRadius = uniforms.uMistRadius;
@@ -138,15 +193,13 @@ export class StylizedMaterialPool {
       shader.uniforms.uRainWetness = uniforms.uRainWetness;
       shader.uniforms.uSkyZenithColor = uniforms.uSkyZenithColor;
       shader.uniforms.uSkyHorizonColor = uniforms.uSkyHorizonColor;
+      shader.uniforms.uDetailMap = uniforms.uDetailMap;
+      shader.uniforms.uFoliageSss = { value: foliageSss };
       if (worldMap || worldNormalMap) {
         shader.uniforms.uWorldUvScale = { value: worldUvScale };
       }
-      if (worldMap) {
-        shader.uniforms.uWorldMap = { value: worldMap };
-      }
-      if (worldNormalMap) {
-        shader.uniforms.uWorldNormalMap = { value: worldNormalMap };
-      }
+      if (worldMap) shader.uniforms.uWorldMap = { value: worldMap };
+      if (worldNormalMap) shader.uniforms.uWorldNormalMap = { value: worldNormalMap };
 
       const windVertPatch = windSway
         ? `
@@ -154,10 +207,10 @@ export class StylizedMaterialPool {
           #ifdef USE_INSTANCING
             swayOrigin = instanceMatrix * swayOrigin;
           #endif
-          float swayFlex = clamp(transformed.y * 0.55, 0.0, 1.4);
-          float swayPhase = uTime * 2.15 + swayOrigin.x * 0.45 + swayOrigin.z * 0.37;
-          transformed.x += sin(swayPhase) * 0.045 * swayFlex;
-          transformed.z += cos(swayPhase * 0.84) * 0.032 * swayFlex;
+          float swayFlex = clamp(transformed.y * 0.48, 0.0, 1.35);
+          float swayPhase = uTime * 1.85 + swayOrigin.x * 0.43 + swayOrigin.z * 0.37;
+          transformed.x += sin(swayPhase) * 0.042 * swayFlex;
+          transformed.z += cos(swayPhase * 0.84) * 0.030 * swayFlex;
           `
         : "";
 
@@ -184,23 +237,14 @@ export class StylizedMaterialPool {
         (worldMap || worldNormalMap ? "uniform float uWorldUvScale;\n" : "") +
         (worldMap ? "uniform sampler2D uWorldMap;\n" : "") +
         (worldNormalMap ? "uniform sampler2D uWorldNormalMap;\n" : "");
-      const worldMapSample = worldMap
-        ? "vec4 wTile = texture2D(uWorldMap, vLogosWorldPos.xz * uWorldUvScale);\n          diffuseColor.rgb *= wTile.rgb;\n          outgoingLight *= wTile.rgb;\n"
-        : "";
-      const worldNormalSample = worldNormalMap
+
+      const mapFragmentPatch = worldMap
         ? `
-          vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
-          vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.52;
-          vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
-          float bevelRelief = dot(perturbedWorldN, normalize(vec3(-0.46, 0.78, 0.42)));
-          float puddleMask = wnSample.a;
+          #include <map_fragment>
+          vec4 wTile = texture2D(uWorldMap, vLogosWorldPos.xz * uWorldUvScale);
+          diffuseColor.rgb *= wTile.rgb;
         `
-        : `
-          vec2 wnPerturb = vec2(0.0);
-          vec3 perturbedWorldN = vLogosWorldNormal;
-          float bevelRelief = perturbedWorldN.y * 0.78;
-          float puddleMask = smoothstep(0.45, 0.86, sin(vLogosWorldPos.x * 0.85 + 0.4) * cos(vLogosWorldPos.z * 0.82 - 0.3) * 0.5 + 0.5);
-        `;
+        : "#include <map_fragment>";
 
       shader.fragmentShader =
         worldHeader +
@@ -219,67 +263,116 @@ export class StylizedMaterialPool {
         uniform float uRainWetness;
         uniform vec3 uSkyZenithColor;
         uniform vec3 uSkyHorizonColor;
+        uniform sampler2D uDetailMap;
+        uniform float uFoliageSss;
         varying vec3 vLogosWorldPos;
         varying vec3 vLogosWorldNormal;
         ` +
-        shader.fragmentShader.replace(
-          "#include <opaque_fragment>",
-          worldMapSample +
-            worldNormalSample +
+        shader.fragmentShader
+          .replace("#include <map_fragment>", mapFragmentPatch)
+          .replace(
+            "#include <normal_fragment_maps>",
             `
-          float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
-          float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
-          float shadeBand = clamp(lumaOut / lumaBase, 0.0, 1.35);
-          shadeBand += (bevelRelief - 0.62) * 0.24;
-          float cloudDapple = sin(vLogosWorldPos.x * 0.15 + uTime * 0.32) * cos(vLogosWorldPos.z * 0.14 - uTime * 0.24) * 0.5 + 0.5;
-          shadeBand *= mix(0.88, 1.12, smoothstep(0.25, 0.78, cloudDapple));
-          vec3 shadowWash = diffuseColor.rgb * uShadowTint;
-          vec3 sunWash = diffuseColor.rgb * uSunTint;
-          vec3 watercolorRgb = mix(shadowWash, sunWash, smoothstep(0.18, 0.84, shadeBand));
-          float heightLift = mix(0.92, 1.07, smoothstep(0.05, 4.2, vLogosWorldPos.y));
-          watercolorRgb *= heightLift;
-          vec3 vDir = normalize(vViewPosition);
-          vec3 nDir = normalize(vNormal + vec3(wnPerturb.x * 0.35, 0.0, wnPerturb.y * 0.35));
-          float fresnelRim = pow(clamp(1.0 - abs(dot(nDir, vDir)), 0.0, 1.0), 2.8);
-          watercolorRgb += uRimTint * fresnelRim * smoothstep(0.18, 0.92, shadeBand) * 0.36;
+            #include <normal_fragment_maps>
+            vec2 triCoordBase = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
+            mat2 rotA = mat2(0.9171, -0.3986, 0.3986, 0.9171);
+            mat2 rotB = mat2(0.4266, 0.9044, -0.9044, 0.4266);
+            vec4 detA = texture2D(uDetailMap, (rotA * triCoordBase) * 0.72);
+            vec4 detB = texture2D(uDetailMap, (rotB * triCoordBase) * 0.27);
+            vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * 0.16;
+            normal = normalize(normal + vec3(microN.x, microN.y, 0.0));
+            `,
+          )
+          .replace(
+            "#include <opaque_fragment>",
+            `
+            vec2 grainCoord = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
+            float grainA = texture2D(uDetailMap, grainCoord * 0.68).a;
+            float grainB = texture2D(uDetailMap, grainCoord.yx * 0.23 + vec2(0.37, 0.19)).a;
+            float mineralGrain = mix(0.91, 1.09, grainA * 0.62 + grainB * 0.38);
+            outgoingLight *= mineralGrain;
 
-          float upSurface = smoothstep(0.52, 0.92, perturbedWorldN.y);
-          vec3 skyIbl = mix(uSkyHorizonColor, uSkyZenithColor, clamp(0.25 + fresnelRim * 0.68, 0.0, 1.0));
-          watercolorRgb += skyIbl * (fresnelRim * upSurface * 0.075);
+            // 墙根青苔/泥土接触环境光遮蔽 (Contact AO) 与运河水线湿石毛细浸润裙边
+            float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(vLogosWorldNormal.y));
+            float baseContactAo = mix(0.76, 1.0, smoothstep(0.0, 0.95, vLogosWorldPos.y));
+            outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.85);
+            if (vertFace > 0.25 && vLogosWorldPos.y >= -0.02 && vLogosWorldPos.y < 0.55) {
+              float mossMask = (1.0 - smoothstep(0.05, 0.52, vLogosWorldPos.y)) * smoothstep(0.42, 0.78, grainB);
+              outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.72, 0.88, 0.62), mossMask * 0.38);
+            }
+            float canalWetSkirt = (1.0 - smoothstep(4.05, 4.95, abs(vLogosWorldPos.z))) * (1.0 - smoothstep(-0.08, 0.34, vLogosWorldPos.y));
+            outgoingLight *= mix(1.0, 0.66, clamp(canalWetSkirt, 0.0, 1.0));
 
-          if (uRainWetness > 0.01 && uSnowAmount < 0.35) {
-            float wetPool = clamp(uRainWetness * (0.28 + 0.72 * puddleMask) * upSurface, 0.0, 0.92);
-            watercolorRgb *= mix(1.0, 0.74, wetPool * 0.62);
-            vec3 warmLampBounce = vec3(1.0, 0.76, 0.32) * (uWindowGlow * (0.35 + 0.35 * sin(vLogosWorldPos.x * 0.6 + vLogosWorldPos.z * 0.5)));
-            vec3 puddleRefl = skyIbl * 0.88 + warmLampBounce;
-            float specGlint = pow(clamp(bevelRelief, 0.0, 1.0), 14.0) * wetPool * 0.32;
-            watercolorRgb = mix(watercolorRgb, puddleRefl, wetPool * (0.22 + 0.54 * fresnelRim)) + vec3(specGlint);
-          }
+            ${
+              worldNormalMap
+                ? `
+            vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
+            vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.42;
+            vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
+            float puddleMask = wnSample.a;
+            float mortarShade = mix(0.84, 1.04, smoothstep(0.22, 0.78, 1.0 - puddleMask));
+            outgoingLight *= mortarShade;
+            `
+                : `
+            vec3 perturbedWorldN = vLogosWorldNormal;
+            float puddleMask = smoothstep(0.45, 0.86, sin(vLogosWorldPos.x * 0.85 + 0.4) * cos(vLogosWorldPos.z * 0.82 - 0.3) * 0.5 + 0.5);
+            `
+            }
 
-          if (uSnowAmount > 0.01) {
-            float snowNoise = sin(vLogosWorldPos.x * 1.3) * cos(vLogosWorldPos.z * 1.3) * 0.08;
-            float snowCap = smoothstep(0.42, 0.84, perturbedWorldN.y + snowNoise) * uSnowAmount;
-            vec3 snowCol = mix(vec3(0.78, 0.86, 0.96), vec3(0.97, 0.99, 1.0), smoothstep(0.25, 0.85, shadeBand));
-            watercolorRgb = mix(watercolorRgb, snowCol, snowCap * 0.86);
-          }
-          float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
-          float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
-          float winFlicker = 0.92 + 0.08 * sin(uTime * 3.4 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
-          watercolorRgb += vec3(1.0, 0.78, 0.32) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.65);
-          float wcGray = dot(watercolorRgb, vec3(0.299, 0.587, 0.114));
-          watercolorRgb = mix(vec3(wcGray), watercolorRgb, uSaturation);
-          float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
-          float aerialMist = smoothstep(uMistRadius * 0.92, uMistRadius * 1.38, chunkDist);
-          watercolorRgb = mix(watercolorRgb, uMistColor, aerialMist * 0.36);
-          outgoingLight = mix(outgoingLight, watercolorRgb + totalEmissiveRadiance, uStylizedMix);
-          #include <opaque_fragment>
-          `,
-        );
+            // 柔和自然水彩光影润色（彻底告别生硬卡通断层与塑料油光）
+            float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.06);
+            float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+            float lightRatio = clamp(lumaOut / lumaBase, 0.0, 1.65);
+            float cloudDapple = sin(vLogosWorldPos.x * 0.11 + uTime * 0.22) * cos(vLogosWorldPos.z * 0.10 - uTime * 0.18) * 0.5 + 0.5;
+            lightRatio *= mix(0.93, 1.07, smoothstep(0.25, 0.78, cloudDapple));
+
+            vec3 warmCoolWash = mix(diffuseColor.rgb * uShadowTint * 0.92, diffuseColor.rgb * uSunTint * 1.06, smoothstep(0.16, 0.95, lightRatio));
+            vec3 viewDirW = normalize(cameraPosition - vLogosWorldPos);
+            vec3 approxSunDir = normalize(vec3(-0.46, 0.64, 0.48));
+            if (uFoliageSss > 0.01) {
+              float backSun = pow(clamp(dot(-viewDirW, approxSunDir) * 0.5 + 0.5, 0.0, 1.0), 2.4);
+              float canopyLift = smoothstep(0.3, 4.5, vLogosWorldPos.y);
+              outgoingLight += diffuseColor.rgb * vec3(1.18, 1.12, 0.58) * (uFoliageSss * backSun * (0.45 + 0.55 * canopyLift));
+            }
+
+            float fresnelSoft = pow(clamp(1.0 - max(dot(perturbedWorldN, viewDirW), 0.0), 0.0, 1.0), 3.6);
+            warmCoolWash += uRimTint * fresnelSoft * smoothstep(0.28, 1.05, lightRatio) * 0.14;
+
+            if (uRainWetness > 0.01 && uSnowAmount < 0.35) {
+              float upSurface = smoothstep(0.55, 0.92, perturbedWorldN.y);
+              float wetPool = clamp(uRainWetness * (0.25 + 0.75 * puddleMask) * upSurface, 0.0, 0.88);
+              vec3 skyIbl = mix(uSkyHorizonColor, uSkyZenithColor, clamp(0.25 + fresnelSoft * 0.65, 0.0, 1.0));
+              vec3 warmLampBounce = vec3(1.0, 0.76, 0.34) * (uWindowGlow * 0.45);
+              outgoingLight = mix(outgoingLight * mix(1.0, 0.74, wetPool * 0.6), skyIbl * 0.82 + warmLampBounce, wetPool * (0.18 + 0.48 * fresnelSoft));
+            }
+
+            if (uSnowAmount > 0.01) {
+              float snowCap = smoothstep(0.46, 0.86, perturbedWorldN.y + (grainA - 0.5) * 0.18) * uSnowAmount;
+              vec3 snowCol = mix(vec3(0.76, 0.84, 0.94), vec3(0.96, 0.98, 1.0), smoothstep(0.25, 0.88, lightRatio));
+              outgoingLight = mix(outgoingLight, snowCol, snowCap * 0.86);
+            }
+
+            // 傍晚屋舍窗户暖琥珀透光
+            float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
+            float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
+            float winFlicker = 0.94 + 0.06 * sin(uTime * 3.1 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
+            vec3 winRadiance = vec3(1.0, 0.76, 0.32) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.55);
+
+            vec3 blended = mix(outgoingLight, mix(outgoingLight, warmCoolWash * mineralGrain, 0.48) + totalEmissiveRadiance * 0.35, uStylizedMix) + winRadiance;
+            float gray = dot(blended, vec3(0.2126, 0.7152, 0.0722));
+            blended = mix(vec3(gray), blended, uSaturation);
+
+            float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
+            float aerialMist = smoothstep(uMistRadius * 0.95, uMistRadius * 1.72, chunkDist);
+            outgoingLight = mix(blended, uMistColor, aerialMist * 0.34);
+            #include <opaque_fragment>
+            `,
+          );
     };
-    toon.customProgramCacheKey = () =>
-      `logos-wc-v6-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
-    this.cache.set(key, toon);
-    return toon;
+    pbr.customProgramCacheKey = () =>
+      `logos-pbr-v62-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
+    this.cache.set(key, pbr);
+    return pbr;
   }
 
   applyToObjectTree(root, { castShadow = true, receiveShadow = true } = {}) {
@@ -295,11 +388,11 @@ export class StylizedMaterialPool {
 
 export function createSkyAndClouds(THREE) {
   const skyUniforms = {
-    uZenith: { value: new THREE.Color(0x1f6ec4) },
-    uMid: { value: new THREE.Color(0x6cc6f5) },
-    uHorizon: { value: new THREE.Color(0xfef3c7) },
-    uSunDir: { value: new THREE.Vector3(-0.48, 0.55, 0.45).normalize() },
-    uSunGlow: { value: new THREE.Color(0xfffbeb) },
+    uZenith: { value: new THREE.Color(0x236bb8) },
+    uMid: { value: new THREE.Color(0x72c2eb) },
+    uHorizon: { value: new THREE.Color(0xf9eed2) },
+    uSunDir: { value: new THREE.Vector3(-0.48, 0.56, 0.46).normalize() },
+    uSunGlow: { value: new THREE.Color(0xfff8e6) },
   };
 
   const skyMat = new THREE.ShaderMaterial({
@@ -321,24 +414,25 @@ export function createSkyAndClouds(THREE) {
       uniform vec3 uSunGlow;
       varying vec3 vWorldDir;
       void main() {
-        float h = clamp(vWorldDir.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.46, 0.66, h));
-        col = mix(col, uZenith, smoothstep(0.64, 0.96, h));
-        float sunDot = max(dot(normalize(vWorldDir), uSunDir), 0.0);
-        col += uSunGlow * pow(sunDot, 28.0) * 0.52;
+        vec3 dir = normalize(vWorldDir);
+        float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.48, 0.68, h));
+        col = mix(col, uZenith, smoothstep(0.66, 0.96, h));
+        float sunDot = max(dot(dir, uSunDir), 0.0);
+        col += uSunGlow * (pow(sunDot, 32.0) * 0.42 + pow(sunDot, 5.0) * 0.11);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
 
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(225, 24, 16), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(235, 28, 18), skyMat);
   skyDome.frustumCulled = false;
 
-  const puffCount = 42;
-  const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+  const puffCount = 56;
+  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
   const puffUniforms = {
-    uCloudTop: { value: new THREE.Color(0xffffff) },
-    uCloudShade: { value: new THREE.Color(0xbfdbfe) },
+    uCloudTop: { value: new THREE.Color(0xfffdf7) },
+    uCloudShade: { value: new THREE.Color(0xb8cfe8) },
   };
   const puffMat = new THREE.ShaderMaterial({
     uniforms: puffUniforms,
@@ -346,9 +440,14 @@ export function createSkyAndClouds(THREE) {
     depthWrite: false,
     vertexShader: `
       varying float vUp;
+      varying float vRim;
       void main() {
-        vUp = clamp(normal.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 wn = normalize(mat3(modelMatrix * instanceMatrix) * normal);
+        vUp = clamp(wn.y * 0.5 + 0.5, 0.0, 1.0);
         vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec3 vDir = normalize(-mvPos.xyz);
+        vec3 vNorm = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        vRim = pow(clamp(1.0 - abs(dot(vNorm, vDir)), 0.0, 1.0), 2.0);
         gl_Position = projectionMatrix * mvPos;
       }
     `,
@@ -356,10 +455,12 @@ export function createSkyAndClouds(THREE) {
       uniform vec3 uCloudTop;
       uniform vec3 uCloudShade;
       varying float vUp;
+      varying float vRim;
       void main() {
-        float stepBand = smoothstep(0.32, 0.68, vUp);
-        vec3 c = mix(uCloudShade, uCloudTop, stepBand);
-        gl_FragColor = vec4(c, 0.92);
+        float softBand = smoothstep(0.26, 0.74, vUp);
+        vec3 c = mix(uCloudShade, uCloudTop, softBand);
+        c = mix(c, uCloudTop * 1.04, vRim * 0.35);
+        gl_FragColor = vec4(c, 0.90);
       }
     `,
   });
@@ -367,19 +468,19 @@ export function createSkyAndClouds(THREE) {
   const clouds = new THREE.InstancedMesh(puffGeo, puffMat, puffCount);
   clouds.frustumCulled = false;
   const dummy = new THREE.Object3D();
-  const clusters = 7;
+  const clusters = 8;
   let idx = 0;
   for (let c = 0; c < clusters; c += 1) {
-    const baseAngle = (c / clusters) * Math.PI * 2 + 0.35;
-    const radius = 128 + (c % 3) * 12;
-    const baseY = 22.0 + (c % 2) * 5.8;
-    for (let p = 0; p < 6 && idx < puffCount; p += 1) {
-      const ang = baseAngle + (p - 2.5) * 0.048;
-      const py = baseY + (p === 2 || p === 3 ? 4.2 : p === 1 || p === 4 ? 1.8 : -0.6);
-      const sx = 9.6 - Math.abs(p - 2.5) * 1.1;
-      const sy = 5.4 + (p === 2 ? 2.2 : 0.6);
+    const baseAngle = (c / clusters) * Math.PI * 2 + 0.22;
+    const radius = 124 + (c % 3) * 11;
+    const baseY = 25.0 + (c % 3) * 4.6;
+    for (let p = 0; p < 7 && idx < puffCount; p += 1) {
+      const ang = baseAngle + (p - 3.0) * 0.042;
+      const py = baseY + (p === 3 ? 4.4 : p === 2 || p === 4 ? 2.4 : p === 1 || p === 5 ? 0.8 : -0.7);
+      const sx = 10.4 - Math.abs(p - 3.0) * 1.15;
+      const sy = 5.2 + (p === 3 ? 2.5 : 0.7);
       dummy.position.set(Math.cos(ang) * radius, py, Math.sin(ang) * radius);
-      dummy.scale.set(sx, sy, sx * 0.75);
+      dummy.scale.set(sx, sy, sx * 0.76);
       dummy.lookAt(0, py, 0);
       dummy.updateMatrix();
       clouds.setMatrixAt(idx, dummy.matrix);
@@ -389,8 +490,7 @@ export function createSkyAndClouds(THREE) {
   clouds.instanceMatrix.needsUpdate = true;
 
   const group = new THREE.Group();
-  group.add(skyDome);
-  group.add(clouds);
+  group.add(skyDome, clouds);
 
   return {
     group,
@@ -398,23 +498,23 @@ export function createSkyAndClouds(THREE) {
     skyUniforms,
     puffUniforms,
     spinClouds(artStyle, nowSec) {
-      clouds.rotation.y = nowSec * 0.008;
+      clouds.rotation.y = nowSec * 0.006;
       clouds.visible = artStyle !== "miniature_pbr";
     },
   };
 }
 
-export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
+export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
   const uniforms = {
     uTime: { value: 0 },
     uRainIntensity: { value: 0 },
-    uDeepColor: { value: new THREE.Color(0x0d8a8a) },
-    uShallowColor: { value: new THREE.Color(0x38bdf8) },
-    uFoamColor: { value: new THREE.Color(0xf0fdfa) },
-    uSkyZenith: { value: new THREE.Color(0x1f6ec4) },
-    uSkyHorizon: { value: new THREE.Color(0xdcf4ff) },
+    uDeepColor: { value: new THREE.Color(0x0b5856) },
+    uShallowColor: { value: new THREE.Color(0x2d9486) },
+    uFoamColor: { value: new THREE.Color(0xf2fbf7) },
+    uSkyZenith: { value: new THREE.Color(0x236bb8) },
+    uSkyHorizon: { value: new THREE.Color(0xf9eed2) },
   };
-  const geo = new THREE.PlaneGeometry(width, depth, Math.max(8, Math.round(width * 0.5)), 4);
+  const geo = new THREE.PlaneGeometry(width, depth, Math.max(16, Math.round(width * 0.8)), 12);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -426,7 +526,7 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
       void main() {
         vUv = uv;
         vec3 p = position;
-        p.z += sin(p.x * 0.55 + uTime * 2.1) * 0.042 + cos(p.y * 1.1 + uTime * 1.6) * 0.025;
+        p.z += sin(p.x * 0.62 + uTime * 1.85) * 0.028 + cos(p.y * 1.25 + uTime * 1.45) * 0.018;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWPos = wp.xyz;
         vViewVec = cameraPosition - wp.xyz;
@@ -444,31 +544,89 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
       varying vec2 vUv;
       varying vec3 vWPos;
       varying vec3 vViewVec;
+
+      vec2 hash22(vec2 p) {
+        p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+        return fract(sin(p) * 43758.5453);
+      }
+
+      float voronoiCausticEdge(vec2 x, float timeShift) {
+        vec2 n = floor(x);
+        vec2 f = fract(x);
+        float d1 = 8.0;
+        float d2 = 8.0;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 g = vec2(float(i), float(j));
+            vec2 o = hash22(n + g);
+            o = 0.5 + 0.38 * sin(timeShift + 6.2831 * o);
+            vec2 r = g + o - f;
+            float d = length(r);
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+            } else if (d < d2) {
+              d2 = d;
+            }
+          }
+        }
+        return exp(-max(0.0, d2 - d1) * 9.2);
+      }
+
+      float pebbleRelief(vec2 xz) {
+        vec2 p = xz * 2.8;
+        vec2 cell = floor(p);
+        vec2 f = fract(p) - 0.5;
+        vec2 h = hash22(cell);
+        vec2 off = (h - 0.5) * 0.36;
+        float r = length((f - off) * vec2(1.0, 1.25));
+        float dome = clamp(1.0 - r * 2.35, 0.0, 1.0);
+        return dome * dome * (0.65 + 0.35 * h.x);
+      }
+
       void main() {
-        float bankDist = abs(vUv.y - 0.5) * 2.0;
-        vec3 base = mix(uDeepColor, uShallowColor, smoothstep(0.12, 0.92, bankDist));
-        float waveNx = cos(vWPos.x * 1.85 - uTime * 2.4) * 0.09;
-        float waveNz = sin(vWPos.z * 2.2 + uTime * 1.9) * 0.08;
-        vec3 wNorm = normalize(vec3(waveNx, 1.0, waveNz));
+        float bankDist = clamp(abs(vWPos.z) / 4.25, 0.0, 1.0);
+        float shallowFactor = smoothstep(0.32, 0.98, bankDist);
+        float depthMeters = mix(2.15, 0.22, shallowFactor);
+
+        // 多分量细微波面法线与真实 Schlick 菲涅尔反射
+        float wx1 = cos(vWPos.x * 1.65 - uTime * 1.95 + sin(vWPos.z * 1.4)) * 0.055;
+        float wz1 = sin(vWPos.z * 2.05 + uTime * 1.55 + cos(vWPos.x * 1.2)) * 0.052;
+        float wx2 = cos(vWPos.x * 3.8 + vWPos.z * 2.9 + uTime * 2.6) * 0.026;
+        vec3 wNorm = normalize(vec3(wx1 + wx2, 1.0, wz1 - wx2 * 0.7));
         vec3 viewDir = normalize(vViewVec);
-        float fresnel = 0.06 + 0.94 * pow(clamp(1.0 - max(dot(wNorm, viewDir), 0.0), 0.0, 1.0), 3.6);
-        vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, clamp(viewDir.y * 0.8 + 0.25, 0.0, 1.0));
-        base = mix(base, skyRefl, fresnel * 0.48);
+        float fresnel = 0.03 + 0.97 * pow(clamp(1.0 - max(dot(wNorm, viewDir), 0.0), 0.0, 1.0), 4.2);
 
-        float ripple = sin(vWPos.x * 1.7 - uTime * 2.6 + sin(vWPos.z * 2.2 + uTime)) * 0.5 + 0.5;
-        float celBand = step(0.74, ripple);
-        base = mix(base, uShallowColor * 1.22, celBand * 0.30);
+        // 浅滩河床鹅卵石底色 + 双尺度 Voronoi 水下金色阳光焦散网
+        vec2 refractXz = vWPos.xz + wNorm.xz * (0.24 * depthMeters);
+        float peb = pebbleRelief(refractXz);
+        float pebFine = pebbleRelief(refractXz * 1.9 + vec2(3.7, 1.9));
+        vec3 pebbleAlbedo = mix(vec3(0.32, 0.34, 0.24), vec3(0.68, 0.62, 0.48), peb * 0.68 + pebFine * 0.32);
 
-        vec3 sunDir = normalize(vec3(-0.45, 0.62, 0.48));
+        float caustA = voronoiCausticEdge(refractXz * 1.28 + vec2(uTime * 0.16, -uTime * 0.11), uTime * 0.95);
+        float caustB = voronoiCausticEdge(refractXz * 2.15 - vec2(uTime * 0.12, uTime * 0.14), uTime * 1.25);
+        float caustics = clamp(caustA * 0.68 + caustB * 0.52, 0.0, 1.25) * (1.0 - uRainIntensity * 0.65);
+
+        // 石拱桥洞下水体自然投阴遮蔽
+        float underBridgeShadow = (1.0 - smoothstep(3.6, 5.4, abs(vWPos.x))) * 0.52;
+        caustics *= (1.0 - underBridgeShadow * 0.75);
+
+        vec3 bedLit = pebbleAlbedo + vec3(1.0, 0.92, 0.58) * (caustics * (0.38 + 0.62 * shallowFactor));
+        vec3 beerTrans = exp(-depthMeters * vec3(1.52, 0.38, 0.44));
+        vec3 volumeWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.72);
+        vec3 subSurface = mix(volumeWater, bedLit, beerTrans * (0.42 + 0.54 * shallowFactor));
+        subSurface += vec3(0.85, 0.92, 0.66) * (caustics * 0.22 * (1.0 - shallowFactor * 0.4));
+        subSurface *= (1.0 - underBridgeShadow * 0.42);
+
+        vec3 skyRefl = mix(uSkyHorizon * 0.92, uSkyZenith, clamp(viewDir.y * 0.75 + 0.28, 0.0, 1.0));
+        vec3 col = mix(subSurface, skyRefl, clamp(fresnel * 0.56, 0.0, 0.68));
+
+        vec3 sunDir = normalize(vec3(-0.46, 0.64, 0.48));
         vec3 halfDir = normalize(sunDir + viewDir);
-        float specGlitter = pow(max(dot(wNorm, halfDir), 0.0), 76.0) * (1.0 - uRainIntensity * 0.65);
-        float sunBand = exp(-pow((vWPos.x + sin(vWPos.z * 1.6 + uTime * 1.4) * 1.1) * 0.14, 2.0));
-        base += vec3(1.0, 0.95, 0.76) * (sunBand * (0.12 + 0.10 * ripple) + specGlitter * 1.35) * (1.0 - uRainIntensity * 0.6);
+        float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 96.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
+        col += vec3(1.0, 0.96, 0.80) * (specGlint * 1.15);
 
-        float foamWave = bankDist + sin(vWPos.x * 2.4 + uTime * 3.0) * 0.045;
-        float foam = step(0.84, foamWave);
-        float sparkle = step(0.968, sin(vWPos.x * 5.3 + uTime * 3.8) * cos(vWPos.z * 6.1 - uTime * 2.9)) * (1.0 - uRainIntensity * 0.82);
-
+        float shoreFoam = smoothstep(0.90, 0.99, bankDist + sin(vWPos.x * 2.6 + uTime * 2.2) * 0.025) * 0.42;
         float rainRing = 0.0;
         if (uRainIntensity > 0.01) {
           for (int layer = 0; layer < 2; layer++) {
@@ -481,14 +639,13 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 6.2) {
             float life = fract(uTime * (1.15 + fl * 0.28) + h);
             float rad = life * 0.44;
             float d = length(cellUv - jitter);
-            float rOuter = (1.0 - smoothstep(0.0, 0.038, abs(d - rad))) * (1.0 - life);
-            float rInner = (1.0 - smoothstep(0.0, 0.028, abs(d - rad * 0.56))) * (1.0 - life) * 0.68;
-            rainRing += rOuter + rInner;
+            rainRing += (1.0 - smoothstep(0.0, 0.036, abs(d - rad))) * (1.0 - life);
           }
         }
-        float whiteMix = clamp(foam * 0.88 + sparkle * 1.15 + rainRing * uRainIntensity * 0.92, 0.0, 1.25);
-        vec3 finalCol = mix(base, uFoamColor * 1.15, clamp(whiteMix, 0.0, 1.0));
-        gl_FragColor = vec4(finalCol, 0.92);
+        float foamMix = clamp(shoreFoam + rainRing * uRainIntensity * 0.85, 0.0, 0.92);
+        vec3 finalCol = mix(col, uFoamColor, foamMix);
+        float alpha = mix(0.95, 0.80, shallowFactor * 0.75);
+        gl_FragColor = vec4(finalCol, alpha);
       }
     `,
   });
@@ -635,7 +792,7 @@ export class WindSpiritOrbsManager {
           new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
         );
         groundRing.rotation.x = -Math.PI / 2;
-        groundRing.position.set(sp.x, 0.04, sp.z);
+        groundRing.position.set(sp.x, 0.06, sp.z);
         this.parentGroup.add(groundRing);
 
         this.parentGroup.add(root);
@@ -663,6 +820,13 @@ export class WindSpiritOrbsManager {
         entry.root.visible = false;
         entry.groundRing.visible = false;
       }
+    }
+  }
+
+  setDiagnosticCleanMode(clean) {
+    for (const entry of this.nodes.values()) {
+      entry.root.visible = !clean;
+      entry.groundRing.visible = !clean && !entry.collected;
     }
   }
 

@@ -164,15 +164,13 @@ export function createTownscapeInfrastructure({
   const dummy = new THREE.Object3D();
 
   function buildRoadsAndPlazas() {
-    const roadInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 0.08, 1),
-      pavingMaterial,
-      ROAD_SEGMENTS.length,
-    );
+    const roadGeo = new THREE.PlaneGeometry(1, 1);
+    roadGeo.rotateX(-Math.PI / 2);
+    const roadInst = new THREE.InstancedMesh(roadGeo, pavingMaterial, ROAD_SEGMENTS.length);
     roadInst.receiveShadow = !isMobile;
     roadInst.userData = { walkableGround: true };
     ROAD_SEGMENTS.forEach((seg, i) => {
-      dummy.position.set(seg.x, 0.012, seg.z);
+      dummy.position.set(seg.x, 0.026, seg.z);
       dummy.rotation.set(0, seg.yaw || 0, 0);
       dummy.scale.set(seg.w, 1, seg.len);
       dummy.updateMatrix();
@@ -183,12 +181,12 @@ export function createTownscapeInfrastructure({
     root.add(roadInst);
 
     const curbInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 0.16, 1),
+      new THREE.BoxGeometry(1, 0.14, 1),
       stoneMaterial,
       CURB_SEGMENTS.length,
     );
     CURB_SEGMENTS.forEach(([cx, cz, cw, cl, cyaw], i) => {
-      dummy.position.set(cx, 0.06, cz);
+      dummy.position.set(cx, 0.07, cz);
       dummy.rotation.set(0, cyaw || 0, 0);
       dummy.scale.set(cw, 1, cl);
       dummy.updateMatrix();
@@ -197,33 +195,37 @@ export function createTownscapeInfrastructure({
     curbInst.instanceMatrix.needsUpdate = true;
     root.add(curbInst);
 
-    const octGeo = new THREE.CylinderGeometry(1, 1.03, 0.09, 24);
-    const rimGeo = new THREE.CylinderGeometry(1.05, 1.08, 0.06, 24);
+    const octGeo = new THREE.CircleGeometry(1.02, 8);
+    octGeo.rotateX(-Math.PI / 2);
+    octGeo.rotateY(Math.PI / 8);
+    const rimGeo = new THREE.RingGeometry(0.98, 1.07, 8);
+    rimGeo.rotateX(-Math.PI / 2);
+    rimGeo.rotateY(Math.PI / 8);
     const plazaInst = new THREE.InstancedMesh(octGeo, pavingMaterial, PLAZA_DISCS.length);
-    const rimInst = new THREE.InstancedMesh(rimGeo, stoneMaterial, PLAZA_DISCS.length);
+    const rimInst = new THREE.InstancedMesh(rimGeo, slateRoofMat, PLAZA_DISCS.length);
     plazaInst.receiveShadow = !isMobile;
     plazaInst.userData = { walkableGround: true };
     PLAZA_DISCS.forEach((pl, i) => {
-      dummy.position.set(pl.x, 0.018, pl.z);
+      dummy.position.set(pl.x, 0.042, pl.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(pl.r, 1, pl.r);
       dummy.updateMatrix();
       plazaInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(pl.x, 0.004, pl.z);
+      dummy.position.set(pl.x, 0.036, pl.z);
       dummy.updateMatrix();
       rimInst.setMatrixAt(i, dummy.matrix);
     });
     plazaInst.instanceMatrix.needsUpdate = true;
     rimInst.instanceMatrix.needsUpdate = true;
     walkableMeshes.push(plazaInst);
-    root.add(plazaInst, rimInst);
+    root.add(rimInst, plazaInst);
 
     const compassMedallion = new THREE.Mesh(
-      new THREE.RingGeometry(2.1, 2.65, 32),
+      new THREE.RingGeometry(2.05, 2.52, 32),
       goldTrimMat,
     );
     compassMedallion.rotation.x = -Math.PI / 2;
-    compassMedallion.position.set(0, 0.068, 18.0);
+    compassMedallion.position.set(0, 0.062, 18.0);
     root.add(compassMedallion);
 
     // 水井广场可跳上喷泉石阶 (-5.2, 18.4, r = 2.22, topY = 0.52)
@@ -380,10 +382,8 @@ export function createTownscapeInfrastructure({
     walkableMeshes.push(navBridgeInst);
     root.add(navBridgeInst);
 
-    // 三桥两侧实体石/木护栏视觉模型（与 world-colliders.ts 桥栏碰撞体 1:1 对应）
+    // 东西木廊桥两侧护栏（中央雾桥由 scene3d-scenic.js 精雕拱背宝瓶石栏呈现）
     const railSpecs = [
-      [-4.65, 0.56, 0, 0.44, 0.58, 8.3],
-      [4.65, 0.56, 0, 0.44, 0.58, 8.3],
       [25.55, 0.44, 0, 0.36, 0.52, 8.3],
       [30.45, 0.44, 0, 0.36, 0.52, 8.3],
       [-34.45, 0.44, 0, 0.36, 0.52, 8.3],

@@ -1,10 +1,9 @@
 /**
- * 言灵大陆 · WebGL2 原生多重采样 (MSAA) 半分辨率高光辉光 (Dual-Kawase Bloom) 与 ACES 电影色调后处理 (`web-shell/scene3d-post.js`)
+ * 言灵大陆 · WebGL2 原生多重采样 (MSAA)、半分辨率柔膝辉光、CAS 微对比度锐化与 AgX 保色胶片色调后处理 (`web-shell/scene3d-post.js`)
  *
- * V3.0 零外部依赖超轻量后处理管线：
- * 1. 主离屏缓冲启用 WebGL2 硬件多重采样 (`samples = 4/2`) + `HalfFloatType`，100% 保留原生 Retina 抗锯齿锐度；
- * 2. 半分辨率膝部阈值高光提取 + 双迭代 Kawase 柔光晕染，仅为灯笼、暖窗、语灵光球、祭坛水晶与剑气火花赋予自然空气溢光；
- * 3. 单全屏大三角形 (`[-1,-1, 3,-1, -1,3]`) 终极合成 ACES Filmic 色调映射、柔和暗角与精确 sRGB 输出，Eco 模式自动零开销直出。
+ * V6.2 去塑料化光学升级：
+ * 1. 以保色性远优于 ACES 的 **AgX Filmic Tone Mapping** 取代传统 ACES，根治暖黄火光与草木在高光处偏橙绿塑料荧光的问题；
+ * 2. 新增 5-tap 自适应微对比度增强 (`uSharpness = 0.15`) 与极细微胶片防色带抖动，清晰呈现青石苔缝、木纹与柳叶细节。
  */
 
 const FULLSCREEN_VERT = `
@@ -62,18 +61,48 @@ const KAWASE_BLUR_FRAG = `
 const COMPOSITE_FRAG = `
   uniform sampler2D uSceneTex;
   uniform sampler2D uBloomTex;
+  uniform vec2 uTexelSize;
   uniform float uBloomStrength;
   uniform float uExposure;
   uniform float uVignette;
+  uniform float uSharpness;
   varying vec2 vUv;
 
-  vec3 acesFilmic(vec3 x) {
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+  vec3 agxDefaultContrastApprox(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return 15.5 * x4 * x2
+      - 40.14 * x4 * x
+      + 31.96 * x4
+      - 6.868 * x2 * x
+      + 0.4298 * x2
+      + 0.1191 * x
+      - 0.00232;
+  }
+
+  vec3 agxToneMap(vec3 val) {
+    const mat3 agxIn = mat3(
+      0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+      0.0784335999999992, 0.878468636469772, 0.0784336,
+      0.0792237451477643, 0.0791661274605434, 0.879142973793104
+    );
+    const mat3 agxOut = mat3(
+      1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+      -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+      -0.0990297440797205, -0.0989611768448433, 1.15107367264116
+    );
+    const float minEv = -12.47393;
+    const float maxEv = 4.026069;
+
+    val = agxIn * max(val, vec3(1e-6));
+    val = clamp(log2(val), minEv, maxEv);
+    val = (val - minEv) / (maxEv - minEv);
+    val = agxDefaultContrastApprox(val);
+    val = agxOut * val;
+    val = clamp(pow(max(val, vec3(0.0)), vec3(2.2)), 0.0, 1.0);
+
+    float luma = dot(val, vec3(0.2126, 0.7152, 0.0722));
+    return clamp(mix(vec3(luma), val, 1.08), 0.0, 1.0);
   }
 
   vec3 linearToSrgbExact(vec3 lin) {
@@ -83,17 +112,29 @@ const COMPOSITE_FRAG = `
   }
 
   void main() {
-    vec3 sceneLinear = texture2D(uSceneTex, vUv).rgb;
+    vec3 c = texture2D(uSceneTex, vUv).rgb;
+    if (uSharpness > 0.01) {
+      vec3 n = texture2D(uSceneTex, vUv + vec2(0.0, uTexelSize.y)).rgb;
+      vec3 s = texture2D(uSceneTex, vUv - vec2(0.0, uTexelSize.y)).rgb;
+      vec3 e = texture2D(uSceneTex, vUv + vec2(uTexelSize.x, 0.0)).rgb;
+      vec3 w = texture2D(uSceneTex, vUv - vec2(uTexelSize.x, 0.0)).rgb;
+      vec3 minN = min(c, min(min(n, s), min(e, w)));
+      vec3 maxN = max(c, max(max(n, s), max(e, w)));
+      vec3 detail = c - (n + s + e + w) * 0.25;
+      c = clamp(c + detail * uSharpness, minN * 0.94, maxN * 1.06);
+    }
+
     vec3 bloomLinear = texture2D(uBloomTex, vUv).rgb;
-    vec3 hdr = sceneLinear + bloomLinear * uBloomStrength;
+    vec3 hdr = c + bloomLinear * uBloomStrength;
 
     vec2 centered = vUv - 0.5;
     float distSq = dot(centered, centered);
-    float vig = 1.0 - clamp(distSq * uVignette * 1.85, 0.0, 0.28);
+    float vig = 1.0 - clamp(distSq * uVignette * 1.65, 0.0, 0.24);
     hdr *= vig;
 
-    vec3 mapped = acesFilmic(hdr * uExposure);
-    gl_FragColor = vec4(linearToSrgbExact(mapped), 1.0);
+    vec3 mapped = agxToneMap(hdr * uExposure);
+    float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    gl_FragColor = vec4(clamp(linearToSrgbExact(mapped) + dither, 0.0, 1.0), 1.0);
   }
 `;
 
@@ -143,8 +184,8 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
     uniforms: {
       uSource: { value: null },
       uTexelSize: { value: new THREE.Vector2(1 / 512, 1 / 512) },
-      uThreshold: { value: 0.9 },
-      uKnee: { value: 0.28 },
+      uThreshold: { value: 0.94 },
+      uKnee: { value: 0.30 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: THRESHOLD_DOWNSAMPLE_FRAG,
@@ -170,9 +211,11 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
     uniforms: {
       uSceneTex: { value: null },
       uBloomTex: { value: null },
-      uBloomStrength: { value: 0.34 },
-      uExposure: { value: 1.08 },
-      uVignette: { value: 0.12 },
+      uTexelSize: { value: new THREE.Vector2(1 / 1376, 1 / 768) },
+      uBloomStrength: { value: 0.24 },
+      uExposure: { value: 1.04 },
+      uVignette: { value: 0.08 },
+      uSharpness: { value: isMobile ? 0.10 : 0.16 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: COMPOSITE_FRAG,
@@ -215,6 +258,7 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
     }
     thresholdMat.uniforms.uTexelSize.value.set(1 / pw, 1 / ph);
     kawaseMat.uniforms.uTexelSize.value.set(1 / bw, 1 / bh);
+    compositeMat.uniforms.uTexelSize.value.set(1 / pw, 1 / ph);
   }
 
   return {
@@ -230,7 +274,7 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
     render(
       scene,
       camera,
-      { enabled = true, bloomStrength = 0.34, threshold = 0.9, exposure = 1.08, vignette = 0.12 } = {},
+      { enabled = true, bloomStrength = 0.24, threshold = 0.94, exposure = 1.04, vignette = 0.08 } = {},
     ) {
       if (!enabled || !sceneRt || bloomStrength <= 0.01) {
         renderer.setRenderTarget(null);

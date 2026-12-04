@@ -317,6 +317,7 @@ for (const sf of [
   "scene3d-actors.js",
   "scene3d-materials.js",
   "scene3d-stylized.js",
+  "scene3d-scenic.js",
   "scene3d-townscape.js",
   "scene3d-chunks.js",
   "scene3d-lively.js",

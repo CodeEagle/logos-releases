@@ -105,15 +105,15 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       hemiSky: 0x60a5fa,
       hemiGround: isSnow ? 0x334155 : 0x17253b,
       hemiIntensity: 0.68,
-      toonSun: 0xbae6fd,
-      toonShadow: 0x243861,
-      toonRim: 0x7dd3fc,
-      stylizedMix: 0.92,
-      saturation: 1.18,
-      waterDeep: 0x09354a,
-      waterShallow: 0x1b6582,
-      grassTip: isSnow ? 0xe2e8f0 : 0x34d399,
-      grassBase: isSnow ? 0x64748b : 0x0d3b38,
+      toonSun: 0xcbd5e1,
+      toonShadow: 0x1e2c4a,
+      toonRim: 0x93c5fd,
+      stylizedMix: 0.56,
+      saturation: 1.02,
+      waterDeep: 0x082a3b,
+      waterShallow: 0x18566e,
+      grassTip: isSnow ? 0xe2e8f0 : 0x4d8b6f,
+      grassBase: isSnow ? 0x64748b : 0x14332b,
     };
   }
 
@@ -128,18 +128,18 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       mistHex: 0xe2e8f0,
       fogDensity: 0.0115,
       sunHex: 0xfff8eb,
-      sunIntensity: 1.95,
-      hemiSky: 0xe0f2fe,
-      hemiGround: 0x94a3b8,
-      hemiIntensity: 1.08,
+      sunIntensity: 2.05,
+      hemiSky: 0xdbeafe,
+      hemiGround: 0x64748b,
+      hemiIntensity: 0.78,
       toonSun: 0xf8fafc,
-      toonShadow: 0x64748b,
+      toonShadow: 0x5b6b82,
       toonRim: 0xe0f2fe,
-      stylizedMix: 0.92,
-      saturation: 1.08,
-      waterDeep: 0x155e75,
-      waterShallow: 0x7dd3fc,
-      grassTip: 0xf8fafc,
+      stylizedMix: 0.52,
+      saturation: 0.98,
+      waterDeep: 0x134e63,
+      waterShallow: 0x5da9c4,
+      grassTip: 0xf1f5f9,
       grassBase: 0x64748b,
     };
   }
@@ -147,27 +147,27 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
   if (artStyle === "twilight_anime" || eco.isDusk) {
     return {
       ...eco,
-      skyZenith: isStorm ? 0x27264f : 0x2d2463,
-      skyMid: isStorm ? 0x7c4b78 : 0xb84a7c,
-      skyHorizon: isStorm ? 0xe09f67 : 0xffbe76,
+      skyZenith: isStorm ? 0x27264f : 0x2c2458,
+      skyMid: isStorm ? 0x7c4b78 : 0xa84d74,
+      skyHorizon: isStorm ? 0xd99b66 : 0xf6b26b,
       cloudTop: 0xffe4c4,
-      cloudShade: 0x7c5295,
-      mistHex: isStorm ? 0xc08c7e : 0xfdba74,
-      fogDensity: isFog ? 0.0135 : isStorm ? 0.0078 : 0.0026,
+      cloudShade: 0x6d4c82,
+      mistHex: isStorm ? 0xb8897b : 0xf4bd82,
+      fogDensity: isFog ? 0.0135 : isStorm ? 0.0078 : 0.0024,
       sunHex: 0xffbe76,
-      sunIntensity: isStorm ? 1.55 : 2.32,
-      hemiSky: 0xf9a8d4,
-      hemiGround: 0x4c1d95,
-      hemiIntensity: 0.92,
-      toonSun: 0xffcf91,
-      toonShadow: 0x57418a,
-      toonRim: 0x67e8f9,
-      stylizedMix: 0.9,
-      saturation: 1.26,
-      waterDeep: 0x1e4e79,
-      waterShallow: isStorm ? 0x60a5fa : 0xf59e0b,
-      grassTip: 0xfbbf24,
-      grassBase: 0x166534,
+      sunIntensity: isStorm ? 1.65 : 2.55,
+      hemiSky: 0xfbcfe8,
+      hemiGround: 0x43302b,
+      hemiIntensity: 0.68,
+      toonSun: 0xffcfa0,
+      toonShadow: 0x4e3f6e,
+      toonRim: 0xfde68a,
+      stylizedMix: 0.56,
+      saturation: 1.06,
+      waterDeep: 0x193f5e,
+      waterShallow: isStorm ? 0x5288b5 : 0xd98a3c,
+      grassTip: 0xd9a441,
+      grassBase: 0x284b2a,
     };
   }
 
@@ -182,45 +182,45 @@ function resolveAtmospherePreset(artStyle, hour, weather) {
       mistHex: 0x94a3b8,
       fogDensity: weather === "thunder" ? 0.014 : 0.011,
       sunHex: 0xe2e8f0,
-      sunIntensity: weather === "thunder" ? 1.25 : 1.58,
+      sunIntensity: weather === "thunder" ? 1.35 : 1.72,
       hemiSky: 0x93c5fd,
       hemiGround: 0x334155,
-      hemiIntensity: 0.95,
+      hemiIntensity: 0.72,
       toonSun: 0xe2e8f0,
-      toonShadow: 0x475569,
-      toonRim: 0xbae6fd,
-      stylizedMix: 0.92,
-      saturation: 1.12,
-      waterDeep: 0x134e5e,
-      waterShallow: 0x38bdf8,
-      grassTip: 0x86efac,
-      grassBase: 0x14532d,
+      toonShadow: 0x415166,
+      toonRim: 0xcbd5e1,
+      stylizedMix: 0.54,
+      saturation: 1.0,
+      waterDeep: 0x10404d,
+      waterShallow: 0x367d94,
+      grassTip: 0x6ca870,
+      grassBase: 0x1e4628,
     };
   }
 
   return {
     ...eco,
-    skyZenith: isFog ? 0x5b86a8 : 0x1d72c9,
-    skyMid: isFog ? 0x9ec1d9 : 0x6ec9f7,
-    skyHorizon: isFog ? 0xe2edf5 : 0xfef5d4,
-    cloudTop: isFog ? 0xf8fafc : 0xffffff,
-    cloudShade: isFog ? 0xcbd5e1 : 0xbfdbfe,
-    mistHex: isFog ? 0xcbd5e1 : 0xdcf4ff,
+    skyZenith: isFog ? 0x5b86a8 : 0x236bb8,
+    skyMid: isFog ? 0x9ec1d9 : 0x72c2eb,
+    skyHorizon: isFog ? 0xe2edf5 : 0xf9eed2,
+    cloudTop: isFog ? 0xf8fafc : 0xfffdf7,
+    cloudShade: isFog ? 0xcbd5e1 : 0xb8cfe8,
+    mistHex: isFog ? 0xcbd5e1 : 0xdcecf5,
     fogDensity: isFog ? 0.0145 : 0.0018,
-    sunHex: 0xfffbeb,
-    sunIntensity: 2.48,
-    hemiSky: 0xbae6fd,
-    hemiGround: 0x4d7c4f,
-    hemiIntensity: 1.12,
-    toonSun: 0xfff7df,
-    toonShadow: 0x607db3,
-    toonRim: 0xbef5d0,
-    stylizedMix: 0.93,
-    saturation: 1.24,
-    waterDeep: 0x0d8a8a,
-    waterShallow: 0x38d9d6,
-    grassTip: 0xa3e635,
-    grassBase: 0x15803d,
+    sunHex: 0xfff4d6,
+    sunIntensity: 2.75,
+    hemiSky: 0xc8e4fa,
+    hemiGround: 0x524c3a,
+    hemiIntensity: 0.74,
+    toonSun: 0xfff5dc,
+    toonShadow: 0x52658a,
+    toonRim: 0xfef3c7,
+    stylizedMix: 0.54,
+    saturation: 1.04,
+    waterDeep: 0x0c5963,
+    waterShallow: 0x2b8f94,
+    grassTip: 0x8cb84b,
+    grassBase: 0x2b5929,
   };
 }
 
@@ -323,6 +323,9 @@ export class SharedWarmWindowKit {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
       side: THREE.DoubleSide,
       blending: THREE.NormalBlending,
       vertexShader: `
@@ -346,11 +349,11 @@ export class SharedWarmWindowKit {
         varying vec2 vUv;
         varying float vPhase;
         void main() {
-          if (uWindowGlow < 0.01) discard;
+          if (uWindowGlow < 0.04) discard;
           vec4 tex = texture2D(uPaneMap, vUv);
-          float candle = 0.93 + 0.07 * sin(uTime * 3.6 + vPhase);
-          vec3 warmCol = tex.rgb * candle * (0.85 + uWindowGlow * 0.45);
-          gl_FragColor = vec4(warmCol, tex.a * uWindowGlow);
+          float candle = 0.94 + 0.06 * sin(uTime * 3.2 + vPhase);
+          vec3 warmCol = tex.rgb * candle * (0.88 + uWindowGlow * 0.42);
+          gl_FragColor = vec4(warmCol, tex.a * uWindowGlow * 0.92);
         }
       `,
     });
@@ -372,22 +375,20 @@ export class SharedWarmWindowKit {
     c.width = 64;
     c.height = 64;
     const ctx = c.getContext("2d");
-    const g = ctx.createRadialGradient(32, 28, 4, 32, 32, 36);
-    g.addColorStop(0, "#fffef0");
-    g.addColorStop(0.45, "#ffd166");
-    g.addColorStop(1, "#f59e0b");
+    const g = ctx.createRadialGradient(32, 28, 4, 32, 32, 30);
+    g.addColorStop(0, "rgba(255, 252, 232, 0.98)");
+    g.addColorStop(0.55, "rgba(255, 204, 102, 0.88)");
+    g.addColorStop(1, "rgba(245, 158, 11, 0.0)");
     ctx.fillStyle = g;
-    ctx.fillRect(4, 4, 56, 56);
+    ctx.fillRect(2, 2, 60, 60);
 
-    ctx.strokeStyle = "#3b2314";
-    ctx.lineWidth = 5;
-    ctx.strokeRect(3, 3, 58, 58);
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(92, 54, 28, 0.45)";
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(32, 4);
-    ctx.lineTo(32, 60);
-    ctx.moveTo(4, 32);
-    ctx.lineTo(60, 32);
+    ctx.moveTo(32, 8);
+    ctx.lineTo(32, 56);
+    ctx.moveTo(8, 32);
+    ctx.lineTo(56, 32);
     ctx.stroke();
 
     const tex = new THREE.CanvasTexture(c);

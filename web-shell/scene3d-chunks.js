@@ -487,18 +487,25 @@ export class ChunkedWorldStreamer {
       ? new THREE.MeshBasicMaterial({
           map: contactShadowTex,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.68,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -4,
         })
       : null;
+    this.activeGlbLoads = 0;
+    this.pendingGlbQueue = [];
+    this.focusX = 0;
+    this.focusZ = 18.0;
 
-    this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE, CANAL_HALF_W * 2 + 0.3);
-    this.sharedGrassGeo = new THREE.ConeGeometry(0.15, 0.66, 3);
-    this.sharedGrassGeo.translate(0, 0.33, 0);
+    this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.32);
+    this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
+    this.sharedGrassGeo.translate(0, 0.29, 0);
     this.grassUniforms = {
       uTime: { value: 0 },
-      uTipColor: { value: new THREE.Color(0xa3e635) },
-      uBaseColor: { value: new THREE.Color(0x2f7d32) },
+      uTipColor: { value: new THREE.Color(0x8cb84b) },
+      uBaseColor: { value: new THREE.Color(0x2b5929) },
     };
     this.sharedGrassMat = new THREE.ShaderMaterial({
       uniforms: this.grassUniforms,
@@ -507,12 +514,12 @@ export class ChunkedWorldStreamer {
         varying float vH;
         varying float vSeed;
         void main() {
-          vH = clamp(position.y / 0.66, 0.0, 1.0);
+          vH = clamp(position.y / 0.58, 0.0, 1.0);
           vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           vSeed = fract(sin(wb.x * 12.9898 + wb.z * 78.233) * 43758.5453);
           vec3 p = position;
-          p.x += sin(uTime * 2.4 + wb.x * 0.35 + wb.z * 0.28) * 0.16 * vH * vH;
-          p.z += cos(uTime * 1.9 + wb.z * 0.31) * 0.06 * vH * vH;
+          p.x += sin(uTime * 2.1 + wb.x * 0.35 + wb.z * 0.28) * 0.14 * vH * vH;
+          p.z += cos(uTime * 1.7 + wb.z * 0.31) * 0.05 * vH * vH;
           gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
         }
       `,
@@ -523,10 +530,10 @@ export class ChunkedWorldStreamer {
         varying float vSeed;
         void main() {
           vec3 tip = uTipColor;
-          if (vSeed > 0.80) {
-            tip = mix(tip, vec3(1.0, 0.94, 0.46), smoothstep(0.65, 0.98, vH));
-          } else if (vSeed > 0.68) {
-            tip = mix(tip, vec3(0.98, 0.78, 0.90), smoothstep(0.68, 0.98, vH));
+          if (vSeed > 0.82) {
+            tip = mix(tip, vec3(0.96, 0.86, 0.42), smoothstep(0.65, 0.98, vH));
+          } else if (vSeed > 0.70) {
+            tip = mix(tip, vec3(0.72, 0.84, 0.96), smoothstep(0.68, 0.98, vH));
           }
           gl_FragColor = vec4(mix(uBaseColor, tip, vH), 1.0);
         }
@@ -557,6 +564,7 @@ export class ChunkedWorldStreamer {
           queued: false,
           glbPopulated: false,
           glbLoading: false,
+          glbPromise: null,
           fade: 0,
           group: null,
           grassMesh: null,
@@ -570,6 +578,8 @@ export class ChunkedWorldStreamer {
   }
 
   syncActiveWindow(activeKeys, playerX = 0, playerZ = 18.0, visibleRadius = 15.5) {
+    this.focusX = playerX;
+    this.focusZ = playerZ;
     let desiredSet = null;
     if (!this.isMobile && Array.isArray(activeKeys) && activeKeys.length > 0) {
       desiredSet = new Set(activeKeys);
@@ -590,6 +600,11 @@ export class ChunkedWorldStreamer {
         this.buildQueue.push(entry);
       }
     }
+    if (this.buildQueue.length > 1) {
+      this.buildQueue.sort(
+        (a, b) => distToChunkBox(playerX, playerZ, a.cx, a.cz) - distToChunkBox(playerX, playerZ, b.cx, b.cz),
+      );
+    }
   }
 
   _buildChunkBaseGeometry(entry) {
@@ -602,24 +617,33 @@ export class ChunkedWorldStreamer {
     if (crossesCanal) {
       const landDepth = CHUNK_SIZE - CANAL_HALF_W;
       const landZ = entry.cz === 0 ? CANAL_HALF_W + landDepth * 0.5 : -(CANAL_HALF_W + landDepth * 0.5);
-      const bank = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, landDepth), this.bankMaterial);
-      bank.position.set(cx, -0.4, landZ);
+      const bankGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, landDepth + 0.08);
+      bankGeo.rotateX(-Math.PI / 2);
+      const bank = new THREE.Mesh(bankGeo, this.bankMaterial);
+      bank.position.set(cx, 0, landZ);
       bank.receiveShadow = !this.isMobile;
       bank.userData = { walkableGround: true };
       entry.groundMeshes.push(bank);
       group.add(bank);
 
+      const canalWall = new THREE.Mesh(
+        new THREE.BoxGeometry(CHUNK_SIZE + 0.06, 0.72, 0.24),
+        this.stoneMaterial,
+      );
+      canalWall.position.set(cx, -0.36, entry.cz === 0 ? CANAL_HALF_W : -CANAL_HALF_W);
+      group.add(canalWall);
+
       if (entry.cz === 0) {
         const bed = new THREE.Mesh(
-          new THREE.PlaneGeometry(CHUNK_SIZE, CANAL_HALF_W * 2 + 0.4),
-          new THREE.MeshBasicMaterial({ color: 0x0b4248 }),
+          new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.4),
+          new THREE.MeshBasicMaterial({ color: 0x0d3d3b }),
         );
         bed.rotation.x = -Math.PI / 2;
         bed.position.set(cx, -0.78, 0);
         group.add(bed);
 
         const waterSlice = new THREE.Mesh(
-          new THREE.PlaneGeometry(CHUNK_SIZE, CANAL_HALF_W * 2 + 0.25, 10, 4),
+          new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12),
           this.waterProto.mesh.material,
         );
         waterSlice.rotation.x = -Math.PI / 2;
@@ -627,8 +651,10 @@ export class ChunkedWorldStreamer {
         group.add(waterSlice);
       }
     } else {
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(CHUNK_SIZE, 0.8, CHUNK_SIZE), this.bankMaterial);
-      tile.position.set(cx, -0.4, cz);
+      const tileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
+      tileGeo.rotateX(-Math.PI / 2);
+      const tile = new THREE.Mesh(tileGeo, this.bankMaterial);
+      tile.position.set(cx, 0, cz);
       tile.receiveShadow = !this.isMobile;
       tile.userData = { walkableGround: true };
       entry.groundMeshes.push(tile);
@@ -692,7 +718,7 @@ export class ChunkedWorldStreamer {
       if (aoSpots.length > 0) {
         const aoInst = new THREE.InstancedMesh(this.shadowDiscGeo, this.shadowDiscMat, aoSpots.length);
         aoSpots.forEach(([sx, sz, sr], idx) => {
-          dummy.position.set(sx, 0.016, sz);
+          dummy.position.set(sx, 0.056, sz);
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(sr, 1, sr);
           dummy.updateMatrix();
@@ -732,14 +758,19 @@ export class ChunkedWorldStreamer {
     });
   }
 
-  _ensureChunkGlbAssets(entry) {
+  _ensureChunkGlbAssets(entry, bypassThrottle = false) {
     if (entry.glbPopulated || entry.glbLoading || !entry.spec) return;
+    if (!bypassThrottle && this.activeGlbLoads >= 4) {
+      if (!this.pendingGlbQueue.includes(entry)) this.pendingGlbQueue.push(entry);
+      return;
+    }
     entry.glbLoading = true;
+    this.activeGlbLoads += 1;
     const spec = entry.spec;
     const buildings = spec.buildings || [];
     const propEntries = Object.entries(spec.props || {});
 
-    void (async () => {
+    entry.glbPromise = (async () => {
       const uniqueGlbs = new Set();
       for (const [glb] of buildings) uniqueGlbs.add(glb);
       for (const [glb] of propEntries) uniqueGlbs.add(glb);
@@ -810,6 +841,16 @@ export class ChunkedWorldStreamer {
 
       entry.glbPopulated = true;
       entry.glbLoading = false;
+      this.activeGlbLoads = Math.max(0, this.activeGlbLoads - 1);
+      if (this.pendingGlbQueue.length > 0) {
+        this.pendingGlbQueue.sort(
+          (a, b) =>
+            distToChunkBox(this.focusX, this.focusZ, a.cx, a.cz) -
+            distToChunkBox(this.focusX, this.focusZ, b.cx, b.cz),
+        );
+        const nxt = this.pendingGlbQueue.shift();
+        if (nxt) this._ensureChunkGlbAssets(nxt);
+      }
     })();
   }
 
@@ -843,8 +884,35 @@ export class ChunkedWorldStreamer {
     }
   }
 
+  async flushForPose(px, pz, radius = 56) {
+    this.syncActiveWindow(null, px, pz, radius);
+    while (this.buildQueue.length > 0) {
+      const ent = this.buildQueue.shift();
+      ent.queued = false;
+      if (!ent.built) this._buildChunkBaseGeometry(ent);
+    }
+    for (const ent of this.chunks.values()) {
+      const d = distToChunkBox(px, pz, ent.cx, ent.cz);
+      ent.targetActive = d <= radius * 1.45;
+      if (ent.targetActive) {
+        if (!ent.built) this._buildChunkBaseGeometry(ent);
+        this._mountChunk(ent);
+        ent.fade = 1;
+        ent.group.position.y = 0;
+        if (ent.spec && !ent.glbPopulated && !ent.glbLoading) {
+          this._ensureChunkGlbAssets(ent, true);
+        }
+      }
+    }
+    const waits = [];
+    for (const ent of this.chunks.values()) {
+      if (ent.glbPromise) waits.push(ent.glbPromise);
+    }
+    await Promise.all(waits);
+  }
+
   step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0, rainIntensity = 0, skyUniforms = null) {
-    if (this.buildQueue.length > 0) {
+    for (let b = 0; b < 2 && this.buildQueue.length > 0; b += 1) {
       const nextEntry = this.buildQueue.shift();
       nextEntry.queued = false;
       if (nextEntry.targetActive && !nextEntry.built) {
@@ -912,50 +980,5 @@ export class ChunkedWorldStreamer {
       if (entry.mounted) n += 1;
     }
     return n;
-  }
-}
-
-export class MysteryAltarsManager {
-  constructor(THREE, parentGroup, clickableTargets, glowTex, stoneMaterial = null, matPool = null) {
-    this.THREE = THREE;
-    this.parentGroup = parentGroup;
-    this.clickableTargets = clickableTargets;
-    this.glowTex = glowTex;
-    this.nodes = new Map();
-    this.awakenWave = new THREE.Mesh(
-      new THREE.RingGeometry(0.5, 1.1, 36),
-      new THREE.MeshBasicMaterial({
-        color: 0x34d399,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    this.awakenWave.rotation.x = -Math.PI / 2;
-    this.waveTimer = 0;
-    parentGroup.add(this.awakenWave);
-  }
-
-  sync(mysteries) {
-    if (!Array.isArray(mysteries) || mysteries.length === 0) {
-      for (const node of this.nodes.values()) node.root.visible = false;
-    }
-  }
-
-  triggerAwaken(x, z) {
-    this.awakenWave.position.set(x, 0.09, z);
-    this.waveTimer = 0.85;
-  }
-
-  update(_nowSec, dt) {
-    if (this.waveTimer > 0) {
-      this.waveTimer = Math.max(0, this.waveTimer - dt);
-      const p = 1 - this.waveTimer / 0.85;
-      this.awakenWave.scale.setScalar(0.8 + p * 5.2);
-      this.awakenWave.material.opacity = (1 - p) * 0.92;
-    } else {
-      this.awakenWave.material.opacity = 0;
-    }
   }
 }

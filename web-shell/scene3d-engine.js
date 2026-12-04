@@ -1,5 +1,5 @@
 /**
- * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷与十街区烟火细节主引擎 (`web-shell/scene3d-engine.js`)
+ * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
 import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
 import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
@@ -12,17 +12,13 @@ import {
 } from "./scene3d-materials.js";
 import { createParkourAndSecretChests } from "./scene3d-parkour.js";
 import { createLogosPostProcessor } from "./scene3d-post.js";
+import { createScenicMasterpieces } from "./scene3d-scenic.js";
 import { StylizedMaterialPool, WindSpiritOrbsManager, createSkyAndClouds } from "./scene3d-stylized.js";
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
 import {
-  DiurnalAtmosphereBlender,
-  SharedFireflyKit,
-  SharedWarmWindowKit,
-  createGpuPetalBreeze,
-  createGpuRainCurtain,
-  createGpuSnowfall,
-  createSoaringBirds,
-  createSunbeamShafts,
+  DiurnalAtmosphereBlender, SharedFireflyKit, SharedWarmWindowKit,
+  createGpuPetalBreeze, createGpuRainCurtain, createGpuSnowfall,
+  createSoaringBirds, createSunbeamShafts,
 } from "./scene3d-weather.js";
 
 async function loadThreeModules(rev = "1") {
@@ -41,56 +37,35 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = isMobile
-    ? Math.min(2.0, rawDeviceDpr)
-    : Math.min(2.5, rawDeviceDpr);
+  const maxNativeDpr = isMobile ? Math.min(2.0, rawDeviceDpr) : Math.min(2.5, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     alpha: false,
+    preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture),
     powerPreference: "high-performance",
   });
   renderer.setPixelRatio(maxNativeDpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMapping = THREE.AgXToneMapping || THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
   const postProcessor = createLogosPostProcessor({ THREE, renderer, isMobile });
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x6ec9f7);
-  scene.fog = new THREE.FogExp2(0xdcf4ff, 0.0014);
+  scene.background = new THREE.Color(0x72c2eb);
+  scene.fog = new THREE.FogExp2(0xdcecf5, 0.0016);
   const skyPmrem = bakeSkyPmremEnvironment(THREE, renderer);
   if (skyPmrem?.texture) {
     scene.environment = skyPmrem.texture;
-    if ("environmentIntensity" in scene) scene.environmentIntensity = 0.52;
+    if ("environmentIntensity" in scene) scene.environmentIntensity = 0.44;
   }
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 275);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 285);
   camera.position.set(0, 8.5, 29);
-
-  const matPool = new StylizedMaterialPool(THREE, maxAniso);
-  const skyAndClouds = createSkyAndClouds(THREE);
-  scene.add(skyAndClouds.group);
-
-  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4d7c4f, 1.08);
-  scene.add(hemiLight);
-
-  const sunLight = new THREE.DirectionalLight(0xfff6dc, 2.38);
-  sunLight.position.set(-14, 24, 15);
-  sunLight.castShadow = !isMobile;
-  sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 92;
-  sunLight.shadow.camera.left = -32;
-  sunLight.shadow.camera.right = 32;
-  sunLight.shadow.camera.top = 32;
-  sunLight.shadow.camera.bottom = -32;
-  sunLight.shadow.bias = -0.0004;
-  scene.add(sunLight);
 
   const walnutTex = createWalnutWoodTexture(THREE, maxAniso);
   const cobbleTex = createCobblestoneTextures(THREE, maxAniso);
@@ -98,50 +73,73 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const glowTex = createSoftGlowTexture(THREE);
   const contactShadowTex = createContactShadowTexture(THREE);
 
+  const matPool = new StylizedMaterialPool(THREE, maxAniso, cobbleTex.detailNormalMap);
+  const skyAndClouds = createSkyAndClouds(THREE);
+  scene.add(skyAndClouds.group);
+
+  const hemiLight = new THREE.HemisphereLight(0xc8e4fa, 0x524c3a, 0.76);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
+  sunLight.position.set(-14, 24, 15);
+  sunLight.castShadow = !isMobile;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 90;
+  sunLight.shadow.camera.left = -25;
+  sunLight.shadow.camera.right = 25;
+  sunLight.shadow.camera.top = 25;
+  sunLight.shadow.camera.bottom = -25;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.038;
+  scene.add(sunLight);
+
   const townGroup = new THREE.Group();
   const combatGroup = new THREE.Group();
   combatGroup.visible = false;
   scene.add(townGroup, combatGroup);
 
-  const woodMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ map: walnutTex }));
+  const woodMaterial = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ map: walnutTex }), { userData: { matClass: "wood" } }),
+  );
   const bankMaterial = matPool.getStylizedMaterial(
     Object.assign(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }), {
       normalMap: cobbleTex.meadowNormalMap,
+      userData: { matClass: "foliage", roughness: 0.92 },
     }),
   );
   const pavingMaterial = matPool.getStylizedMaterial(
     Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff }), {
       userData: {
+        matClass: "stone",
         worldMap: cobbleTex.pavingMap,
         worldNormalMap: cobbleTex.pavingNormalMap,
         worldUvScale: 0.34,
+        polygonOffsetFactor: -1,
       },
     }),
+    { polygonOffsetFactor: -1 },
   );
-  const stoneMaterial = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xe6dac4 }));
+  const stoneMaterial = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0xd8cbb4 }), { userData: { matClass: "stone" } }),
+  );
 
   const clickableTargets = [];
   const walkableMeshes = [];
   const npcProxyHitGeo = new THREE.CylinderGeometry(0.54, 0.54, 2.15, 8);
   const npcProxyHitMat = new THREE.MeshBasicMaterial();
 
-  const bridgeWarmLight = new THREE.PointLight(0xffb454, 4.2, 22, 1.5);
-  bridgeWarmLight.position.set(0, 3.6, 0);
+  const bridgeWarmLight = new THREE.PointLight(0xffb454, 3.6, 22, 1.5);
+  bridgeWarmLight.position.set(0, 3.4, 0);
   townGroup.add(bridgeWarmLight);
 
   const lanternSpriteMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: 0xffe8a3,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.72,
     blending: THREE.AdditiveBlending,
   });
-  for (const [lx, lz] of [[-3.3, 3.2], [3.3, 3.2], [-3.3, -3.2], [3.3, -3.2]]) {
-    const sp = new THREE.Sprite(lanternSpriteMat);
-    sp.position.set(lx, 2.55, lz);
-    sp.scale.setScalar(1.26);
-    townGroup.add(sp);
-  }
 
   const playerFlowHalo = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.68, 28),
@@ -149,12 +147,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       color: 0xfef08a,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.42,
       blending: THREE.AdditiveBlending,
     }),
   );
   playerFlowHalo.rotation.x = -Math.PI / 2;
-  playerFlowHalo.position.set(0, 0.04, 9.5);
+  playerFlowHalo.position.set(0, 0.06, 9.5);
   townGroup.add(playerFlowHalo);
 
   const walkTargetRing = new THREE.Mesh(
@@ -227,57 +225,32 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunbeamShafts = createSunbeamShafts(THREE);
   townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh);
 
-  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile });
-  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
-  const chunkStreamer = new ChunkedWorldStreamer({
-    THREE,
-    parentGroup: townGroup,
-    matPool,
-    bankMaterial,
-    pavingMaterial,
-    woodMaterial,
-    stoneMaterial,
-    glowTex,
-    contactShadowTex,
-    clickableTargets,
-    walkableMeshes,
-    loadGlbCached,
-    windowKit,
-    fireflyKit,
-    isMobile,
+  const townscape = createTownscapeInfrastructure({
+    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile,
   });
-  chunkStreamer.syncActiveWindow(null, 0, 2.5, 19.5);
+  const scenicMasterpieces = createScenicMasterpieces({
+    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, isMobile,
+  });
+  const livelyDetails = createLivelyTownDetails({
+    THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
+  });
+  const chunkStreamer = new ChunkedWorldStreamer({
+    THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
+    glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
+  });
+  chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
 
   const combatStage = createCombatStageController({
-    THREE,
-    SkeletonUtils,
-    combatGroup,
-    matPool,
-    woodMaterial,
-    stoneMaterial,
-    runeTex,
-    glowTex,
-    contactShadowTex,
-    loadGlbCached,
-    charProtos,
-    weaponProtos,
-    worldProtos,
-    clipsByName,
-    audioEngine,
-    isMobile,
+    THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex,
+    loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile,
   });
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
-  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  const mysteryAltars = createParkourAndSecretChests({
+    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
+  });
   const atmosphereRefs = {
-    skyAndClouds,
-    sceneFog: scene.fog,
-    sunLight,
-    hemiLight,
-    matPool,
-    chunkStreamer,
-    bridgeWarmLight,
-    lanternSpriteMat,
+    skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat,
   };
 
   let townPlayerActor = null;
@@ -286,6 +259,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let townPlayerClipName = "Idle_A";
   const townNpcActors = new Map();
   const heroMoveState = { moving: false, sprint: false, x: 0, y: 0, z: 9.5, yaw: Math.PI };
+  let visualProbeOverride = null;
 
   function prewarmSceneShaders() {
     if (shadersPrewarmed) return;
@@ -323,13 +297,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
     if (charProtos.has("knight") && !townPlayerActor) {
       townPlayerActor = new RiggedActorInstance(
-        THREE,
-        SkeletonUtils,
-        charProtos.get("knight"),
-        clipsByName,
-        0.82,
-        matPool,
-        true,
+        THREE, SkeletonUtils, charProtos.get("knight"), clipsByName, 0.82, matPool, true,
       );
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
       townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
@@ -337,8 +305,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       townGroup.add(townPlayerActor.group);
     }
     coreHeroReady = true;
-    setTimeout(prewarmSceneShaders, 180);
-    setTimeout(ensureNpcCharProtosLoaded, 320);
+    setTimeout(prewarmSceneShaders, 140);
+    setTimeout(ensureNpcCharProtosLoaded, 260);
   })();
 
   function ensureNpcCharProtosLoaded() {
@@ -357,19 +325,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const keysDown = new Set();
   const pendingInput = {
-    jump: false,
-    cameraYawDelta: 0,
-    cameraPitchDelta: 0,
-    cameraZoomDelta: 0,
-    tappedDistrictId: null,
-    tappedNpcId: null,
-    tappedSpiritId: null,
-    tappedMysteryId: null,
-    tappedFishingId: null,
-    tappedCookingId: null,
-    tappedWalkX: null,
-    tappedWalkZ: null,
-    combatAction: null,
+    jump: false, cameraYawDelta: 0, cameraPitchDelta: 0, cameraZoomDelta: 0,
+    tappedDistrictId: null, tappedNpcId: null, tappedSpiritId: null, tappedMysteryId: null,
+    tappedFishingId: null, tappedCookingId: null, tappedWalkX: null, tappedWalkZ: null, combatAction: null,
   };
 
   const isTypingInDomInput = () => {
@@ -396,13 +354,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       audioEngine?.playStepTarget?.();
     }
   });
-
-  window.addEventListener("keyup", (ev) => {
-    keysDown.delete(ev.key.toLowerCase());
-  });
-  window.addEventListener("blur", () => {
-    keysDown.clear();
-  });
+  window.addEventListener("keyup", (ev) => keysDown.delete(ev.key.toLowerCase()));
+  window.addEventListener("blur", () => keysDown.clear());
 
   const raycaster = new THREE.Raycaster();
   raycaster.layers.enable(1);
@@ -420,25 +373,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       const ud = hits[0].object.userData || {};
       if (ud.fishingSpotId) { pendingInput.tappedFishingId = ud.fishingSpotId; audioEngine?.playSpiritChime?.(); return; }
       if (ud.cookingSpotId) { pendingInput.tappedCookingId = ud.cookingSpotId; audioEngine?.playStepTarget?.(); return; }
-      if (ud.mysteryId) {
-        pendingInput.tappedMysteryId = ud.mysteryId;
-        audioEngine?.playMysteryChord?.();
-        return;
-      }
-      if (ud.spiritId) {
-        pendingInput.tappedSpiritId = ud.spiritId;
-        audioEngine?.playSpiritChime?.();
-        return;
-      }
-      if (ud.npcId) {
-        pendingInput.tappedNpcId = ud.npcId;
-        return;
-      }
-      if (ud.districtId) {
-        pendingInput.tappedDistrictId = ud.districtId;
-        audioEngine?.playStepTarget?.();
-        return;
-      }
+      if (ud.mysteryId) { pendingInput.tappedMysteryId = ud.mysteryId; audioEngine?.playMysteryChord?.(); return; }
+      if (ud.spiritId) { pendingInput.tappedSpiritId = ud.spiritId; audioEngine?.playSpiritChime?.(); return; }
+      if (ud.npcId) { pendingInput.tappedNpcId = ud.npcId; return; }
+      if (ud.districtId) { pendingInput.tappedDistrictId = ud.districtId; audioEngine?.playStepTarget?.(); return; }
     }
 
     if (latestSnapshot?.stageMode === "town") {
@@ -449,7 +387,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         const wz = Math.max(-60.0, Math.min(62.0, Math.round(pt.z * 100) / 100));
         pendingInput.tappedWalkX = wx;
         pendingInput.tappedWalkZ = wz;
-        walkTargetRing.position.set(wx, Math.max(0.05, pt.y + 0.05), wz);
+        walkTargetRing.position.set(wx, Math.max(0.06, pt.y + 0.06), wz);
         walkTargetTimer = 1.05;
         audioEngine?.playStepTarget?.();
       }
@@ -476,6 +414,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let adaptiveEco = false;
   let lastCssWidth = 1;
   let lastCssHeight = 1;
+  let firstFrameRendered = false;
 
   function resolveEffectiveTier(guestTier = "high") {
     if (qualityMode === "eco" || guestTier === "eco" || adaptiveEco) return "eco";
@@ -500,9 +439,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     renderer.shadowMap.enabled = useShadows;
     sunLight.castShadow = useShadows;
     bridgeWarmLight.visible = useShadows;
-    const showOutline = eff !== "eco" && artStyle !== "miniature_pbr";
-    townPlayerActor?.setOutlineVisible(showOutline);
-    combatStage.setVisualTier({ useShadows, showOutline });
+    townPlayerActor?.setOutlineVisible(false);
+    combatStage.setVisualTier({ useShadows, showOutline: false });
     bankMaterial.map = artStyle === "miniature_pbr" ? cobbleTex.classicMap : cobbleTex.meadowMap;
     bankMaterial.needsUpdate = true;
   }
@@ -517,7 +455,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
 
   function syncTownActors(town) {
-    if (!town) return;
+    if (!town || visualProbeOverride) return;
     ensureNpcCharProtosLoaded();
 
     townPlayerTargetPos.set(town.playerX, town.playerY, town.playerZ);
@@ -532,7 +470,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       isDio ? 8.0 : town.playerZ,
       isDio ? 34.0 : town.visibleRadius || 16.5,
     );
-    matPool.uniforms.uMistRadius.value = isDio ? 88.0 : Math.max(54.0, (town.unloadRadius || 36.0) * 1.65);
+    matPool.uniforms.uMistRadius.value = isDio ? 96.0 : Math.max(58.0, (town.unloadRadius || 36.0) * 1.72);
 
     spiritOrbs.sync(town.spirits);
     mysteryAltars.sync(town.mysteries);
@@ -551,12 +489,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
               color: FACTION_HEX[npc.lang] || 0x60a5fa,
               side: THREE.DoubleSide,
               transparent: true,
-              opacity: 0.72,
+              opacity: 0.65,
             }),
           );
           halo.rotation.x = -Math.PI / 2;
-          halo.position.y = 0.03;
+          halo.position.y = 0.04;
           actor.group.add(halo);
+          actor.halo = halo;
           const tagSprite = new THREE.Sprite(
             getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview),
           );
@@ -590,9 +529,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     }
 
     for (const [id, actor] of townNpcActors.entries()) {
-      if (!activeNpcIds.has(id)) {
-        actor.group.visible = false;
-      }
+      if (!activeNpcIds.has(id)) actor.group.visible = false;
     }
   }
 
@@ -611,22 +548,17 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   resize();
   window.addEventListener("resize", resize);
 
-  let prevNow = performance.now();
-  function animate(now) {
-    requestAnimationFrame(animate);
-    const rawDt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
-    prevNow = now;
-    const nowSec = now * 0.001;
+  function renderFrameNow(now, rawDt) {
+    if (latestSnapshot?.layout === "hidden" && !visualProbeOverride) return;
 
-    if (latestSnapshot?.layout === "hidden") return;
-
-    const optics = latestSnapshot?.optics;
-    const effTier = resolveEffectiveTier(optics?.perfTier || "high");
+    const nowSec = visualProbeOverride ? visualProbeOverride.uTime : now * 0.001;
+    const optics = visualProbeOverride || latestSnapshot?.optics;
+    const effTier = visualProbeOverride ? "high" : resolveEffectiveTier(optics?.perfTier || "high");
     const isEco = effTier === "eco";
     const weather = optics?.weather || "clear";
 
     matPool.uniforms.uTime.value = nowSec;
-    atmosphereBlender.step(rawDt, atmosphereRefs);
+    atmosphereBlender.step(visualProbeOverride ? 1.0 : rawDt, atmosphereRefs);
     matPool.uniforms.uRainWetness.value = Math.min(1.0, atmosphereBlender.rainIntensity * 1.15);
     matPool.uniforms.uSkyZenithColor.value.copy(skyAndClouds.skyUniforms.uZenith.value);
     matPool.uniforms.uSkyHorizonColor.value.copy(skyAndClouds.skyUniforms.uHorizon.value);
@@ -634,31 +566,36 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     windowKit.update(nowSec, atmosphereBlender.windowGlow);
     fireflyKit.update(nowSec, atmosphereBlender.fireflyGlow);
 
-    const isCombat = latestSnapshot?.stageMode === "combat";
+    const isCombat = !visualProbeOverride && latestSnapshot?.stageMode === "combat";
     const isMoving = townPlayerClipName.includes("Walk") || townPlayerClipName.includes("Run");
     const isSprint = townPlayerClipName.includes("Run");
+    const focusX = visualProbeOverride ? visualProbeOverride.lookAt[0] : townPlayerTargetPos.x;
+    const focusZ = visualProbeOverride ? visualProbeOverride.lookAt[2] : townPlayerTargetPos.z;
     const livelySnap = !isCombat
-      ? livelyDetails.update(nowSec, rawDt, townPlayerTargetPos.x, townPlayerTargetPos.z, atmosphereBlender.windowGlow, isEco)
+      ? livelyDetails.update(nowSec, rawDt, focusX, focusZ, atmosphereBlender.windowGlow, isEco)
       : null;
-    audioEngine?.syncEnvironment?.({
-      stageMode: latestSnapshot?.stageMode || "town",
-      districtId: latestSnapshot?.town?.activeDistrictId || "",
-      dominantFaction: optics?.dominantFaction || "alde",
-      combatPhase: latestSnapshot?.combat?.phase || "idle",
-      comboCount: latestSnapshot?.combat?.comboCount || 0,
-      weather,
-      fireflyGlow: atmosphereBlender.fireflyGlow,
-      snowAmount: atmosphereBlender.snowAmount,
-      rainIntensity: atmosphereBlender.rainIntensity,
-      isWalking: !isCombat && isMoving,
-      sprint: isSprint,
-      playerX: townPlayerTargetPos.x,
-      playerZ: townPlayerTargetPos.z,
-      forgeStruck: Boolean(livelySnap?.forgeStruck),
-      caravanX: livelySnap?.caravanX ?? 0,
-      caravanZ: livelySnap?.caravanZ ?? 45,
-      caravanMoving: Boolean(livelySnap?.caravanMoving),
-    });
+
+    if (!visualProbeOverride) {
+      audioEngine?.syncEnvironment?.({
+        stageMode: latestSnapshot?.stageMode || "town",
+        districtId: latestSnapshot?.town?.activeDistrictId || "",
+        dominantFaction: optics?.dominantFaction || "alde",
+        combatPhase: latestSnapshot?.combat?.phase || "idle",
+        comboCount: latestSnapshot?.combat?.comboCount || 0,
+        weather,
+        fireflyGlow: atmosphereBlender.fireflyGlow,
+        snowAmount: atmosphereBlender.snowAmount,
+        rainIntensity: atmosphereBlender.rainIntensity,
+        isWalking: !isCombat && isMoving,
+        sprint: isSprint,
+        playerX: townPlayerTargetPos.x,
+        playerZ: townPlayerTargetPos.z,
+        forgeStruck: Boolean(livelySnap?.forgeStruck),
+        caravanX: livelySnap?.caravanX ?? 0,
+        caravanZ: livelySnap?.caravanZ ?? 45,
+        caravanMoving: Boolean(livelySnap?.caravanMoving),
+      });
+    }
 
     townGroup.visible = !isCombat;
     combatGroup.visible = isCombat;
@@ -677,7 +614,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       camera.position.copy(smoothCamPos);
       camera.lookAt(smoothCamLook);
     } else {
-      heroMoveState.moving = isMoving;
+      heroMoveState.moving = !visualProbeOverride && isMoving;
       heroMoveState.sprint = isSprint;
       heroMoveState.x = townPlayerActor ? townPlayerActor.group.position.x : townPlayerTargetPos.x;
       heroMoveState.y = townPlayerActor ? townPlayerActor.group.position.y : townPlayerTargetPos.y;
@@ -685,18 +622,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       heroMoveState.yaw = townPlayerTargetYaw;
 
       townscape.update(nowSec, atmosphereBlender.windowGlow, rawDt, heroMoveState);
+      scenicMasterpieces.update(nowSec, atmosphereBlender.windowGlow);
       chunkStreamer.step(
-        rawDt,
-        nowSec,
-        optics?.perfTier || "high",
-        currentArtStyle,
-        atmosphereBlender.fireflyGlow,
-        atmosphereBlender.windowGlow,
-        atmosphereBlender.rainIntensity,
-        skyAndClouds.skyUniforms,
+        rawDt, nowSec, effTier, currentArtStyle,
+        atmosphereBlender.fireflyGlow, atmosphereBlender.windowGlow,
+        atmosphereBlender.rainIntensity, skyAndClouds.skyUniforms,
       );
-      rainCurtain.update(nowSec, atmosphereBlender.rainIntensity, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
-      snowfall.update(nowSec, atmosphereBlender.snowAmount, townPlayerTargetPos.x, townPlayerTargetPos.z, isEco);
+      rainCurtain.update(nowSec, atmosphereBlender.rainIntensity, focusX, focusZ, isEco);
+      snowfall.update(nowSec, atmosphereBlender.snowAmount, focusX, focusZ, isEco);
       const clearDayOrDusk =
         !isEco &&
         currentArtStyle !== "miniature_pbr" &&
@@ -705,20 +638,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         atmosphereBlender.fireflyGlow < 0.48;
       soaringBirds.update(nowSec, clearDayOrDusk);
       petalBreeze.update(
-        nowSec,
-        rawDt,
-        clearDayOrDusk,
-        latestSnapshot?.town?.activeDistrictId || "well_plaza",
-        townPlayerTargetPos.x,
-        townPlayerTargetPos.z,
+        nowSec, rawDt, clearDayOrDusk && !visualProbeOverride,
+        latestSnapshot?.town?.activeDistrictId || "well_plaza", focusX, focusZ,
       );
       const isDuskMood = currentArtStyle === "twilight_anime" || Boolean(atmosphereBlender.target?.isDusk);
-      sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.13 : 0.095, isDuskMood);
+      sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.11 : 0.08, isDuskMood);
 
       spiritOrbs.update(nowSec, rawDt);
       mysteryAltars.update(nowSec, rawDt);
 
-      if (walkTargetTimer > 0) {
+      if (walkTargetTimer > 0 && !visualProbeOverride) {
         walkTargetTimer = Math.max(0, walkTargetTimer - rawDt);
         const p = 1 - walkTargetTimer / 1.05;
         walkTargetRing.scale.setScalar(0.75 + p * 1.65);
@@ -727,118 +656,133 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         walkTargetRing.material.opacity = 0;
       }
 
-      if (townPlayerActor) {
-        townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.34);
-        townPlayerActor.group.rotation.y = townPlayerTargetYaw;
-        townPlayerActor.update(rawDt);
-        matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
-        playerFlowHalo.position.set(
-          townPlayerActor.group.position.x,
-          Math.max(0.04, townPlayerActor.group.position.y * 0.12 + 0.04),
-          townPlayerActor.group.position.z,
-        );
+      if (visualProbeOverride) {
+        const [ex, ey, ez] = visualProbeOverride.eye;
+        const [lx, ly, lz] = visualProbeOverride.lookAt;
+        camera.fov = visualProbeOverride.fov || 42;
+        camera.updateProjectionMatrix();
+        camera.position.set(ex, ey, ez);
+        camera.lookAt(lx, ly, lz);
+        matPool.uniforms.uPlayerPos.value.set(ex, 0, ez);
+        matPool.uniforms.uMistRadius.value = 112.0;
+        sunLight.target.position.set(lx, 0, lz);
+        sunLight.target.updateMatrixWorld();
+        sunLight.position.set(lx - 13, 24, lz + 14);
+        for (const dot of guideTrailDots) dot.visible = false;
       } else {
-        matPool.uniforms.uPlayerPos.value.copy(townPlayerTargetPos);
-      }
-      playerFlowHalo.rotation.z = nowSec * 1.2;
-
-      sunLight.target.position.set(townPlayerTargetPos.x, 0, townPlayerTargetPos.z);
-      sunLight.target.updateMatrixWorld();
-      sunLight.position.set(townPlayerTargetPos.x - 13, 24, townPlayerTargetPos.z + 14);
-
-      const px = townPlayerTargetPos.x;
-      const pz = townPlayerTargetPos.z;
-      for (const npcActor of townNpcActors.values()) {
-        if (!npcActor.group.visible) continue;
-        const dx = npcActor.group.position.x - px;
-        const dz = npcActor.group.position.z - pz;
-        npcActor.updateWithLod(rawDt, dx * dx + dz * dz, isEco);
-      }
-
-      const t = latestSnapshot?.town;
-      const gx = t?.guideTargetX;
-      const gz = t?.guideTargetZ;
-      const showTrail =
-        latestSnapshot?.stageMode === "town" &&
-        typeof gx === "number" &&
-        typeof gz === "number" &&
-        Math.hypot(gx - px, gz - pz) > 1.8;
-      const crossRiver = showTrail && pz * gz < -16;
-      const midX = (px + gx) * 0.5;
-      const bridgeX = midX > 16 ? 28.0 : midX < -18 ? -32.0 : 0;
-      for (let i = 0; i < guideTrailDots.length; i += 1) {
-        const dot = guideTrailDots[i];
-        if (!showTrail) {
-          dot.visible = false;
-          continue;
+        if (townPlayerActor) {
+          townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.34);
+          townPlayerActor.group.rotation.y = townPlayerTargetYaw;
+          townPlayerActor.update(rawDt);
+          matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
+          playerFlowHalo.position.set(
+            townPlayerActor.group.position.x,
+            Math.max(0.06, townPlayerActor.group.position.y * 0.12 + 0.06),
+            townPlayerActor.group.position.z,
+          );
+        } else {
+          matPool.uniforms.uPlayerPos.value.copy(townPlayerTargetPos);
         }
-        const u = ((i + ((nowSec * 1.15) % 1)) / guideTrailDots.length);
-        let dx = px + (gx - px) * u;
-        let dz = pz + (gz - pz) * u;
-        if (crossRiver) {
-          if (u < 0.5) {
-            const h = u * 2;
-            dx = px * (1 - h) + bridgeX * h;
-            dz = pz * (1 - h);
-          } else {
-            const h = (u - 0.5) * 2;
-            dx = bridgeX * (1 - h) + gx * h;
-            dz = gz * h;
+        playerFlowHalo.rotation.z = nowSec * 1.2;
+
+        sunLight.target.position.set(townPlayerTargetPos.x, 0, townPlayerTargetPos.z);
+        sunLight.target.updateMatrixWorld();
+        sunLight.position.set(townPlayerTargetPos.x - 13, 24, townPlayerTargetPos.z + 14);
+
+        const px = townPlayerTargetPos.x;
+        const pz = townPlayerTargetPos.z;
+        for (const npcActor of townNpcActors.values()) {
+          if (!npcActor.group.visible) continue;
+          const dx = npcActor.group.position.x - px;
+          const dz = npcActor.group.position.z - pz;
+          npcActor.updateWithLod(rawDt, dx * dx + dz * dz, isEco);
+        }
+
+        const t = latestSnapshot?.town;
+        const gx = t?.guideTargetX;
+        const gz = t?.guideTargetZ;
+        const showTrail =
+          latestSnapshot?.stageMode === "town" &&
+          typeof gx === "number" &&
+          typeof gz === "number" &&
+          Math.hypot(gx - px, gz - pz) > 1.8;
+        const crossRiver = showTrail && pz * gz < -16;
+        const midX = (px + gx) * 0.5;
+        const bridgeX = midX > 16 ? 28.0 : midX < -18 ? -32.0 : 0;
+        for (let i = 0; i < guideTrailDots.length; i += 1) {
+          const dot = guideTrailDots[i];
+          if (!showTrail) { dot.visible = false; continue; }
+          const u = (i + ((nowSec * 1.15) % 1)) / guideTrailDots.length;
+          let dx = px + (gx - px) * u;
+          let dz = pz + (gz - pz) * u;
+          if (crossRiver) {
+            if (u < 0.5) { const h = u * 2; dx = px * (1 - h) + bridgeX * h; dz = pz * (1 - h); }
+            else { const h = (u - 0.5) * 2; dx = bridgeX * (1 - h) + gx * h; dz = gz * h; }
           }
+          const onMainBr = Math.abs(dx) < 4.5 && Math.abs(dz) < 4.3;
+          const onSideBr = (Math.abs(dx - 28.0) < 2.4 || Math.abs(dx + 32.0) < 2.4) && Math.abs(dz) < 4.3;
+          const bridgeArc = onMainBr
+            ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.82
+            : onSideBr
+              ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.36
+              : 0;
+          dot.visible = true;
+          dot.position.set(dx, 0.08 + bridgeArc, dz);
+          dot.scale.setScalar(0.86 + Math.sin(u * Math.PI) * 0.48);
+          dot.material.opacity = Math.sin(u * Math.PI) * 0.74;
         }
-        const onMainBr = Math.abs(dx) < 4.5 && Math.abs(dz) < 4.3;
-        const onSideBr = (Math.abs(dx - 28.0) < 2.4 || Math.abs(dx + 32.0) < 2.4) && Math.abs(dz) < 4.3;
-        const bridgeArc = onMainBr
-          ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.82
-          : onSideBr
-            ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.36
-            : 0;
-        dot.visible = true;
-        dot.position.set(dx, 0.08 + bridgeArc, dz);
-        dot.scale.setScalar(0.86 + Math.sin(u * Math.PI) * 0.48);
-        dot.material.opacity = Math.sin(u * Math.PI) * 0.74;
-      }
 
-      if (latestSnapshot?.stageMode === "diorama") {
-        const orbit = now * 0.00014 + 0.38;
-        tmpCamGoal.set(Math.sin(orbit) * 32.5, 13.5, Math.cos(orbit) * 32.5 + 8.0);
-        tmpLookGoal.set(0, 2.2, 6.0);
-        smoothCamPos.lerp(tmpCamGoal, 0.06);
-        smoothCamLook.lerp(tmpLookGoal, 0.08);
-      } else if (t) {
-        const dist = t.cameraDistance || 7.5;
-        const pitch = t.cameraPitch || 0.34;
-        const yaw = t.cameraYaw || 0;
-        const horiz = Math.cos(pitch) * dist;
-        const camY = Math.max(1.35, t.playerY + 1.45 + Math.sin(pitch) * dist);
-        tmpCamGoal.set(
-          t.playerX + Math.sin(yaw) * horiz,
-          camY,
-          t.playerZ + Math.cos(yaw) * horiz,
-        );
-        const lookAhead = optics?.cameraPreset === "close_duel" ? 1.95 : 1.45;
-        tmpLookGoal.set(
-          t.playerX - Math.sin(yaw) * lookAhead,
-          t.playerY + (optics?.cameraPreset === "close_duel" ? 1.38 : 1.48),
-          t.playerZ - Math.cos(yaw) * lookAhead,
-        );
-        smoothCamPos.lerp(tmpCamGoal, 0.16);
-        smoothCamLook.lerp(tmpLookGoal, 0.22);
+        if (latestSnapshot?.stageMode === "diorama") {
+          const orbit = now * 0.00014 + 0.38;
+          tmpCamGoal.set(Math.sin(orbit) * 32.5, 13.5, Math.cos(orbit) * 32.5 + 8.0);
+          tmpLookGoal.set(0, 2.2, 6.0);
+          smoothCamPos.lerp(tmpCamGoal, 0.06);
+          smoothCamLook.lerp(tmpLookGoal, 0.08);
+        } else if (t) {
+          const dist = t.cameraDistance || 7.5;
+          const pitch = t.cameraPitch || 0.34;
+          const yaw = t.cameraYaw || 0;
+          const horiz = Math.cos(pitch) * dist;
+          const camY = Math.max(1.35, t.playerY + 1.45 + Math.sin(pitch) * dist);
+          tmpCamGoal.set(t.playerX + Math.sin(yaw) * horiz, camY, t.playerZ + Math.cos(yaw) * horiz);
+          const lookAhead = optics?.cameraPreset === "close_duel" ? 1.95 : 1.45;
+          tmpLookGoal.set(
+            t.playerX - Math.sin(yaw) * lookAhead,
+            t.playerY + (optics?.cameraPreset === "close_duel" ? 1.38 : 1.48),
+            t.playerZ - Math.cos(yaw) * lookAhead,
+          );
+          smoothCamPos.lerp(tmpCamGoal, 0.16);
+          smoothCamLook.lerp(tmpLookGoal, 0.22);
+        }
+        camera.position.copy(smoothCamPos);
+        camera.lookAt(smoothCamLook);
       }
-      camera.position.copy(smoothCamPos);
-      camera.lookAt(smoothCamLook);
     }
 
     const nightOrRainBoost =
-      atmosphereBlender.windowGlow * 0.16 + atmosphereBlender.rainIntensity * 0.08 + (isCombat ? 0.06 : 0);
+      atmosphereBlender.windowGlow * 0.14 + atmosphereBlender.rainIntensity * 0.06 + (isCombat ? 0.05 : 0);
     postProcessor.render(scene, camera, {
       enabled: !isEco,
-      bloomStrength: Math.min(0.52, 0.26 + nightOrRainBoost),
-      threshold: atmosphereBlender.windowGlow > 0.3 ? 0.84 : 0.92,
-      exposure: 1.08,
-      vignette: isCombat ? 0.15 : 0.1,
+      bloomStrength: Math.min(0.42, 0.20 + nightOrRainBoost),
+      threshold: atmosphereBlender.windowGlow > 0.3 ? 0.88 : 0.94,
+      exposure: 1.04,
+      vignette: isCombat ? 0.14 : 0.08,
     });
     measuredDrawCalls = renderer.info.render.calls;
+    if (!firstFrameRendered) {
+      firstFrameRendered = true;
+      if (window.__logosBootTelemetry && !window.__logosBootTelemetry.first3dFrameMs) {
+        window.__logosBootTelemetry.first3dFrameMs = Math.round(performance.now() - window.__logosBootTelemetry.t0);
+      }
+    }
+  }
+
+  let prevNow = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
+    prevNow = now;
+    renderFrameNow(now, rawDt);
 
     fpsFrameCount += 1;
     const elapsedMs = now - fpsWindowStart;
@@ -846,7 +790,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       measuredFps = Math.min(120, Math.max(1, Math.round((fpsFrameCount * 1000) / elapsedMs)));
       fpsFrameCount = 0;
       fpsWindowStart = now;
-      if (qualityMode === "auto" && now > bootGraceUntil) {
+      if (qualityMode === "auto" && now > bootGraceUntil && !visualProbeOverride) {
         if (measuredFps < 26) {
           lowFpsStreak += 1;
           highFpsStreak = 0;
@@ -871,6 +815,70 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     }
   }
   requestAnimationFrame(animate);
+
+  const toggleCleanScene = (clean) => {
+    playerFlowHalo.visible = !clean;
+    walkTargetRing.visible = !clean;
+    if (townPlayerActor) townPlayerActor.group.visible = !clean;
+    spiritOrbs.setDiagnosticCleanMode(clean);
+    for (const npc of townNpcActors.values()) {
+      if (npc.tagSprite) npc.tagSprite.visible = !clean;
+      if (npc.halo) npc.halo.visible = !clean;
+      npc.group.visible = !clean;
+    }
+    for (const sel of ["#pocket", "#satchel-root", "#boot-overlay", "#virtual-stick-root"]) {
+      const el = document.querySelector(sel);
+      if (el) el.style.visibility = clean ? "hidden" : "";
+    }
+  };
+
+  window.__logosVisualProbe = {
+    isReady: () => Boolean(coreHeroReady),
+    async captureMasterView(cfg = {}) {
+      qualityMode = "high";
+      adaptiveEco = false;
+      const eye = cfg.eye || [-6.8, 5.8, 12.6];
+      const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
+      await chunkStreamer.flushForPose(lookAt[0], lookAt[2], 68);
+      await Promise.all(Array.from(glbPromiseCache.values()));
+      visualProbeOverride = {
+        eye,
+        lookAt,
+        fov: cfg.fov || 42,
+        artStyle: cfg.artStyle || "watercolor",
+        hour: cfg.hour ?? 15.5,
+        weather: cfg.weather || "clear",
+        uTime: cfg.uTime ?? 12.0,
+      };
+      livelyDetails.setCaravanOverride(cfg.caravanOverride || null);
+      toggleCleanScene(cfg.cleanFrame !== false);
+      applyAtmosphereAndStyle(visualProbeOverride);
+      atmosphereBlender.initialized = false;
+      resize();
+      renderFrameNow(visualProbeOverride.uTime * 1000, 0.016);
+      renderFrameNow(visualProbeOverride.uTime * 1000, 0.016);
+      return {
+        ok: true,
+        loadedGlbCount,
+        loadedChunks: chunkStreamer.countMountedChunks(),
+        drawCalls: measuredDrawCalls,
+        triangles: renderer.info.render.triangles,
+        bootTelemetry: window.__logosBootTelemetry || null,
+      };
+    },
+    clearView() {
+      visualProbeOverride = null;
+      livelyDetails.setCaravanOverride(null);
+      toggleCleanScene(false);
+    },
+    getMetrics: () => ({
+      loadedGlbCount,
+      loadedChunks: chunkStreamer.countMountedChunks(),
+      drawCalls: measuredDrawCalls,
+      fps: measuredFps,
+      bootTelemetry: window.__logosBootTelemetry || null,
+    }),
+  };
 
   return {
     resize,
@@ -905,15 +913,17 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     },
     syncFromGuest(snapshot) {
       latestSnapshot = snapshot;
-      if (snapshot?.optics) {
-        applyAtmosphereAndStyle(snapshot.optics);
-        const eff = resolveEffectiveTier(snapshot.optics.perfTier);
-        const safeOptics =
-          eff !== "high" ? { ...snapshot.optics, perfTier: "eco", aperture: "f11" } : snapshot.optics;
-        updateOpticsDomOverlay(opticsEls, safeOptics, snapshot.layout);
+      if (!visualProbeOverride) {
+        if (snapshot?.optics) {
+          applyAtmosphereAndStyle(snapshot.optics);
+          const eff = resolveEffectiveTier(snapshot.optics.perfTier);
+          const safeOptics =
+            eff !== "high" ? { ...snapshot.optics, perfTier: "eco", aperture: "f11" } : snapshot.optics;
+          updateOpticsDomOverlay(opticsEls, safeOptics, snapshot.layout);
+        }
+        if (snapshot?.town) syncTownActors(snapshot.town);
+        if (snapshot?.combat && snapshot.stageMode === "combat") combatStage.sync(snapshot.combat);
       }
-      if (snapshot?.town) syncTownActors(snapshot.town);
-      if (snapshot?.combat && snapshot.stageMode === "combat") combatStage.sync(snapshot.combat);
 
       let moveX = 0;
       let moveZ = 0;
