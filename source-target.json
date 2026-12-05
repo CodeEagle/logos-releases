@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "059386798b369833d6e2d1591f4162c9a355cbb4",
-  "note": "V7.2: Combat Arena Edict Fields — frost-rink boss slip posture break, feather updraft 2.25x aerial plunge strike, blazing crucible ground burn & starlight vortex gauge surge",
-  "updated_at": "2026-12-05T06:04:00.000Z"
+  "source_sha": "e682dba87499c100f9bf7be559fc17e891af83b3",
+  "note": "V7.3: Atelier Talisman & 3D Shoulder Familiar Alchemy — 6 cross-system permanent talismans (blade_trail + spirit_pet), WebGL2 3D shoulder familiars & custom blade-trail colors",
+  "updated_at": "2026-12-05T07:05:00.000Z"
 }

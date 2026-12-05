@@ -18,6 +18,7 @@ import {
   addInstancedProto,
   triggerCombatCueVfx,
 } from "./scene3d-actors.js";
+import { createSpiritFamiliarRig } from "./scene3d-edicts.js";
 
 const STANCE_RING_HEX = {
   holy_en: 0xfde047,
@@ -80,7 +81,8 @@ export function createCombatStageController({
 
   const slashRibbon = new WeaponSlashRibbon(THREE, 18);
   const sparkBurst = new ArenaSparkBurst(THREE, glowTex, 36);
-  combatGroup.add(slashRibbon.mesh, sparkBurst.points);
+  const combatSpiritRig = createSpiritFamiliarRig(THREE, glowTex);
+  combatGroup.add(slashRibbon.mesh, sparkBurst.points, combatSpiritRig.group);
 
   const tmpBase = new THREE.Vector3();
   const tmpTip = new THREE.Vector3();
@@ -459,6 +461,7 @@ export function createCombatStageController({
       if (enemyShadowDisc) {
         enemyShadowDisc.position.x = combat.enemyX;
       }
+      combatSpiritRig.syncPet(combat.activeSpiritPet || null, false);
       if (playerStanceRing) {
         playerStanceRing.position.x = combat.playerX;
         playerStanceRing.material.color.setHex(STANCE_RING_HEX[combat.stanceId] || 0xfde047);
@@ -537,6 +540,7 @@ export function createCombatStageController({
       combatEnemyActor?.update(visualDt);
       slashRibbon.update(visualDt, combatPlayerActor, tmpBase, tmpTip);
       sparkBurst.update(visualDt);
+      combatSpiritRig.update(nowSec, c?.playerX ?? -1.75, c?.playerY ?? 0, 0, Math.PI / 2);
 
       if (playerStanceRing) {
         const comboBoost = Math.min(0.28, (c?.comboCount || 0) * 0.05);

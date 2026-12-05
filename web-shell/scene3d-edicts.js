@@ -1,15 +1,154 @@
 /**
- * 言灵大陆 · V7.0「言灵律令·万象改写」与「异界回响铭碑」3D 实景特效模块 (`web-shell/scene3d-edicts.js`)
+ * 言灵大陆 · V7.0–V7.3「言灵律令·万象改写」、「异界回响铭碑」与「3D 随肩言灵灵宠」实景特效模块 (`web-shell/scene3d-edicts.js`)
  *
  * 1. **❄️ 凝霜踏波律 (`canalIceWalk`)**：在翡翠运河河面 (`z ∈ [-3.9, +3.9]`) 实时凝结 32 枚半透明六角晶冰浮桥，
- *    玩家踏冰横渡河面时冰板随波微光呼吸；
- * 2. **主角世界律令光环 (`activeEdictAura`)**：
- *    - `frost_ice`：3 枚环绕角色旋转的寒晶六棱护盾；
- *    - `feather_wind`：双层上升螺旋青翠疾风气旋；
- *    - `radiant_magnet`：脉冲扩散的金色引星磁力法阵；
- *    - `blazing_blade`：红莲烈焰环绕剑气；
- * 3. **🗿 异界回响铭碑 (`echoBeacons`)**：在玩家铭刻真言的精确 `(x, z)` 坐标升起切角发光青金符文石碑。
+ *    并在河心 `(6.0, 0.0)` 浮现可点击的发光寒渊冰钓窟；
+ * 2. **主角世界律令光环 (`activeEdictAura`)**：寒晶护盾 / 疾风螺旋 / 金色磁阵 / 红莲剑气；
+ * 3. **🗿 异界回响铭碑 (`echoBeacons`)**：在玩家铭刻真言的精确 `(x, z)` 坐标升起切角发光青金符文石碑；
+ * 4. **🦊 3D 随肩言灵灵宠 (`createSpiritFamiliarRig` / `activeSpiritPet`)**：
+ *    - `pet_whisper_fox`（琥珀风语灵狐）、`pet_frost_owl`（寒晶雪鸮灵偶）、`pet_astral_drake`（星辉幼龙灵魄）
+ *    - 环绕旅人右肩轻盈振翼盘旋，在视觉回归纯净采样 (`diagnosticClean`) 模式下自动隐藏以保证建筑基准 100% 纯净。
  */
+
+const SPIRIT_PET_THEMES = {
+  pet_whisper_fox: {
+    coreHex: 0xf59e0b,
+    accentHex: 0xfef08a,
+    wingScale: 0.78,
+    earTilt: 0.34,
+    tailScale: 1.22,
+  },
+  pet_frost_owl: {
+    coreHex: 0x38bdf8,
+    accentHex: 0xe0f2fe,
+    wingScale: 1.28,
+    earTilt: 0.18,
+    tailScale: 0.85,
+  },
+  pet_astral_drake: {
+    coreHex: 0x34d399,
+    accentHex: 0xfde047,
+    wingScale: 1.44,
+    earTilt: 0.48,
+    tailScale: 1.38,
+  },
+};
+
+export function createSpiritFamiliarRig(THREE, glowTex) {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    transparent: true,
+    opacity: 0.94,
+  });
+  const accentMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.68,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 1), coreMat);
+  const earGeo = new THREE.ConeGeometry(0.068, 0.2, 5);
+  const leftEar = new THREE.Mesh(earGeo, accentMat);
+  leftEar.position.set(-0.09, 0.19, 0.03);
+  const rightEar = new THREE.Mesh(earGeo, accentMat);
+  rightEar.position.set(0.09, 0.19, 0.03);
+
+  const wingGeo = new THREE.BoxGeometry(0.24, 0.028, 0.13);
+  const leftWingPivot = new THREE.Group();
+  leftWingPivot.position.set(-0.12, 0.03, -0.02);
+  const leftWing = new THREE.Mesh(wingGeo, accentMat);
+  leftWing.position.x = -0.11;
+  leftWingPivot.add(leftWing);
+
+  const rightWingPivot = new THREE.Group();
+  rightWingPivot.position.set(0.12, 0.03, -0.02);
+  const rightWing = new THREE.Mesh(wingGeo, accentMat);
+  rightWing.position.x = 0.11;
+  rightWingPivot.add(rightWing);
+
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.25, 5), accentMat);
+  tail.rotation.x = -Math.PI * 0.62;
+  tail.position.set(0, -0.04, -0.2);
+
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.31, 20), ringMat);
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = -0.14;
+
+  group.add(body, leftEar, rightEar, leftWingPivot, rightWingPivot, tail, halo);
+
+  let glowSprite = null;
+  if (glowTex) {
+    glowSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: glowTex,
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    glowSprite.scale.setScalar(0.76);
+    group.add(glowSprite);
+  }
+
+  let currentPetId = null;
+
+  return {
+    group,
+    syncPet(petId, cleanMode = false) {
+      const theme = petId ? SPIRIT_PET_THEMES[petId] : null;
+      if (!theme || cleanMode) {
+        group.visible = false;
+        currentPetId = null;
+        return;
+      }
+      group.visible = true;
+      if (currentPetId !== petId) {
+        currentPetId = petId;
+        coreMat.color.setHex(theme.coreHex);
+        accentMat.color.setHex(theme.accentHex);
+        ringMat.color.setHex(theme.accentHex);
+        if (glowSprite) glowSprite.material.color.setHex(theme.coreHex);
+        leftWingPivot.scale.setScalar(theme.wingScale);
+        rightWingPivot.scale.setScalar(theme.wingScale);
+        leftEar.rotation.z = theme.earTilt;
+        rightEar.rotation.z = -theme.earTilt;
+        tail.scale.setScalar(theme.tailScale);
+      }
+    },
+    update(nowSec, anchorX, anchorY, anchorZ, facingYaw = 0) {
+      if (!group.visible) return;
+      const bobAngle = nowSec * 2.15;
+      const rightX = Math.cos(facingYaw) * 0.56 + Math.cos(bobAngle) * 0.09;
+      const rightZ = -Math.sin(facingYaw) * 0.56 + Math.sin(bobAngle) * 0.09;
+      const backX = -Math.sin(facingYaw) * 0.18;
+      const backZ = -Math.cos(facingYaw) * 0.18;
+      group.position.set(
+        anchorX + rightX + backX,
+        Math.max(0, anchorY) + 1.48 + Math.sin(nowSec * 3.4) * 0.11,
+        anchorZ + rightZ + backZ,
+      );
+      group.rotation.y = facingYaw + Math.sin(nowSec * 1.9) * 0.24;
+      const flap = Math.sin(nowSec * 9.2) * 0.44;
+      leftWingPivot.rotation.z = flap;
+      rightWingPivot.rotation.z = -flap;
+      tail.rotation.y = Math.sin(nowSec * 5.4) * 0.28;
+      halo.rotation.z = nowSec * 2.6;
+    },
+  };
+}
 
 export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets = [], glowTex, walkableMeshes = [] }) {
   const root = new THREE.Group();
@@ -124,7 +263,7 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
     beaconPool.push({ group: bg, glyph });
   }
 
-  // 4. V7.1 河心寒渊晶冰窟 (x = 6.0, z = 0.0)：凝霜封河时浮现发光凿冰窟与红金浮漂，支持点选触发凿冰垂钓
+  // 4. V7.1 河心寒渊晶冰窟 (x = 6.0, z = 0.0)
   const iceHoleGroup = new THREE.Group();
   iceHoleGroup.position.set(6.0, -0.02, 0.0);
   iceHoleGroup.visible = false;
@@ -154,8 +293,14 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
   iceHoleGroup.add(holePool, holeRim, iceBobber, iceHoleHit);
   root.add(iceHoleGroup);
 
+  // 5. V7.3 3D 随肩言灵灵宠（琥珀风语灵狐 / 寒晶雪鸮灵偶 / 星辉幼龙灵魄）
+  const spiritFamiliar = createSpiritFamiliarRig(THREE, glowTex);
+  root.add(spiritFamiliar.group);
+
   let currentAura = "none";
   let canalIceEnabled = false;
+  let activePetId = null;
+  let heroYaw = Math.PI;
   let diagnosticClean = false;
 
   const AURA_COLORS = {
@@ -170,6 +315,9 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
       if (!town) return;
       canalIceEnabled = Boolean(town.canalIceWalk);
       currentAura = town.activeEdictAura || "none";
+      activePetId = town.activeSpiritPet || null;
+      if (typeof town.playerYaw === "number") heroYaw = town.playerYaw;
+
       const showIce = canalIceEnabled && !diagnosticClean;
       iceBridgeInst.visible = showIce;
       iceRimInst.visible = showIce;
@@ -181,6 +329,8 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         ringMat.color.setHex(palette[0]);
         shardMat.color.setHex(palette[1]);
       }
+
+      spiritFamiliar.syncPet(activePetId, diagnosticClean);
 
       const beacons = Array.isArray(town.echoBeacons) ? town.echoBeacons : [];
       for (let i = 0; i < beaconPool.length; i += 1) {
@@ -201,10 +351,16 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         iceBridgeInst.visible = false;
         iceRimInst.visible = false;
         iceHoleGroup.visible = false;
+        spiritFamiliar.syncPet(null, true);
         for (const s of beaconPool) s.group.visible = false;
+      } else {
+        spiritFamiliar.syncPet(activePetId, false);
       }
     },
     update(nowSec, heroPos) {
+      if (heroPos) {
+        spiritFamiliar.update(nowSec, heroPos.x, heroPos.y, heroPos.z, heroYaw);
+      }
       if (auraGroup.visible && heroPos) {
         auraGroup.position.set(heroPos.x, Math.max(0, heroPos.y), heroPos.z);
         lowerRing.rotation.z = nowSec * 1.6;

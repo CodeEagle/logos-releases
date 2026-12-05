@@ -560,7 +560,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 言灵演武场·法则跨界共鸣版 V7.2（冰封滑跪破防·羽落坠星下劈·红莲熔炉·河心黑市）"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 言灵秘器与3D随肩灵宠炼金版 V7.3（双槽铸造佩挂·3D随肩灵宠·刀光染色·拾词寻宝共鸣）"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
           NODE_PATH="${GITHUB_WORKSPACE}/ci-repo/node_modules" node "ci-repo/scripts/verify-visual-regression.mjs" "$STAGE/web-playable" "$STAGE/visual-regression"

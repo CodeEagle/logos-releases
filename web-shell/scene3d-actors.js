@@ -371,6 +371,12 @@ const SLASH_HEX_BY_CUE = {
   slash_frost: 0x38bdf8,
 };
 
+const BLADE_TRAIL_HEX_BY_ID = {
+  blade_frost_wyrm: 0x38bdf8,
+  blade_silk_aurora: 0xf97316,
+  blade_astral_crown: 0xc084fc,
+};
+
 export function triggerCombatCueVfx({
   cueKind,
   combat,
@@ -380,22 +386,24 @@ export function triggerCombatCueVfx({
   enemyActor,
   audioEngine,
 }) {
+  const customTrailHex = combat?.activeBladeTrail ? BLADE_TRAIL_HEX_BY_ID[combat.activeBladeTrail] : null;
   const slashHex = SLASH_HEX_BY_CUE[cueKind];
   const clashX = ((combat?.playerX ?? -1.5) + (combat?.enemyX ?? 1.5)) * 0.5;
   const enemyHitX = (combat?.enemyX ?? 1.65) - 0.25;
   const playerHitX = (combat?.playerX ?? -1.65) + 0.2;
 
   if (slashHex) {
-    slashRibbon.pulse(slashHex, 0.42);
-    enemyActor?.triggerHitFlash(slashHex, 0.19, 1);
-    sparkBurst?.burst(enemyHitX, 1.15, 0, slashHex, 4.8, 0.38);
+    const finalHex = customTrailHex || slashHex;
+    slashRibbon.pulse(finalHex, customTrailHex ? 0.48 : 0.42);
+    enemyActor?.triggerHitFlash(finalHex, 0.19, 1);
+    sparkBurst?.burst(enemyHitX, 1.15, 0, finalHex, customTrailHex ? 5.4 : 4.8, 0.4);
     audioEngine?.playSlash?.(cueKind);
     return { parryDome: 0, shockwave: 0 };
   }
   if (cueKind === "parry_gold" || cueKind === "parry_perfect") {
     const perfect = cueKind === "parry_perfect";
     const goldHex = perfect ? 0xfef08a : 0xfbbf24;
-    slashRibbon.pulse(goldHex, 0.36);
+    slashRibbon.pulse(customTrailHex || goldHex, 0.36);
     playerActor?.triggerHitFlash(goldHex, 0.22, 0);
     enemyActor?.triggerHitFlash(0xffffff, 0.16, 1.2);
     sparkBurst?.burst(clashX, 1.22, 0, goldHex, perfect ? 7.2 : 5.2, perfect ? 0.54 : 0.4);
@@ -415,9 +423,10 @@ export function triggerCombatCueVfx({
     return { parryDome: 0, shockwave: 0 };
   }
   if (cueKind === "execution_burst" || cueKind === "ultimate_cast") {
-    slashRibbon.pulse(0x38bdf8, 0.58);
-    enemyActor?.triggerHitFlash(0x7dd3fc, 0.34, 1.8);
-    sparkBurst?.burst(enemyHitX, 1.25, 0, 0x7dd3fc, 8.2, 0.65);
+    const burstHex = customTrailHex || 0x38bdf8;
+    slashRibbon.pulse(burstHex, 0.58);
+    enemyActor?.triggerHitFlash(burstHex, 0.34, 1.8);
+    sparkBurst?.burst(enemyHitX, 1.25, 0, burstHex, 8.2, 0.65);
     audioEngine?.playExecutionBoom?.();
     return { parryDome: 0, shockwave: 0.68 };
   }
