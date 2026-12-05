@@ -1,5 +1,5 @@
 /**
- * 言灵大陆 · V7.0–V7.4「言灵律令·万象改写」、「异界回响铭碑」、「3D 随肩灵宠声呐」与「野外言灵奇遇晶簇」实景特效模块
+ * 言灵大陆 · V7.0–V7.5「言灵律令·万象改写」、「异界回响铭碑」、「3D 随肩灵宠声呐」、「野外奇遇晶簇」与「运河祈愿莲花河灯」实景特效模块
  * (`web-shell/scene3d-edicts.js`)
  *
  * 1. **❄️ 凝霜踏波律 (`canalIceWalk`)**：32 枚六角晶冰浮桥横铺翡翠运河 + 河心 `(6.0, 0.0)` 发光凿冰垂钓窟；
@@ -383,11 +383,38 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
     serendipityPool.push({ group: sg, prism, subGem, groundRing });
   }
 
+  // 7. V7.5 翡翠运河漂流祈愿莲花河灯（夜集盛景 + 玩家亲手放流叠加，最多 18 盏）
+  const maxLanterns = 18;
+  const lotusGeo = new THREE.CylinderGeometry(0.24, 0.13, 0.09, 6);
+  const lotusMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.92 });
+  const flameGeo = new THREE.OctahedronGeometry(0.11, 0);
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.96 });
+  const waterHaloGeo = new THREE.RingGeometry(0.22, 0.38, 16);
+  waterHaloGeo.rotateX(-Math.PI / 2);
+  const waterHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.58,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lanternLotusInst = new THREE.InstancedMesh(lotusGeo, lotusMat, maxLanterns);
+  const lanternFlameInst = new THREE.InstancedMesh(flameGeo, flameMat, maxLanterns);
+  const lanternHaloInst = new THREE.InstancedMesh(waterHaloGeo, waterHaloMat, maxLanterns);
+  lanternLotusInst.visible = false;
+  lanternFlameInst.visible = false;
+  lanternHaloInst.visible = false;
+  root.add(lanternLotusInst, lanternFlameInst, lanternHaloInst);
+
   let currentAura = "none";
   let canalIceEnabled = false;
   let activePetId = null;
   let latestSonar = null;
   let latestSerendipitySpots = [];
+  let nightFestivalActive = false;
+  let riverLanternCount = 0;
+  let visibleLanternCount = 0;
   let heroYaw = Math.PI;
   let diagnosticClean = false;
 
@@ -414,6 +441,18 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
     }
   }
 
+  function syncRiverLanternVisibility() {
+    const raw = (nightFestivalActive ? 8 : 0) + riverLanternCount * 2;
+    visibleLanternCount = diagnosticClean ? 0 : Math.min(maxLanterns, raw);
+    const show = visibleLanternCount > 0;
+    lanternLotusInst.count = visibleLanternCount;
+    lanternFlameInst.count = visibleLanternCount;
+    lanternHaloInst.count = visibleLanternCount;
+    lanternLotusInst.visible = show;
+    lanternFlameInst.visible = show;
+    lanternHaloInst.visible = show;
+  }
+
   return {
     sync(town) {
       if (!town) return;
@@ -422,6 +461,8 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
       activePetId = town.activeSpiritPet || null;
       latestSonar = town.spiritSonar || null;
       latestSerendipitySpots = Array.isArray(town.serendipitySpots) ? town.serendipitySpots : [];
+      nightFestivalActive = Boolean(town.nightFestivalActive);
+      riverLanternCount = Number(town.riverLanternCount) || 0;
       if (typeof town.playerYaw === "number") heroYaw = town.playerYaw;
 
       const showIce = canalIceEnabled && !diagnosticClean;
@@ -438,6 +479,7 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
 
       spiritFamiliar.syncPet(activePetId, diagnosticClean, latestSonar);
       syncSerendipityMeshes();
+      syncRiverLanternVisibility();
 
       const beacons = Array.isArray(town.echoBeacons) ? town.echoBeacons : [];
       for (let i = 0; i < beaconPool.length; i += 1) {
@@ -458,12 +500,16 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         iceBridgeInst.visible = false;
         iceRimInst.visible = false;
         iceHoleGroup.visible = false;
+        lanternLotusInst.visible = false;
+        lanternFlameInst.visible = false;
+        lanternHaloInst.visible = false;
         spiritFamiliar.syncPet(null, true, null);
         for (const s of beaconPool) s.group.visible = false;
         for (const sp of serendipityPool) sp.group.visible = false;
       } else {
         spiritFamiliar.syncPet(activePetId, false, latestSonar);
         syncSerendipityMeshes();
+        syncRiverLanternVisibility();
       }
     },
     update(nowSec, heroPos) {
@@ -501,6 +547,32 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         slot.prism.position.y = 0.92 + Math.sin(nowSec * 2.8 + i) * 0.1;
         slot.subGem.rotation.y = -nowSec * 2.7;
         slot.groundRing.rotation.z = nowSec * 1.4;
+      }
+      if (lanternLotusInst.visible && visibleLanternCount > 0) {
+        const spanX = 72.0;
+        for (let i = 0; i < visibleLanternCount; i += 1) {
+          const drift = ((i * 4.15 + nowSec * (0.68 + (i % 3) * 0.14)) % spanX) - spanX * 0.5;
+          const laneZ = (i % 2 === 0 ? -1.55 : 1.55) + Math.sin(nowSec * 0.9 + i * 1.7) * 0.42;
+          const bobY = (canalIceEnabled ? 0.04 : -0.05) + Math.sin(nowSec * 2.4 + i) * 0.025;
+          dummy.position.set(drift, bobY, laneZ);
+          dummy.rotation.set(0, nowSec * 0.45 + i, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          lanternLotusInst.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(drift, bobY + 0.11, laneZ);
+          const flicker = 0.9 + Math.sin(nowSec * 7.5 + i * 2.3) * 0.14;
+          dummy.scale.set(flicker, flicker * 1.18, flicker);
+          dummy.updateMatrix();
+          lanternFlameInst.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(drift, bobY - 0.02, laneZ);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(0.95 + Math.sin(nowSec * 3.1 + i) * 0.1);
+          dummy.updateMatrix();
+          lanternHaloInst.setMatrixAt(i, dummy.matrix);
+        }
+        lanternLotusInst.instanceMatrix.needsUpdate = true;
+        lanternFlameInst.instanceMatrix.needsUpdate = true;
+        lanternHaloInst.instanceMatrix.needsUpdate = true;
       }
     },
   };
