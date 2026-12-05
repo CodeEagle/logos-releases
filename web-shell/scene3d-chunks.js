@@ -739,9 +739,10 @@ export class ChunkedWorldStreamer {
         if (sway) {
           swayItems.push({ glbPath: propGlb, proto, transforms, castShadow: isBigTree });
         } else {
+          const castPropShadow = !this.isMobile && !/(?:flower_|waterlily|waterplant)/.test(propGlb);
           for (const [px, py, pz, psx, pyaw, psy, psz] of transforms) {
             const inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
-              castShadow: false,
+              castShadow: castPropShadow,
               receiveShadow: !this.isMobile,
             });
             inst.position.set(px, py, pz);

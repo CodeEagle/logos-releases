@@ -418,21 +418,28 @@ export function createLivelyTownDetails({
     blending: THREE.AdditiveBlending,
   });
 
+  const eavesStaticGroup = new THREE.Group();
+  root.add(eavesStaticGroup);
+
   for (const spec of EAVE_SPECS) {
     const g = new THREE.Group();
     g.position.set(spec.x, 0, spec.z);
     g.rotation.y = spec.yaw;
+    const sg = new THREE.Group();
+    sg.position.set(spec.x, 0, spec.z);
+    sg.rotation.y = spec.yaw;
+    eavesStaticGroup.add(sg);
 
     const floor = new THREE.Mesh(floorGeo, woodMaterial);
     floor.position.y = 0.07;
     floor.receiveShadow = true;
-    g.add(floor);
+    sg.add(floor);
 
     for (const [px, pz] of [[-1.52, -0.98], [1.52, -0.98], [-1.52, 0.98], [1.52, 0.98]]) {
       const post = new THREE.Mesh(postGeo, woodMaterial);
       post.position.set(px, 1.2, pz);
       post.castShadow = !isMobile;
-      g.add(post);
+      sg.add(post);
     }
 
     const roofMat = matPool.getStylizedMaterial(
@@ -449,17 +456,18 @@ export function createLivelyTownDetails({
     roof.castShadow = !isMobile;
     const valence = new THREE.Mesh(valenceGeo, brassMat);
     valence.position.set(0, 2.18, 1.38);
-    g.add(roof, valence);
+    sg.add(roof, valence);
 
     if (spec.theme !== "forge") {
       const backScreen = new THREE.Mesh(backScreenGeo, woodMaterial);
       backScreen.position.set(0, 0.92, -1.02);
-      g.add(backScreen);
+      sg.add(backScreen);
     }
 
     const eaveGlow = new THREE.Sprite(sharedEaveGlowMat);
     eaveGlow.position.set(0, 2.02, 0.25);
     eaveGlow.scale.setScalar(1.35);
+    eaveGlow.visible = false;
     g.add(eaveGlow);
 
     // 街区专属半开放室内陈设
@@ -470,18 +478,18 @@ export function createLivelyTownDetails({
       scroll.position.set(-0.35, 0.72, -0.15);
       const hourglass = new THREE.Mesh(hourglassGeo, brassMat);
       hourglass.position.set(0.12, 0.84, -0.2);
-      g.add(desk, scroll, hourglass);
+      sg.add(desk, scroll, hourglass);
       if (spec.theme === "bounty") {
         for (let b = 0; b < 3; b += 1) {
           const poster = new THREE.Mesh(posterGeo, parchmentMat);
           poster.position.set(-0.8 + b * 0.62, 1.18, -0.94);
-          g.add(poster);
+          sg.add(poster);
         }
       }
     } else if (spec.theme === "silk") {
       const counter = new THREE.Mesh(tableGeo, woodMaterial);
       counter.position.set(0.42, 0.38, 0.15);
-      g.add(counter);
+      sg.add(counter);
       const mats = [crimsonClothMat, goldClothMat, jadeClothMat];
       for (let s = 0; s < 3; s += 1) {
         const bolt = new THREE.Mesh(boltGeo, mats[s]);
@@ -495,7 +503,7 @@ export function createLivelyTownDetails({
       bar.position.set(-0.25, 0.42, 0.05);
       const kettle = new THREE.Mesh(kettleGeo, spec.theme === "tea_bar" ? brassMat : jadeClothMat);
       kettle.position.set(-0.25, 0.94, 0.05);
-      g.add(bar, kettle);
+      sg.add(bar, kettle);
       for (let w = 0; w < 3; w += 1) {
         const wisp = new THREE.Sprite(
           new THREE.SpriteMaterial({
@@ -513,7 +521,7 @@ export function createLivelyTownDetails({
     } else if (spec.theme === "ema") {
       const rackBar = new THREE.Mesh(rackBarGeo, woodMaterial);
       rackBar.position.set(0, 1.48, -0.35);
-      g.add(rackBar);
+      sg.add(rackBar);
       for (let e = 0; e < 5; e += 1) {
         const plaque = new THREE.Mesh(plaqueGeo, parchmentMat);
         plaque.position.set(-0.88 + e * 0.44, 1.28, -0.35);
@@ -530,19 +538,19 @@ export function createLivelyTownDetails({
       armillaryInner = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.038, 8, 20), brassMat);
       armillaryInner.position.set(0, 1.22, 0);
       armillaryInner.userData = { dynamicNode: true };
-      g.add(pedestal, armillaryOuter, armillaryInner);
+      sg.add(pedestal);
+      g.add(armillaryOuter, armillaryInner);
     }
 
-    g.traverse((n) => {
-      if (n.isMesh && !n.userData?.dynamicNode && !n.material?.transparent && n.layers?.mask === 1) {
-        n.receiveShadow = !isMobile;
-      }
-    });
-    mergeStaticSubtreeByMaterial(THREE, g);
-    g.userData = { dynamicNode: true };
     root.add(g);
     eaveEntries.push({ group: g, x: spec.x, z: spec.z, glb: spec.glb, extraGlb: spec.extraGlb, eaveGlow });
   }
+  eavesStaticGroup.traverse((n) => {
+    if (n.isMesh && !n.material?.transparent && n.layers?.mask === 1) {
+      n.receiveShadow = !isMobile;
+    }
+  });
+  mergeStaticSubtreeByMaterial(THREE, eavesStaticGroup, { disposeMerged: true });
 
   // 异步挂载真实 GLB 室内陈设与商队货物（零阻塞首屏）
   void (async () => {
@@ -743,7 +751,8 @@ export function createLivelyTownDetails({
       for (const ent of eaveEntries) {
         const dSq = (playerX - ent.x) ** 2 + (playerZ - ent.z) ** 2;
         ent.group.visible = dSq <= cullDistSq;
-        if (ent.group.visible) {
+        ent.eaveGlow.visible = ent.group.visible && windowGlow > 0.04;
+        if (ent.eaveGlow.visible) {
           ent.eaveGlow.material.opacity = 0.32 + windowGlow * 0.62;
         }
       }

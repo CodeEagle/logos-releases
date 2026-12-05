@@ -690,10 +690,12 @@ export function createTownscapeInfrastructure({
         loadGlbCached("world/hills_trees.glb"),
       ]);
 
+      const bridgeGlbGroup = new THREE.Group();
+      root.add(bridgeGlbGroup);
       if (stoneBridgeG?.scene) {
         addInstancedProto(
           THREE,
-          root,
+          bridgeGlbGroup,
           stoneBridgeG.scene,
           [[0, 0.08, 0, 7.6, 0, 2.15, 4.55]],
           matPool,
@@ -703,7 +705,7 @@ export function createTownscapeInfrastructure({
       if (timberBridgeG?.scene) {
         addInstancedProto(
           THREE,
-          root,
+          bridgeGlbGroup,
           timberBridgeG.scene,
           [
             [28.0, 0.04, 0, 3.85, 0, 2.15, 4.42],
@@ -713,6 +715,7 @@ export function createTownscapeInfrastructure({
           !isMobile,
         );
       }
+      mergeStaticSubtreeByMaterial(THREE, bridgeGlbGroup, { disposeMerged: false });
       if (lampG?.scene) {
         const lampTransforms = STREETLAMP_COORDS.map(([lx, lz, lyaw]) => [lx, 0, lz, 3.15, lyaw + Math.PI]);
         addInstancedProto(THREE, root, lampG.scene, lampTransforms, matPool, false);

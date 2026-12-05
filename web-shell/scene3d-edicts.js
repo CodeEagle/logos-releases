@@ -294,17 +294,21 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
   const beaconPool = [];
   const steleBodyMat = new THREE.MeshBasicMaterial({ color: 0x475569 });
   const steleRuneMat = new THREE.MeshBasicMaterial({ color: 0x38f2e6 });
+  const steleBaseGeo = new THREE.CylinderGeometry(0.46, 0.56, 0.18, 6);
+  const steleBodyGeo = new THREE.BoxGeometry(0.46, 1.18, 0.24);
+  const steleCapGeo = new THREE.ConeGeometry(0.32, 0.34, 4);
+  const steleGlyphGeo = new THREE.OctahedronGeometry(0.16, 0);
   for (let i = 0; i < 4; i += 1) {
     const bg = new THREE.Group();
     bg.visible = false;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 0.18, 6), steleBodyMat);
+    const base = new THREE.Mesh(steleBaseGeo, steleBodyMat);
     base.position.y = 0.09;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.18, 0.24), steleBodyMat);
+    const body = new THREE.Mesh(steleBodyGeo, steleBodyMat);
     body.position.y = 0.72;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.34, 4), steleBodyMat);
+    const cap = new THREE.Mesh(steleCapGeo, steleBodyMat);
     cap.position.y = 1.48;
     cap.rotation.y = Math.PI / 4;
-    const glyph = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), steleRuneMat);
+    const glyph = new THREE.Mesh(steleGlyphGeo, steleRuneMat);
     glyph.position.y = 1.82;
     const halo = new THREE.Sprite(
       new THREE.SpriteMaterial({
@@ -368,14 +372,17 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
+  const serPrismGeo = new THREE.OctahedronGeometry(0.26, 0);
+  const serSubGemGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const serGroundRingGeo = new THREE.RingGeometry(0.42, 0.56, 20);
   for (let i = 0; i < 6; i += 1) {
     const sg = new THREE.Group();
     sg.visible = false;
-    const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), serUnsealedMat);
+    const prism = new THREE.Mesh(serPrismGeo, serUnsealedMat);
     prism.position.y = 0.92;
-    const subGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), serUnsealedMat);
+    const subGem = new THREE.Mesh(serSubGemGeo, serUnsealedMat);
     subGem.position.set(0.22, 0.72, 0);
-    const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 20), serRingMat);
+    const groundRing = new THREE.Mesh(serGroundRingGeo, serRingMat);
     groundRing.rotation.x = -Math.PI / 2;
     groundRing.position.y = 0.05;
     sg.add(prism, subGem, groundRing);

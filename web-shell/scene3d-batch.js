@@ -79,7 +79,7 @@ function isEligibleStaticInstancedMesh(node) {
   if (!posAttr) return false;
   if (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0) return false;
   const origVerts = geo.index ? geo.index.count : posAttr.count;
-  return node.count * origVerts <= 4500;
+  return node.count * origVerts <= 6000;
 }
 
 function prepareTransformedGeo(THREE, origGeo, matrix) {
