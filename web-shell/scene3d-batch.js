@@ -67,7 +67,7 @@ function isEligibleLeafMesh(node) {
 
 function isEligibleStaticInstancedMesh(node) {
   if (!node.isInstancedMesh) return false;
-  if (node.count <= 0 || node.count > 32) return false;
+  if (node.count <= 0 || node.count > 96) return false;
   if (node.children && node.children.length > 0) return false;
   if (node.layers && node.layers.mask !== 1) return false;
   const ud = node.userData;

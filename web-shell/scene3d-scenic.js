@@ -100,6 +100,7 @@ export function createScenicMasterpieces({
   const animatedFlames = [];
   const animatedSteam = [];
   const campOrbitCrystals = [];
+  const nightLampHalos = [];
   let campArmillaryOuter = null;
   let campArmillaryInner = null;
   let campFireLight = null;
@@ -209,6 +210,8 @@ export function createScenicMasterpieces({
       const halo = new THREE.Sprite(sharedLanternHaloMat);
       halo.position.set(px, py + 1.44, pz);
       halo.scale.setScalar(1.15);
+      halo.visible = false;
+      nightLampHalos.push(halo);
       brGroup.add(halo);
     });
     pierInst.instanceMatrix.needsUpdate = postInst.instanceMatrix.needsUpdate = cageInst.instanceMatrix.needsUpdate = capInst.instanceMatrix.needsUpdate = coreInst.instanceMatrix.needsUpdate = true;
@@ -800,6 +803,8 @@ export function createScenicMasterpieces({
       const lanternHalo = new THREE.Sprite(tentHaloMat);
       lanternHalo.position.set(0, 0.85 * sc, 1.28 * sc);
       lanternHalo.scale.setScalar(1.55 * sc);
+      lanternHalo.visible = false;
+      nightLampHalos.push(lanternHalo);
       tent.add(prism, ridge, warmDoor, lanternHalo);
       root.add(tent);
     }
@@ -905,6 +910,10 @@ export function createScenicMasterpieces({
   return {
     group: root,
     update(nowSec, windowGlow = 0) {
+      const showNightHalos = windowGlow > 0.04;
+      for (let i = 0; i < nightLampHalos.length; i += 1) {
+        nightLampHalos[i].visible = showNightHalos;
+      }
       for (const sk of animatedSkiffs) {
         sk.group.position.y = sk.baseY + Math.sin(nowSec * 1.75 + sk.phase) * 0.036;
         sk.group.rotation.z = Math.sin(nowSec * 1.25 + sk.phase) * 0.028;

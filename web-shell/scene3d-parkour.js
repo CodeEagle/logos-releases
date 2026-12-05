@@ -70,6 +70,8 @@ export function createParkourAndSecretChests({
   const glbMountTargets = [];
 
   const stepRingGeo = new THREE.RingGeometry(0.36, 0.56, 24);
+  const unitStepBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+  const unitStepCylGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
   for (let i = 0; i < PARKOUR_STEP_MESH_SPECS.length; i += 1) {
     const s = PARKOUR_STEP_MESH_SPECS[i];
     const g = new THREE.Group();
@@ -78,24 +80,24 @@ export function createParkourAndSecretChests({
     let topWalkMesh = null;
     if (s.kind === "disc") {
       const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(s.radius * 0.94, s.radius, s.topY, 14),
+        unitStepCylGeo,
         s.visual === "barrel_stack" ? woodMaterial : stoneMaterial,
       );
+      body.scale.set(s.radius * 0.97, s.topY, s.radius * 0.97);
       body.position.y = s.topY * 0.5;
       body.castShadow = !isMobile;
       body.receiveShadow = true;
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(s.radius * 0.98, s.radius * 0.98, 0.08, 16),
+        unitStepCylGeo,
         s.visual === "barrel_stack" ? crateTrimMat : brassMat,
       );
+      cap.scale.set(s.radius * 0.98, 0.08, s.radius * 0.98);
       cap.position.y = s.topY - 0.04;
       topWalkMesh = cap;
       g.add(body, cap);
     } else if (s.visual === "timber_beam") {
-      const deck = new THREE.Mesh(
-        new THREE.BoxGeometry(s.halfW * 2, 0.22, s.halfD * 2),
-        woodMaterial,
-      );
+      const deck = new THREE.Mesh(unitStepBoxGeo, woodMaterial);
+      deck.scale.set(s.halfW * 2, 0.22, s.halfD * 2);
       deck.position.y = s.topY - 0.11;
       deck.castShadow = !isMobile;
       deck.receiveShadow = true;
@@ -114,17 +116,16 @@ export function createParkourAndSecretChests({
       }
     } else {
       const bodyMat = s.visual === "crate" ? woodMaterial : stoneMaterial;
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(s.halfW * 2, s.topY, s.halfD * 2),
-        bodyMat,
-      );
+      const body = new THREE.Mesh(unitStepBoxGeo, bodyMat);
+      body.scale.set(s.halfW * 2, s.topY, s.halfD * 2);
       body.position.y = s.topY * 0.5;
       body.castShadow = !isMobile;
       body.receiveShadow = true;
       const band = new THREE.Mesh(
-        new THREE.BoxGeometry(s.halfW * 2.03, 0.1, s.halfD * 2.03),
+        unitStepBoxGeo,
         s.visual === "crate" ? crateTrimMat : brassMat,
       );
+      band.scale.set(s.halfW * 2.03, 0.1, s.halfD * 2.03);
       band.position.y = s.topY - 0.06;
       topWalkMesh = body;
       g.add(body, band);
@@ -333,6 +334,7 @@ export function createParkourAndSecretChests({
     const pierGlow = new THREE.Sprite(sharedPierGlowMat);
     pierGlow.position.set(fp.standX + 0.38, 1.35, fp.standZ + fp.dirZ * 0.95);
     pierGlow.scale.setScalar(1.35);
+    pierGlow.visible = false;
     pierGroup.add(pierGlow);
 
     const pierHit = new THREE.Mesh(pierHitGeo, proxyMat);
@@ -350,7 +352,7 @@ export function createParkourAndSecretChests({
     pierGroup.add(bobberHit);
 
     fishBucketMounts.push({ group: pierGroup, x: fp.standX - 0.68, z: fp.standZ + fp.dirZ * 0.55 });
-    fishingVisuals.push({ bobberGroup, ripple, rippleMat, phase: fIdx * 1.7 });
+    fishingVisuals.push({ bobberGroup, ripple, rippleMat, pierGlow, phase: fIdx * 1.7 });
     root.add(pierGroup);
   }
 
@@ -539,7 +541,7 @@ export function createParkourAndSecretChests({
       burstPoints.visible = true;
       burstAttr.needsUpdate = true;
     },
-    update(nowSec, dt) {
+    update(nowSec, dt, windowGlow = 0) {
       for (const sr of stepRings) {
         const p = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + sr.phase);
         sr.mat.opacity = 0.34 + p * 0.44;
@@ -560,6 +562,7 @@ export function createParkourAndSecretChests({
       }
 
       for (const fv of fishingVisuals) {
+        fv.pierGlow.visible = windowGlow > 0.04;
         const dip = Math.sin(nowSec * 3.4 + fv.phase) * 0.035 - Math.max(0, Math.sin(nowSec * 1.35 + fv.phase) - 0.72) * 0.18;
         fv.bobberGroup.position.y = -0.16 + dip;
         const rp = (nowSec * 0.65 + fv.phase * 0.2) % 1;

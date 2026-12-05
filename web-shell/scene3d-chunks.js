@@ -441,9 +441,8 @@ export class ChunkedWorldStreamer {
     this._initChunkDescriptors();
     this.globalGrassInst = this._buildGlobalGrassInst();
     this.globalAoInst = this._buildGlobalAoInst();
-    this.northBatchGroup = new THREE.Group();
-    this.southBatchGroup = new THREE.Group();
-    parentGroup.add(this.northBatchGroup, this.southBatchGroup);
+    this.worldBatchGroup = new THREE.Group();
+    parentGroup.add(this.worldBatchGroup);
     this.propInstancer = new ChunkGlobalPropInstancer(THREE, parentGroup, matPool);
     this._lastBatchSig = "";
   }
@@ -793,8 +792,7 @@ export class ChunkedWorldStreamer {
   }
 
   _syncHemisphereBatches() {
-    const northSources = [];
-    const southSources = [];
+    const settledSources = [];
     const swayItems = [];
     const sigParts = [];
 
@@ -807,8 +805,7 @@ export class ChunkedWorldStreamer {
           if (entry.staticSourceGroup.parent === entry.group) {
             entry.group.remove(entry.staticSourceGroup);
           }
-          if (entry.cz < 0) northSources.push(entry.staticSourceGroup);
-          else southSources.push(entry.staticSourceGroup);
+          settledSources.push(entry.staticSourceGroup);
         } else if (entry.group && entry.staticSourceGroup.parent !== entry.group) {
           entry.group.add(entry.staticSourceGroup);
         }
@@ -821,8 +818,7 @@ export class ChunkedWorldStreamer {
     const sig = sigParts.join("|") || "empty";
     if (sig === this._lastBatchSig) return;
     this._lastBatchSig = sig;
-    buildMergedHemisphereBatch(this.THREE, northSources, this.northBatchGroup);
-    buildMergedHemisphereBatch(this.THREE, southSources, this.southBatchGroup);
+    buildMergedHemisphereBatch(this.THREE, settledSources, this.worldBatchGroup);
     this.propInstancer.sync(swayItems, sig);
   }
 
