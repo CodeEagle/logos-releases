@@ -1,0 +1,495 @@
+{
+  "status": "passed",
+  "stage": "all_gates_green",
+  "source_sha": "e8dd0fc50f3e7f98643cfd497b6023a1d083648c",
+  "run_url": "https://github.com/CodeEagle/logos-releases/actions/runs/47537727021",
+  "release_tag": "v1.0.87-e8dd0fc",
+  "release_url": "https://github.com/CodeEagle/logos-releases/releases/tag/v1.0.87-e8dd0fc",
+  "pages_url": "https://codeeagle.github.io/logos-releases/",
+  "sdk_version": "0.1.44",
+  "open_sdk_ref": "sdk-v0.1.35",
+  "bytecode_abi": "quickjs-bytecode-v1:5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+  "safari_stack_budget_kb": 176,
+  "gates": [
+    "check:compliance",
+    "check",
+    "lint",
+    "test",
+    "build",
+    "build:mobile",
+    "build:web",
+    "wasm:safari-stack-gate",
+    "web:virtual-stick-gate",
+    "web:rendering-static-gate",
+    "webgl2:nano-banana2-1to1-visual-regression"
+  ],
+  "artifact_sizes": {
+    "app_qjbc_bytes": 1325283,
+    "app_pak_bytes": 2144976,
+    "pocketjs_wasm_bytes": 2861708,
+    "models3d_glb_count": 96
+  },
+  "visual_regression": {
+    "status": "passed",
+    "overall_18zone_rgb_dist": 23.51,
+    "parallax_yaw30_mad": 39.08,
+    "wall_boot_ms": 8014,
+    "scene_triangles": 256203,
+    "scene_draw_calls": 178,
+    "geometries": 165,
+    "textures": 37,
+    "est_rt_vram_mb": 8.02,
+    "focal_micro_grad": 5.28,
+    "focal_to_edge_ratio": 4.09,
+    "tilt_edge_mad": 13.91
+  },
+  "gh_pages_sha": "fdf3ec5f7cbf17e0d5ee8c33ed5f42c6df84be28",
+  "pages_deployed": true,
+  "safari_176kb_verified": true,
+  "visual_regression_full": {
+    "status": "passed",
+    "overall_18zone_rgb_dist": 23.51,
+    "parallax_yaw30_mad": 39.08,
+    "wall_boot_ms": 8014,
+    "boot_telemetry": {
+      "t0": 22.30000000000291,
+      "hudReadyMs": 6810,
+      "scene3dReadyMs": 860,
+      "first3dFrameMs": 6113
+    },
+    "loaded_glb_count": 71,
+    "scene_triangles": 256203,
+    "scene_draw_calls": 178,
+    "geometries": 165,
+    "textures": 37,
+    "est_rt_vram_mb": 8.02,
+    "focal_micro_grad": 5.28,
+    "focal_to_edge_ratio": 4.09,
+    "laplacian_focal_to_edge_ratio": 5.84,
+    "tilt_edge_mad": 13.91,
+    "center_focal_diff": 1.43,
+    "memory_leak_delta": {
+      "geometries": 61,
+      "textures": 2
+    },
+    "perf_probe": {
+      "view_01_canal_hearth": {
+        "frames": 10,
+        "medianFrameMs": 10.35,
+        "avgFrameMs": 17.35,
+        "drawCalls": 179,
+        "triangles": 256337,
+        "geometries": 166,
+        "textures": 37,
+        "internalW": 1170,
+        "internalH": 653,
+        "outputW": 1376,
+        "outputH": 768,
+        "renderScale": 0.85,
+        "hasDepthTex": true,
+        "estRtVramMB": 8.02,
+        "jsHeapMB": 110.63
+      },
+      "diorama_canal_f18": {
+        "frames": 10,
+        "medianFrameMs": 7.55,
+        "avgFrameMs": 7.37,
+        "drawCalls": 158,
+        "triangles": 247333,
+        "geometries": 204,
+        "textures": 38,
+        "internalW": 1170,
+        "internalH": 653,
+        "outputW": 1376,
+        "outputH": 768,
+        "renderScale": 0.85,
+        "hasDepthTex": true,
+        "estRtVramMB": 8.02,
+        "jsHeapMB": 110.63,
+        "cycleMemDelta": {
+          "geometries": 0,
+          "textures": 0
+        }
+      }
+    },
+    "comparison_sheet": "logos_visual_regression_sheet.png",
+    "diorama_sheet": "logos_diorama_tiltshift_sheet.png",
+    "views": {
+      "view_01_canal_hearth": {
+        "line_and_chroma": {
+          "mean_saturation": 0.4522,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.001,
+          "max_row_seam_spike": 2.43,
+          "max_col_seam_spike": 14.55
+        },
+        "mean_zone_rgb_dist": 28.64,
+        "zones": {
+          "sky": {
+            "rgb": [
+              103.8,
+              155.1,
+              194.4
+            ],
+            "luma": 147.1,
+            "std_luma": 18.28,
+            "micro_grad": 0.78,
+            "target_rgb": [
+              116,
+              178,
+              224
+            ],
+            "rgb_dist": 22.73
+          },
+          "mountains": {
+            "rgb": [
+              133.8,
+              165.6,
+              180.2
+            ],
+            "luma": 159.9,
+            "std_luma": 22.07,
+            "micro_grad": 2.02,
+            "target_rgb": [
+              146,
+              184,
+              192
+            ],
+            "rgb_dist": 14.45
+          },
+          "bridge_masonry": {
+            "rgb": [
+              125.1,
+              140.5,
+              110.1
+            ],
+            "luma": 135,
+            "std_luma": 29.22,
+            "micro_grad": 5.69,
+            "target_rgb": [
+              176,
+              166,
+              144
+            ],
+            "rgb_dist": 38.25
+          },
+          "canal_water": {
+            "rgb": [
+              82.3,
+              122.6,
+              98.3
+            ],
+            "luma": 112.3,
+            "std_luma": 25.91,
+            "micro_grad": 3.53,
+            "target_rgb": [
+              24,
+              108,
+              98
+            ],
+            "rgb_dist": 34.7
+          },
+          "willow_pier_left": {
+            "rgb": [
+              114.4,
+              143.2,
+              73.5
+            ],
+            "luma": 132,
+            "std_luma": 13.97,
+            "micro_grad": 1.63,
+            "target_rgb": [
+              92,
+              116,
+              62
+            ],
+            "rgb_dist": 21.4
+          },
+          "flagstone_hearth_right": {
+            "rgb": [
+              111.9,
+              111.8,
+              74.4
+            ],
+            "luma": 109.1,
+            "std_luma": 37.55,
+            "micro_grad": 4.49,
+            "target_rgb": [
+              156,
+              144,
+              118
+            ],
+            "rgb_dist": 40.34
+          }
+        }
+      },
+      "view_02_plaza_guild": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3298,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 3.83,
+          "max_col_seam_spike": 9.22
+        },
+        "mean_zone_rgb_dist": 21.85,
+        "zones": {
+          "sky": {
+            "rgb": [
+              110.3,
+              153.3,
+              188
+            ],
+            "luma": 146.7,
+            "std_luma": 26.24,
+            "micro_grad": 1.36,
+            "target_rgb": [
+              118,
+              176,
+              222
+            ],
+            "rgb_dist": 24.02
+          },
+          "guild_castle_vista": {
+            "rgb": [
+              127.6,
+              145.9,
+              151.8
+            ],
+            "luma": 142.4,
+            "std_luma": 31.33,
+            "micro_grad": 3.97,
+            "target_rgb": [
+              158,
+              166,
+              176
+            ],
+            "rgb_dist": 25.26
+          },
+          "fountain_left": {
+            "rgb": [
+              138.4,
+              133.7,
+              108.4
+            ],
+            "luma": 132.8,
+            "std_luma": 36.22,
+            "micro_grad": 6.29,
+            "target_rgb": [
+              162,
+              158,
+              144
+            ],
+            "rgb_dist": 28.37
+          },
+          "octagonal_plaza_center": {
+            "rgb": [
+              145.7,
+              137,
+              116
+            ],
+            "luma": 137.3,
+            "std_luma": 39.6,
+            "micro_grad": 6.12,
+            "target_rgb": [
+              168,
+              154,
+              128
+            ],
+            "rgb_dist": 17.61
+          },
+          "caravan_wagon_right": {
+            "rgb": [
+              128.8,
+              118.7,
+              101
+            ],
+            "luma": 119.6,
+            "std_luma": 57.03,
+            "micro_grad": 5.29,
+            "target_rgb": [
+              154,
+              134,
+              106
+            ],
+            "rgb_dist": 17.26
+          },
+          "cottages_pavilions": {
+            "rgb": [
+              125.3,
+              129.1,
+              114.4
+            ],
+            "luma": 127.2,
+            "std_luma": 48.3,
+            "micro_grad": 4.82,
+            "target_rgb": [
+              132,
+              112,
+              88
+            ],
+            "rgb_dist": 18.57
+          }
+        }
+      },
+      "view_03_camp_dusk": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3489,
+          "neon_oversat_ratio": 0.0003,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 2.32,
+          "max_col_seam_spike": 20.21
+        },
+        "mean_zone_rgb_dist": 20.04,
+        "zones": {
+          "dusk_sky": {
+            "rgb": [
+              139.3,
+              132.8,
+              132.5
+            ],
+            "luma": 134.1,
+            "std_luma": 50.95,
+            "micro_grad": 2.02,
+            "target_rgb": [
+              132,
+              116,
+              148
+            ],
+            "rgb_dist": 13.85
+          },
+          "valley_mountains": {
+            "rgb": [
+              165.5,
+              161.2,
+              138.5
+            ],
+            "luma": 160.5,
+            "std_luma": 51.99,
+            "micro_grad": 2.34,
+            "target_rgb": [
+              96,
+              98,
+              124
+            ],
+            "rgb_dist": 54.88
+          },
+          "tents_left": {
+            "rgb": [
+              108.8,
+              91,
+              69.3
+            ],
+            "luma": 93.2,
+            "std_luma": 39.92,
+            "micro_grad": 2.44,
+            "target_rgb": [
+              128,
+              108,
+              88
+            ],
+            "rgb_dist": 18.32
+          },
+          "campfire_cauldron_center": {
+            "rgb": [
+              122.9,
+              95.8,
+              72.9
+            ],
+            "luma": 99.9,
+            "std_luma": 45.9,
+            "micro_grad": 3.99,
+            "target_rgb": [
+              154,
+              114,
+              78
+            ],
+            "rgb_dist": 21.01
+          },
+          "armillary_rune_stones_right": {
+            "rgb": [
+              93.6,
+              99.3,
+              75.3
+            ],
+            "luma": 96.4,
+            "std_luma": 49.15,
+            "micro_grad": 3.24,
+            "target_rgb": [
+              92,
+              98,
+              78
+            ],
+            "rgb_dist": 1.96
+          },
+          "mossy_flagstone_floor": {
+            "rgb": [
+              112.9,
+              88.2,
+              72.2
+            ],
+            "luma": 92.3,
+            "std_luma": 39.72,
+            "micro_grad": 3.98,
+            "target_rgb": [
+              96,
+              92,
+              76
+            ],
+            "rgb_dist": 10.24
+          }
+        }
+      }
+    },
+    "diorama_views": {
+      "diorama_canal_f18": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3091,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 2.62,
+          "max_col_seam_spike": 5.09
+        }
+      },
+      "diorama_canal_f11_ref": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3305,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 2.6,
+          "max_col_seam_spike": 10.37
+        }
+      },
+      "diorama_plaza_f40": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3102,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 3.47,
+          "max_col_seam_spike": 7.48
+        }
+      },
+      "tiltshift_analysis": {
+        "focal_band": {
+          "micro_grad": 5.281,
+          "laplacian": 12.971
+        },
+        "top_oof_band": {
+          "micro_grad": 1.406,
+          "laplacian": 2.358
+        },
+        "bottom_oof_band": {
+          "micro_grad": 1.174,
+          "laplacian": 2.082
+        },
+        "focal_micro_grad": 5.28,
+        "focal_to_edge_sharpness_ratio": 4.09,
+        "laplacian_focal_to_edge_ratio": 5.84,
+        "tilt_edge_mad": 13.91,
+        "top_edge_mad": 14.993,
+        "bottom_edge_mad": 12.822,
+        "center_focal_diff": 1.43
+      }
+    },
+    "failures": []
+  }
+}
