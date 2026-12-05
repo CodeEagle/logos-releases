@@ -369,11 +369,30 @@ export class ChunkedWorldStreamer {
     canalWallInst.instanceMatrix.needsUpdate = true;
     parentGroup.add(canalWallInst);
 
-    this.sharedLandDepth = CHUNK_SIZE - CANAL_HALF_W;
-    this.sharedBankGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, this.sharedLandDepth + 0.08);
-    this.sharedBankGeo.rotateX(-Math.PI / 2);
-    this.sharedTileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
-    this.sharedTileGeo.rotateX(-Math.PI / 2);
+    const bankW = 144.2;
+    const bankD = 72.0 - CANAL_HALF_W + 0.08;
+    const bankZ = CANAL_HALF_W + (72.0 - CANAL_HALF_W) * 0.5;
+    const bankGeo = new THREE.PlaneGeometry(bankW, bankD);
+    bankGeo.rotateX(-Math.PI / 2);
+    const bankUv = bankGeo.getAttribute("uv");
+    if (bankUv) {
+      const uScale = bankW / CHUNK_SIZE;
+      const vScale = bankD / CHUNK_SIZE;
+      for (let i = 0; i < bankUv.count; i += 1) {
+        bankUv.setXY(i, bankUv.getX(i) * uScale, bankUv.getY(i) * vScale);
+      }
+      bankUv.needsUpdate = true;
+    }
+    const southBank = new THREE.Mesh(bankGeo, this.bankMaterial);
+    southBank.position.set(0, 0, bankZ);
+    const northBank = new THREE.Mesh(bankGeo, this.bankMaterial);
+    northBank.position.set(0, 0, -bankZ);
+    southBank.receiveShadow = northBank.receiveShadow = !this.isMobile;
+    southBank.userData = { walkableGround: true };
+    northBank.userData = { walkableGround: true };
+    parentGroup.add(southBank, northBank);
+    this.walkableMeshes.push(southBank, northBank);
+
     this.maxResidentChunks = this.isMobile ? 7 : 10;
     this.frameSeq = 0;
 
@@ -420,6 +439,77 @@ export class ChunkedWorldStreamer {
     this.chunks = new Map();
     this.buildQueue = [];
     this._initChunkDescriptors();
+    this.globalGrassInst = this._buildGlobalGrassInst();
+    this.globalAoInst = this._buildGlobalAoInst();
+  }
+
+  _buildGlobalGrassInst() {
+    const { THREE } = this;
+    const grassPerChunk = this.isMobile ? 22 : 42;
+    const dummy = this._tmpDummy;
+    const matrices = [];
+    for (const entry of this.chunks.values()) {
+      let seed = (entry.cx + 7) * 1973 + (entry.cz + 7) * 997;
+      const rnd = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      let placed = 0;
+      let guard = 0;
+      while (placed < grassPerChunk && guard < 140) {
+        guard += 1;
+        const gx = entry.minX + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
+        const gz = entry.minZ + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
+        if (Math.abs(gz) < 8.2 || (Math.abs(gx) < 3.8 && Math.abs(gz) < 55.0)) continue;
+        dummy.position.set(gx, 0, gz);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        const sc = 0.86 + rnd() * 0.72;
+        dummy.scale.set(sc, sc * (0.95 + rnd() * 0.4), sc);
+        dummy.updateMatrix();
+        matrices.push(dummy.matrix.clone());
+        placed += 1;
+      }
+    }
+    if (matrices.length === 0) return null;
+    const inst = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, matrices.length);
+    for (let i = 0; i < matrices.length; i += 1) inst.setMatrixAt(i, matrices[i]);
+    inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = false;
+    inst.userData = { keepUnmerged: true };
+    this.parentGroup.add(inst);
+    return inst;
+  }
+
+  _buildGlobalAoInst() {
+    if (!this.shadowDiscMat) return null;
+    const aoSpots = [];
+    for (const entry of this.chunks.values()) {
+      if (!entry.spec) continue;
+      for (const [bPath, bx, bz, bScale] of entry.spec.buildings || []) {
+        if (bPath.includes("grain_field") || bPath.includes("wall_")) continue;
+        aoSpots.push([bx, bz, Math.max(2.4, (bScale || 3.4) * 1.18)]);
+      }
+      for (const [pPath, pList] of Object.entries(entry.spec.props || {})) {
+        if (!pPath.includes("tree_")) continue;
+        for (const [tx, , tz, ts] of pList) aoSpots.push([tx, tz, Math.max(2.6, (ts || 1.0) * 2.8)]);
+      }
+    }
+    if (aoSpots.length === 0) return null;
+    const dummy = this._tmpDummy;
+    const aoInst = new this.THREE.InstancedMesh(this.shadowDiscGeo, this.shadowDiscMat, aoSpots.length);
+    aoSpots.forEach(([sx, sz, sr], idx) => {
+      dummy.position.set(sx, 0.056, sz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sr, 1, sr);
+      dummy.updateMatrix();
+      aoInst.setMatrixAt(idx, dummy.matrix);
+    });
+    aoInst.instanceMatrix.needsUpdate = true;
+    aoInst.renderOrder = 1;
+    aoInst.frustumCulled = false;
+    aoInst.userData = { keepUnmerged: true };
+    this.parentGroup.add(aoInst);
+    return aoInst;
   }
 
   _initChunkDescriptors() {
@@ -553,85 +643,7 @@ export class ChunkedWorldStreamer {
   }
 
   _buildChunkBaseGeometry(entry) {
-    const { THREE } = this;
-    const group = new THREE.Group();
-    const cx = entry.centerX;
-    const cz = entry.centerZ;
-    const crossesCanal = entry.cz === 0 || entry.cz === -1;
-
-    if (crossesCanal) {
-      const landDepth = this.sharedLandDepth;
-      const landZ = entry.cz === 0 ? CANAL_HALF_W + landDepth * 0.5 : -(CANAL_HALF_W + landDepth * 0.5);
-      const bank = new THREE.Mesh(this.sharedBankGeo, this.bankMaterial);
-      bank.position.set(cx, 0, landZ);
-      bank.receiveShadow = !this.isMobile;
-      bank.userData = { walkableGround: true };
-      entry.groundMeshes.push(bank);
-      group.add(bank);
-    } else {
-      const tile = new THREE.Mesh(this.sharedTileGeo, this.bankMaterial);
-      tile.position.set(cx, 0, cz);
-      tile.receiveShadow = !this.isMobile;
-      tile.userData = { walkableGround: true };
-      entry.groundMeshes.push(tile);
-      group.add(tile);
-    }
-
-    const grassCount = this.isMobile ? 22 : 42;
-    const gm = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, grassCount);
-    const dummy = this._tmpDummy;
-    let seed = (entry.cx + 7) * 1973 + (entry.cz + 7) * 997;
-    const rnd = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    let placed = 0;
-    let guard = 0;
-    while (placed < grassCount && guard < 140) {
-      guard += 1;
-      const gx = entry.minX + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
-      const gz = entry.minZ + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
-      if (Math.abs(gz) < 8.2 || (Math.abs(gx) < 3.8 && Math.abs(gz) < 55.0)) continue;
-      dummy.position.set(gx, 0, gz);
-      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
-      const sc = 0.86 + rnd() * 0.72;
-      dummy.scale.set(sc, sc * (0.95 + rnd() * 0.4), sc);
-      dummy.updateMatrix();
-      gm.setMatrixAt(placed, dummy.matrix);
-      placed += 1;
-    }
-    gm.count = placed;
-    gm.instanceMatrix.needsUpdate = true;
-    group.add(gm);
-    entry.grassMesh = gm;
-
-    if (this.shadowDiscMat && entry.spec) {
-      const aoSpots = [];
-      for (const [bPath, bx, bz, bScale] of entry.spec.buildings || []) {
-        if (bPath.includes("grain_field") || bPath.includes("wall_")) continue;
-        const rad = Math.max(2.4, (bScale || 3.4) * 1.18);
-        aoSpots.push([bx, bz, rad]);
-      }
-      for (const [pPath, pList] of Object.entries(entry.spec.props || {})) {
-        if (!pPath.includes("tree_")) continue;
-        for (const [tx, , tz, ts] of pList) {
-          aoSpots.push([tx, tz, Math.max(2.6, (ts || 1.0) * 2.8)]);
-        }
-      }
-      if (aoSpots.length > 0) {
-        const aoInst = new THREE.InstancedMesh(this.shadowDiscGeo, this.shadowDiscMat, aoSpots.length);
-        aoSpots.forEach(([sx, sz, sr], idx) => {
-          dummy.position.set(sx, 0.056, sz);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(sr, 1, sr);
-          dummy.updateMatrix();
-          aoInst.setMatrixAt(idx, dummy.matrix);
-        });
-        aoInst.instanceMatrix.needsUpdate = true;
-        group.add(aoInst);
-      }
-    }
-
+    const group = new this.THREE.Group();
     entry.group = group;
     entry.built = true;
     entry.fade = 0.02;
@@ -860,6 +872,7 @@ export class ChunkedWorldStreamer {
     const showGrass = !isEco && artStyle !== "miniature_pbr";
     const showFireflies = !isEco && fireflyGlow > 0.015;
     const showWarmWindows = windowGlow > 0.015;
+    if (this.globalGrassInst) this.globalGrassInst.visible = showGrass;
 
     for (const r of this.spinningRotors) {
       r.node.rotation[r.axis] += dt * r.speed;
@@ -867,7 +880,6 @@ export class ChunkedWorldStreamer {
 
     for (const entry of this.chunks.values()) {
       if (!entry.built) continue;
-      if (entry.grassMesh) entry.grassMesh.visible = showGrass;
 
       if (showWarmWindows && entry.warmWindows.length === 0 && this.windowKit && entry.spec?.buildings) {
         const batchedWin = this.windowKit.createForChunkBuildings(entry.spec.buildings);

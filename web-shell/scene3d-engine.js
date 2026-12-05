@@ -2,6 +2,7 @@
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
 import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
+import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
 import { createLogosEdictVisuals } from "./scene3d-edicts.js";
@@ -241,15 +242,18 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     pulseVfx.trigger(px, pz, colorHex);
   }
 
-  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile });
-  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile });
-  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
+  const staticWorldGroup = new THREE.Group();
+  townGroup.add(staticWorldGroup);
+  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: staticWorldGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile });
+  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: staticWorldGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile });
+  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: staticWorldGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
   const chunkStreamer = new ChunkedWorldStreamer({ THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial, glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
   const combatStage = createCombatStageController({ THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex, loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile });
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, clickableTargets, glowTex, walkableMeshes });
-  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: staticWorldGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  mergeStaticSubtreeByMaterial(THREE, staticWorldGroup, { exclude: clickableTargets, disposeMerged: true });
   const atmosphereRefs = { skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat };
 
   let townPlayerActor = null;
