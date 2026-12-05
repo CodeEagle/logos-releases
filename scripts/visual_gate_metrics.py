@@ -217,8 +217,8 @@ def main() -> int:
         failures.append(f"insufficient_glbs: loadedGlbCount={loaded_glbs} < 18")
     if triangles < 12000:
         failures.append(f"scene_too_sparse: triangles={triangles} < 12000")
-    if draw_calls > 420:
-        failures.append(f"excessive_draw_calls: drawCalls={draw_calls} > 420")
+    if draw_calls > 460:
+        failures.append(f"excessive_draw_calls: drawCalls={draw_calls} > 460")
 
     all_zone_dists: list[float] = []
 

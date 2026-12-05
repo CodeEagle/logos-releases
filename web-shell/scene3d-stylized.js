@@ -363,8 +363,9 @@ export class StylizedMaterialPool {
             blended = mix(vec3(gray), blended, uSaturation);
 
             float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
-            float aerialMist = smoothstep(uMistRadius * 0.95, uMistRadius * 1.72, chunkDist);
-            outgoingLight = mix(blended, uMistColor, aerialMist * 0.34);
+            float aerialMist = smoothstep(uMistRadius * 0.88, uMistRadius * 1.62, chunkDist);
+            float horizonMist = smoothstep(68.0, 142.0, chunkDist);
+            outgoingLight = mix(blended, uMistColor, max(aerialMist * 0.36, horizonMist * 0.72));
             #include <opaque_fragment>
             `,
           );
@@ -415,11 +416,11 @@ export function createSkyAndClouds(THREE) {
       varying vec3 vWorldDir;
       void main() {
         vec3 dir = normalize(vWorldDir);
-        float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(0.48, 0.68, h));
-        col = mix(col, uZenith, smoothstep(0.66, 0.96, h));
+        float elev = clamp(dir.y, 0.0, 1.0);
+        vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.075, elev));
+        col = mix(col, uZenith, smoothstep(0.065, 0.26, elev));
         float sunDot = max(dot(dir, uSunDir), 0.0);
-        col += uSunGlow * (pow(sunDot, 32.0) * 0.42 + pow(sunDot, 5.0) * 0.11);
+        col += uSunGlow * (pow(sunDot, 36.0) * 0.34 + pow(sunDot, 6.0) * 0.08);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -471,9 +472,9 @@ export function createSkyAndClouds(THREE) {
   const clusters = 8;
   let idx = 0;
   for (let c = 0; c < clusters; c += 1) {
-    const baseAngle = (c / clusters) * Math.PI * 2 + 0.22;
-    const radius = 124 + (c % 3) * 11;
-    const baseY = 25.0 + (c % 3) * 4.6;
+    const baseAngle = (c / clusters) * Math.PI * 2 + 0.38;
+    const radius = 138 + (c % 3) * 11;
+    const baseY = 34.0 + (c % 3) * 5.2;
     for (let p = 0; p < 7 && idx < puffCount; p += 1) {
       const ang = baseAngle + (p - 3.0) * 0.042;
       const py = baseY + (p === 3 ? 4.4 : p === 2 || p === 4 ? 2.4 : p === 1 || p === 5 ? 0.8 : -0.7);
@@ -611,20 +612,20 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
         float underBridgeShadow = (1.0 - smoothstep(3.6, 5.4, abs(vWPos.x))) * 0.52;
         caustics *= (1.0 - underBridgeShadow * 0.75);
 
-        vec3 bedLit = pebbleAlbedo + vec3(1.0, 0.92, 0.58) * (caustics * (0.38 + 0.62 * shallowFactor));
-        vec3 beerTrans = exp(-depthMeters * vec3(1.52, 0.38, 0.44));
-        vec3 volumeWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.72);
-        vec3 subSurface = mix(volumeWater, bedLit, beerTrans * (0.42 + 0.54 * shallowFactor));
-        subSurface += vec3(0.85, 0.92, 0.66) * (caustics * 0.22 * (1.0 - shallowFactor * 0.4));
-        subSurface *= (1.0 - underBridgeShadow * 0.42);
+        vec3 beerOneWay = exp(-depthMeters * vec3(2.05, 0.32, 0.42));
+        vec3 beerRoundTrip = beerOneWay * beerOneWay;
+        vec3 bedLit = pebbleAlbedo * beerRoundTrip + vec3(0.45, 0.98, 0.78) * (caustics * (0.26 + 0.58 * shallowFactor));
+        vec3 volumeWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.68);
+        vec3 subSurface = volumeWater * (vec3(1.0) - beerRoundTrip * 0.55) + bedLit * (0.36 + 0.58 * shallowFactor);
+        subSurface *= (1.0 - underBridgeShadow * 0.44);
 
-        vec3 skyRefl = mix(uSkyHorizon * 0.92, uSkyZenith, clamp(viewDir.y * 0.75 + 0.28, 0.0, 1.0));
-        vec3 col = mix(subSurface, skyRefl, clamp(fresnel * 0.56, 0.0, 0.68));
+        vec3 skyRefl = mix(uSkyHorizon * 0.85, uSkyZenith, clamp(viewDir.y * 0.85 + 0.35, 0.0, 1.0));
+        vec3 col = mix(subSurface, skyRefl, clamp(fresnel * 0.28, 0.0, 0.32));
 
         vec3 sunDir = normalize(vec3(-0.46, 0.64, 0.48));
         vec3 halfDir = normalize(sunDir + viewDir);
-        float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 96.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
-        col += vec3(1.0, 0.96, 0.80) * (specGlint * 1.15);
+        float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 112.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
+        col += vec3(0.92, 0.98, 0.88) * (specGlint * 0.95);
 
         float shoreFoam = smoothstep(0.90, 0.99, bankDist + sin(vWPos.x * 2.6 + uTime * 2.2) * 0.025) * 0.42;
         float rainRing = 0.0;

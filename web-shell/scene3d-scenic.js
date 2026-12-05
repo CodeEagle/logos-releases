@@ -34,8 +34,8 @@ export function createScenicMasterpieces({
       extra,
     );
 
-  const warmLimestoneMat = mkMat(0xc8bba0, "stone");
-  const mossyStoneMat = mkMat(0x7c8668, "stone");
+  const warmLimestoneMat = mkMat(0xd8ccb4, "stone");
+  const mossyStoneMat = mkMat(0x7e886b, "stone");
   const darkSlateMat = mkMat(0x47525e, "roof", { polygonOffsetFactor: -2 });
   const terracottaRoofMat = mkMat(0xa8583b, "roof");
   const limePlasterMat = mkMat(0xe4d8be, "stone");
@@ -170,10 +170,10 @@ export function createScenicMasterpieces({
   // =========================================================================
   function buildCanalWillowsPebblesAndQuayHearth() {
     const willowSpecs = [
-      { x: -9.4, z: 5.9, scale: 1.18, leanX: 0.18, leanZ: -0.22 },
-      { x: -14.8, z: 5.7, scale: 1.08, leanX: 0.12, leanZ: -0.20 },
+      { x: -12.4, z: -4.75, scale: 1.24, leanX: 0.16, leanZ: 0.28 },
+      { x: -16.8, z: -4.95, scale: 1.12, leanX: 0.14, leanZ: 0.22 },
+      { x: -9.4, z: 5.9, scale: 1.12, leanX: 0.16, leanZ: -0.20 },
       { x: 9.8, z: 5.8, scale: 1.05, leanX: -0.14, leanZ: -0.18 },
-      { x: -18.4, z: -5.8, scale: 1.04, leanX: 0.12, leanZ: 0.20 },
     ];
 
     const frondGeo = new THREE.ConeGeometry(0.24, 2.65, 5);
@@ -205,14 +205,14 @@ export function createScenicMasterpieces({
       const crownX = w.x + w.leanX * 2.4;
       const crownY = 4.15 * w.scale;
       const crownZ = w.z + w.leanZ * 2.5;
-      for (let f = 0; f < 42; f += 1) {
-        const ring = f < 14 ? 0.85 : f < 30 ? 1.65 : 2.35;
+      for (let f = 0; f < 46; f += 1) {
+        const ring = f < 16 ? 0.85 : f < 32 ? 1.65 : 2.38;
         const a = (f * 2.39996) % (Math.PI * 2);
         const rx = crownX + Math.cos(a) * ring * w.scale;
         const rz = crownZ + Math.sin(a) * ring * w.scale;
         const ry = crownY + (1.0 - ring / 2.6) * 0.85 * w.scale;
-        const lenScale = (0.85 + (f % 5) * 0.14) * w.scale;
-        frondTransforms.push([rx, ry, rz, 0.95 * w.scale, lenScale, a]);
+        const lenScale = (0.88 + (f % 5) * 0.14) * w.scale;
+        frondTransforms.push([rx, ry, rz, 0.96 * w.scale, lenScale, a]);
       }
     }
 
@@ -228,61 +228,68 @@ export function createScenicMasterpieces({
     frondInst.instanceMatrix.needsUpdate = true;
     root.add(frondInst);
 
-    // View 01 左前景柳荫临水胡桃木栈钓台 (-7.8, 4.8 -> 2.35)
-    const pier = new THREE.Group();
-    pier.position.set(-7.6, 0, 3.65);
-    const plankCount = 7;
-    for (let p = 0; p < plankCount; p += 1) {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.12, 0.34), woodMaterial);
-      plank.position.set(0, 0.22, -1.15 + p * 0.38);
-      plank.castShadow = !isMobile;
-      plank.receiveShadow = true;
-      pier.add(plank);
-    }
-    for (const [px, pz] of [[-0.95, -1.15], [0.95, -1.15], [-0.95, 0.95], [0.95, 0.95]]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.25, 8), darkTimberMat);
-      post.position.set(px, -0.12, pz);
-      pier.add(post);
-    }
-    // 两只箍铁木鱼桶 + 斜挑弯竹钓竿 + 朱红鎏金浮漂
-    for (const [bx, bz, sc] of [[-0.68, 0.35, 1.0], [-0.32, 0.68, 0.84]]) {
-      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * sc, 0.18 * sc, 0.42 * sc, 10), woodMaterial);
-      bucket.position.set(bx, 0.48 * sc, bz);
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.205 * sc, 0.018, 6, 12), wroughtIronMat);
-      hoop.rotation.x = Math.PI / 2;
-      hoop.position.set(bx, 0.52 * sc, bz);
-      pier.add(bucket, hoop);
-    }
+    // View 01 左岸柳荫临水胡桃木栈钓台 (-11.6, -3.15, 向运河中央探出) + 南岸钓台 (-7.6, 3.65)
     const bambooMat = mkMat(0xb8862d, "wood");
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 3.15, 7), bambooMat);
-    rod.position.set(0.45, 0.96, -0.88);
-    rod.rotation.set(-0.98, 0.22, 0);
-    pier.add(rod);
-
     const bobberRedMat = mkMat(0xdc2626, "roof");
-    const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bobberRedMat);
-    bobber.position.set(-6.65, -0.18, 1.55);
-    root.add(bobber);
+    const plankGeo = new THREE.BoxGeometry(2.35, 0.12, 0.34);
+    for (const [px, pz, pyaw, bobX, bobZ, spotId] of [
+      [-11.6, -3.15, Math.PI, -10.55, -1.35, "pier_willow"],
+      [-7.6, 3.65, 0, -6.65, 1.55, "pier_willow"],
+    ]) {
+      const pier = new THREE.Group();
+      pier.position.set(px, 0, pz);
+      pier.rotation.y = pyaw;
+      const plankInst = new THREE.InstancedMesh(plankGeo, woodMaterial, 7);
+      plankInst.castShadow = !isMobile;
+      plankInst.receiveShadow = true;
+      for (let p = 0; p < 7; p += 1) {
+        dummy.position.set(0, 0.22, -1.15 + p * 0.38);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        plankInst.setMatrixAt(p, dummy.matrix);
+      }
+      plankInst.instanceMatrix.needsUpdate = true;
+      pier.add(plankInst);
 
-    const rippleMat = new THREE.MeshBasicMaterial({
-      color: 0xdcfce7,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.52,
-    });
-    const ripple = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 24), rippleMat);
-    ripple.rotation.x = -Math.PI / 2;
-    ripple.position.set(-6.65, -0.205, 1.55);
-    root.add(ripple);
-    animatedRipples.push({ bobber, ripple, rippleMat, phase: 0.4 });
+      const postInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.12, 1.25, 8), darkTimberMat, 4);
+      [[-0.95, -1.15], [0.95, -1.15], [-0.95, 0.95], [0.95, 0.95]].forEach(([cx, cz], idx) => {
+        dummy.position.set(cx, -0.12, cz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postInst.setMatrixAt(idx, dummy.matrix);
+      });
+      postInst.instanceMatrix.needsUpdate = true;
+      pier.add(postInst);
 
-    const scenicPierHit = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 2.0, 8), proxyMat);
-    scenicPierHit.position.set(0, 0.9, 0);
-    scenicPierHit.layers.set(1);
-    scenicPierHit.userData = { fishingSpotId: "pier_willow" };
-    clickableTargets.push(scenicPierHit);
-    pier.add(scenicPierHit);
-    root.add(pier);
+      for (const [bx, bz, sc] of [[-0.68, 0.35, 1.0], [-0.32, 0.68, 0.84]]) {
+        const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * sc, 0.18 * sc, 0.42 * sc, 10), woodMaterial);
+        bucket.position.set(bx, 0.48 * sc, bz);
+        pier.add(bucket);
+      }
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 3.15, 7), bambooMat);
+      rod.position.set(0.45, 0.96, -0.88);
+      rod.rotation.set(-0.98, 0.22, 0);
+      pier.add(rod);
+
+      const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bobberRedMat);
+      bobber.position.set(bobX, -0.18, bobZ);
+      const rippleMat = new THREE.MeshBasicMaterial({ color: 0xdcfce7, side: THREE.DoubleSide, transparent: true, opacity: 0.52 });
+      const ripple = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.34, 24), rippleMat);
+      ripple.rotation.x = -Math.PI / 2;
+      ripple.position.set(bobX, -0.205, bobZ);
+      root.add(bobber, ripple);
+      animatedRipples.push({ bobber, ripple, rippleMat, phase: px * 0.1 });
+
+      const scenicPierHit = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 2.0, 8), proxyMat);
+      scenicPierHit.position.set(0, 0.9, 0);
+      scenicPierHit.layers.set(1);
+      scenicPierHit.userData = { fishingSpotId: spotId };
+      clickableTargets.push(scenicPierHit);
+      pier.add(scenicPierHit);
+      root.add(pier);
+    }
 
     // 河床浅滩 220 枚多色调鹅卵石与青苔河石（透过清澈水体与焦散清晰可见）
     const pebbleGeo = new THREE.DodecahedronGeometry(0.28, 1);
@@ -308,7 +315,7 @@ export function createScenicMasterpieces({
 
     // 两艘系泊木制小扁舟（船肋、横坐板与船头暖灯）
     for (const [sx, sz, syaw, ph] of [
-      [-2.35, -2.35, 0.24, 0.5],
+      [-7.2, -1.95, 0.18, 0.5],
       [4.55, -2.05, -0.32, 2.1],
     ]) {
       const skiff = new THREE.Group();
@@ -331,68 +338,75 @@ export function createScenicMasterpieces({
       animatedSkiffs.push({ group: skiff, baseY: -0.15, phase: ph });
     }
 
-    // View 01 右前景：滨河不规则青石板晒台 + 石圈篝火三脚铁釜 + 半木构石板瓦小屋
-    const quayApron = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 6.8), pavingMaterial);
-    quayApron.rotation.x = -Math.PI / 2;
-    quayApron.position.set(4.6, 0.032, 7.6);
-    quayApron.receiveShadow = !isMobile;
-    if (Array.isArray(walkableMeshes)) walkableMeshes.push(quayApron);
-    root.add(quayApron);
-
-    buildDetailedCampfireHearth({ x: 2.15, z: 6.95, cookingSpotId: "hearth_south", stoneCount: 12 });
-
-    // 右侧临河半木构石板瓦小屋 (6.8, 7.9) — 精准复刻原稿 01 右侧石基木筋斜顶屋檐
-    const cottage = new THREE.Group();
-    cottage.position.set(6.95, 0, 8.15);
-    cottage.rotation.y = -0.38;
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.68, 3.4), mossyStoneMat);
-    plinth.position.y = 0.34;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 3.2), limePlasterMat);
-    body.position.y = 1.82;
-    body.castShadow = !isMobile;
-    body.receiveShadow = !isMobile;
-    for (const bx of [-1.76, 0, 1.76]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.38, 3.26), darkTimberMat);
-      post.position.set(bx, 1.82, 0);
-      cottage.add(post);
+    // View 01 右前景（西湾南岸 + 东湾南岸）：滨河不规则青石板晒台 + 石圈篝火三脚铁釜 + 半木构石板瓦小屋
+    for (const [ax, az, aw, ad] of [
+      [-11.8, 5.25, 9.8, 5.6],
+      [4.6, 7.6, 9.6, 6.8],
+    ]) {
+      const quayApron = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), pavingMaterial);
+      quayApron.rotation.x = -Math.PI / 2;
+      quayApron.position.set(ax, 0.035, az);
+      quayApron.receiveShadow = !isMobile;
+      if (Array.isArray(walkableMeshes)) walkableMeshes.push(quayApron);
+      root.add(quayApron);
     }
-    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.68, 0.16, 3.28), darkTimberMat);
-    crossBeam.position.y = 1.75;
-    const gableRoof = new THREE.Mesh(new THREE.ConeGeometry(2.95, 1.95, 4), darkSlateMat);
-    gableRoof.position.y = 3.92;
-    gableRoof.rotation.y = Math.PI / 4;
-    gableRoof.castShadow = !isMobile;
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.85, 0.58), warmLimestoneMat);
-    chimney.position.set(0.95, 4.15, -0.65);
-    cottage.add(plinth, body, crossBeam, gableRoof, chimney);
-    root.add(cottage);
+
+    buildDetailedCampfireHearth({ x: -11.4, z: 4.45, cookingSpotId: "hearth_south", stoneCount: 10 });
+    buildDetailedCampfireHearth({ x: 2.15, z: 6.95, cookingSpotId: "hearth_south", stoneCount: 10 });
+
+    for (const [cx, cz, cyaw] of [
+      [-8.6, 7.35, -2.52],
+      [6.95, 8.15, -0.38],
+    ]) {
+      const cottage = new THREE.Group();
+      cottage.position.set(cx, 0, cz);
+      cottage.rotation.y = cyaw;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.68, 3.4), mossyStoneMat);
+      plinth.position.y = 0.34;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 3.2), limePlasterMat);
+      body.position.y = 1.82;
+      body.castShadow = !isMobile;
+      body.receiveShadow = !isMobile;
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.68, 0.18, 3.28), darkTimberMat);
+      crossBeam.position.y = 1.75;
+      const gableRoof = new THREE.Mesh(new THREE.ConeGeometry(2.95, 1.95, 4), darkSlateMat);
+      gableRoof.position.y = 3.92;
+      gableRoof.rotation.y = Math.PI / 4;
+      gableRoof.castShadow = !isMobile;
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.85, 0.58), warmLimestoneMat);
+      chimney.position.set(0.95, 4.15, -0.65);
+      cottage.add(plinth, body, crossBeam, gableRoof, chimney);
+      root.add(cottage);
+    }
   }
 
-  function buildDetailedCampfireHearth({ x, z, cookingSpotId, stoneCount = 12 }) {
+  function buildDetailedCampfireHearth({ x, z, cookingSpotId, stoneCount = 10 }) {
     const hg = new THREE.Group();
     hg.position.set(x, 0, z);
+    const rockInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.21, 0), warmLimestoneMat, stoneCount);
     for (let s = 0; s < stoneCount; s += 1) {
       const ang = (s / stoneCount) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.21, 0), s % 2 === 0 ? warmLimestoneMat : mossyStoneMat);
-      rock.position.set(Math.cos(ang) * 0.74, 0.11, Math.sin(ang) * 0.74);
-      rock.scale.set(1.15, 0.72, 1.0);
-      hg.add(rock);
+      dummy.position.set(Math.cos(ang) * 0.74, 0.11, Math.sin(ang) * 0.74);
+      dummy.rotation.set(0, ang, 0);
+      dummy.scale.set(1.15, 0.72, 1.0);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(s, dummy.matrix);
     }
-    for (let l = 0; l < 4; l += 1) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 1.15, 7), darkTimberMat);
-      log.position.y = 0.13;
-      log.rotation.z = Math.PI / 2;
-      log.rotation.y = (l / 4) * Math.PI + 0.2;
-      hg.add(log);
-    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    hg.add(rockInst);
+
+    const legInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.032, 0.042, 1.88, 6), wroughtIronMat, 3);
     for (let t = 0; t < 3; t += 1) {
       const ang = (t / 3) * Math.PI * 2 + 0.4;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 1.88, 6), wroughtIronMat);
-      leg.position.set(Math.cos(ang) * 0.42, 0.86, Math.sin(ang) * 0.42);
-      leg.rotation.z = Math.cos(ang) * 0.28;
-      leg.rotation.x = -Math.sin(ang) * 0.28;
-      hg.add(leg);
+      dummy.position.set(Math.cos(ang) * 0.42, 0.86, Math.sin(ang) * 0.42);
+      dummy.rotation.set(-Math.sin(ang) * 0.28, 0, Math.cos(ang) * 0.28);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      legInst.setMatrixAt(t, dummy.matrix);
     }
+    legInst.instanceMatrix.needsUpdate = true;
+    hg.add(legInst);
+
     const cauldron = new THREE.Mesh(
       new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, Math.PI * 0.26, Math.PI * 0.74),
       wroughtIronMat,
@@ -425,14 +439,12 @@ export function createScenicMasterpieces({
     hg.add(flame, glow);
     animatedFlames.push({ flame, glow, phase: x * 0.3 });
 
-    for (let p = 0; p < 3; p += 1) {
-      const sm = new THREE.SpriteMaterial({ map: glowTex, color: 0xfff8eb, transparent: true, opacity: 0.32 });
-      const sp = new THREE.Sprite(sm);
-      sp.position.y = 1.05 + p * 0.36;
-      sp.scale.setScalar(0.56);
-      hg.add(sp);
-      animatedSteam.push({ sprite: sp, mat: sm, offset: p * 0.33, phase: z * 0.2 });
-    }
+    const sm = new THREE.SpriteMaterial({ map: glowTex, color: 0xfff8eb, transparent: true, opacity: 0.32 });
+    const sp = new THREE.Sprite(sm);
+    sp.position.y = 1.15;
+    sp.scale.setScalar(0.62);
+    hg.add(sp);
+    animatedSteam.push({ sprite: sp, mat: sm, offset: 0.15, phase: z * 0.2 });
 
     if (cookingSpotId) {
       const hit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.0, 8), proxyMat);

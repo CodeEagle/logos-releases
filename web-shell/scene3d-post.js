@@ -289,6 +289,7 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
       renderer.setRenderTarget(sceneRt);
       renderer.render(scene, camera);
       const sceneDrawCalls = renderer.info.render.calls;
+      const sceneTriangles = renderer.info.render.triangles;
 
       thresholdMat.uniforms.uSource.value = sceneRt.texture;
       thresholdMat.uniforms.uThreshold.value = threshold;
@@ -317,6 +318,7 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
       renderer.render(fsScene, fsCam);
 
       renderer.info.render.calls = sceneDrawCalls;
+      renderer.info.render.triangles = sceneTriangles;
     },
 
     dispose() {

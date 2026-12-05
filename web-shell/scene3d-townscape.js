@@ -93,7 +93,7 @@ const SUBURBAN_BERMS = [
 ];
 
 function isBridgeOpening(x) {
-  return (x >= -4.8 && x <= 4.8) || (x >= 25.4 && x <= 30.6) || (x >= -34.6 && x <= -29.4);
+  return (x >= -4.8 && x <= 4.8) || (x >= -15.4 && x <= -9.2) || (x >= 25.4 && x <= 30.6) || (x >= -34.6 && x <= -29.4);
 }
 
 export function createTownscapeInfrastructure({
@@ -630,9 +630,9 @@ export function createTownscapeInfrastructure({
     for (let i = 0; i < midCount; i += 1) {
       const a = (i / midCount) * Math.PI * 2 + 0.09;
       const southGap = Math.abs(Math.cos(a)) < 0.22 && Math.sin(a) > 0.8;
-      const r = southGap ? 132.0 : 108.0 + (i % 3) * 7.5;
-      const w = southGap ? 16.5 : 23.5 + (i % 4) * 4.2;
-      const h = southGap ? 14.2 : 24.5 + ((i * 7) % 5) * 5.2;
+      const r = southGap ? 136.0 : 116.0 + (i % 3) * 6.5;
+      const w = southGap ? 16.5 : 24.5 + (i % 4) * 4.0;
+      const h = southGap ? 8.2 : 10.2 + ((i * 7) % 5) * 1.8;
       dummy.position.set(Math.cos(a) * r, -1.4, Math.sin(a) * r);
       dummy.rotation.set(0, a * 1.3, 0);
       dummy.scale.set(w, h, w * 0.82);
@@ -642,9 +642,9 @@ export function createTownscapeInfrastructure({
     for (let i = 0; i < farCount; i += 1) {
       const a = (i / farCount) * Math.PI * 2 + 0.24;
       const isNorth = Math.sin(a) < -0.55;
-      const r = 138.0 + (i % 3) * 8.5;
-      const w = 28.0 + (i % 4) * 5.2;
-      const h = (isNorth ? 44.5 : 33.5) + ((i * 5) % 4) * 5.8;
+      const r = 146.0 + (i % 3) * 7.5;
+      const w = 30.0 + (i % 4) * 5.2;
+      const h = (isNorth ? 18.0 : 14.8) + ((i * 5) % 4) * 2.2;
       const mx = Math.cos(a) * r;
       const mz = Math.sin(a) * r;
       dummy.position.set(mx, -1.6, mz);
@@ -653,8 +653,8 @@ export function createTownscapeInfrastructure({
       dummy.updateMatrix();
       farInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(mx, -1.6 + h * 0.64, mz);
-      dummy.scale.set(w * 0.36, h * 0.37, w * 0.36 * 0.78);
+      dummy.position.set(mx, -1.6 + h * 0.66, mz);
+      dummy.scale.set(w * 0.35, h * 0.35, w * 0.35 * 0.78);
       dummy.updateMatrix();
       snowInst.setMatrixAt(i, dummy.matrix);
     }
@@ -824,12 +824,12 @@ export function createTownscapeInfrastructure({
       for (let i = 0; i < peaks; i += 1) {
         const ang = (i / peaks) * Math.PI * 2 + 0.14;
         const isSouthAxis = Math.abs(Math.cos(ang)) < 0.18 && Math.sin(ang) > 0.84;
-        const rMtn = isSouthAxis ? 92.0 : 79.5 + (i % 3) * 5.2;
-        const scMtn = isSouthAxis ? 9.8 : 13.8 + (i % 4) * 2.2;
+        const rMtn = isSouthAxis ? 98.0 : 92.5 + (i % 3) * 4.5;
+        const scMtn = isSouthAxis ? 5.2 : 6.4 + (i % 4) * 1.1;
         mtnTransforms.push([Math.cos(ang) * rMtn, -0.65, Math.sin(ang) * rMtn, scMtn, -ang + Math.PI * 0.5]);
         if (!isSouthAxis && i % 2 === 0) {
-          const rHill = 68.8 + (i % 3) * 3.2;
-          hillTransforms.push([Math.cos(ang + 0.12) * rHill, -0.5, Math.sin(ang + 0.12) * rHill, 8.6 + (i % 3) * 1.4, ang * 1.7]);
+          const rHill = 74.0 + (i % 3) * 3.2;
+          hillTransforms.push([Math.cos(ang + 0.12) * rHill, -0.5, Math.sin(ang + 0.12) * rHill, 5.8 + (i % 3) * 0.9, ang * 1.7]);
         }
       }
       if (mtnGltf?.scene) {
