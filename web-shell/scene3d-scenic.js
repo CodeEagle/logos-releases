@@ -11,6 +11,7 @@
  *    三张劈木原木长凳半环绕火塘、两顶内透暖琥珀灯火的探险帆布帐篷、双层青苔圆石坛旋转黄铜浑天仪，以及镶嵌青金双色发光言灵符文的四尊参天立石。
  */
 
+import { buildDetailedCampfireHearth as buildDetailedCampfireHearthBase } from "./scene3d-edicts.js";
 import { createPitchedRoofGeo } from "./scene3d-materials.js";
 
 export function createScenicMasterpieces({
@@ -494,89 +495,11 @@ export function createScenicMasterpieces({
     }
   }
 
-  function buildDetailedCampfireHearth({ x, z, cookingSpotId, stoneCount = 10 }) {
-    const hg = new THREE.Group();
-    hg.position.set(x, 0, z);
-    const rockInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.21, 0), warmLimestoneMat, stoneCount);
-    for (let s = 0; s < stoneCount; s += 1) {
-      const ang = (s / stoneCount) * Math.PI * 2;
-      dummy.position.set(Math.cos(ang) * 0.74, 0.11, Math.sin(ang) * 0.74);
-      dummy.rotation.set(0, ang, 0);
-      dummy.scale.set(1.15, 0.72, 1.0);
-      dummy.updateMatrix();
-      rockInst.setMatrixAt(s, dummy.matrix);
-    }
-    rockInst.instanceMatrix.needsUpdate = true;
-    hg.add(rockInst);
-
-    const logGeo = new THREE.CylinderGeometry(0.08, 0.095, 0.92, 6);
-    for (let lg = 0; lg < 3; lg += 1) {
-      const logMesh = new THREE.Mesh(logGeo, darkTimberMat);
-      logMesh.position.set(0, 0.13, 0);
-      logMesh.rotation.set(Math.PI / 2, lg * 1.05, 0.14);
-      hg.add(logMesh);
-    }
-
-    const legInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.032, 0.042, 1.88, 6), wroughtIronMat, 3);
-    for (let t = 0; t < 3; t += 1) {
-      const ang = (t / 3) * Math.PI * 2 + 0.4;
-      dummy.position.set(Math.cos(ang) * 0.42, 0.86, Math.sin(ang) * 0.42);
-      dummy.rotation.set(-Math.sin(ang) * 0.28, 0, Math.cos(ang) * 0.28);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      legInst.setMatrixAt(t, dummy.matrix);
-    }
-    legInst.instanceMatrix.needsUpdate = true;
-    hg.add(legInst);
-
-    const cauldron = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, Math.PI * 0.26, Math.PI * 0.74),
-      wroughtIronMat,
+  function buildDetailedCampfireHearth(spotCfg) {
+    buildDetailedCampfireHearthBase(
+      { THREE, root, dummy, warmLimestoneMat, darkTimberMat, wroughtIronMat, mkMat, glowTex, proxyMat, clickableTargets, animatedFlames, animatedSteam },
+      spotCfg,
     );
-    cauldron.position.y = 0.76;
-    const stew = new THREE.Mesh(new THREE.CircleGeometry(0.36, 14), mkMat(0xd97706, "wood"));
-    stew.rotation.x = -Math.PI / 2;
-    stew.position.y = 0.84;
-    hg.add(cauldron, stew);
-
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: 0xff8c24,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-    });
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.62, 9), flameMat);
-    flame.position.y = 0.35;
-    const glow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: 0xffb347,
-        transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    glow.position.y = 0.48;
-    glow.scale.setScalar(1.95);
-    hg.add(flame, glow);
-    animatedFlames.push({ flame, glow, phase: x * 0.3 });
-
-    const sm = new THREE.SpriteMaterial({ map: glowTex, color: 0xfff8eb, transparent: true, opacity: 0.32 });
-    const sp = new THREE.Sprite(sm);
-    sp.position.y = 1.15;
-    sp.scale.setScalar(0.62);
-    hg.add(sp);
-    animatedSteam.push({ sprite: sp, mat: sm, offset: 0.15, phase: z * 0.2 });
-
-    if (cookingSpotId) {
-      const hit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.0, 8), proxyMat);
-      hit.position.y = 0.95;
-      hit.layers.set(1);
-      hit.userData = { cookingSpotId };
-      clickableTargets.push(hit);
-      hg.add(hit);
-    }
-    root.add(hg);
   }
 
   // =========================================================================

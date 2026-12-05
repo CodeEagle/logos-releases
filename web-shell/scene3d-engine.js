@@ -12,7 +12,9 @@ import {
   createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import { createParkourAndSecretChests } from "./scene3d-parkour.js";
-import { createLogosPostProcessor } from "./scene3d-post.js";
+import {
+  createLogosPostProcessor, createStylizedPulseVfx, createVisualProbeApi, updateGuideTrailDots,
+} from "./scene3d-post.js";
 import { createScenicMasterpieces } from "./scene3d-scenic.js";
 import { StylizedMaterialPool, WindSpiritOrbsManager, createSkyAndClouds } from "./scene3d-stylized.js";
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
@@ -237,58 +239,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const pollenMotes = createAmbientPollenMotes(THREE, isMobile ? 36 : 64);
   townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh, pollenMotes.mesh);
 
-  // 零 GC 池化言灵符文冲击波 VFX（环 + 24 粒螺旋上升星尘）
-  const pulseRingMat = new THREE.MeshBasicMaterial({
-    color: 0xfde047,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const pulseRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.88, 32), pulseRingMat);
-  pulseRingMesh.rotation.x = -Math.PI / 2;
-  pulseRingMesh.visible = false;
-  const pulseSparkCount = 24;
-  const pulseSparkPos = new Float32Array(pulseSparkCount * 3);
-  const pulseSparkVel = new Float32Array(pulseSparkCount * 3);
-  const pulseSparkGeo = new THREE.BufferGeometry();
-  const pulseSparkAttr = new THREE.BufferAttribute(pulseSparkPos, 3);
-  pulseSparkGeo.setAttribute("position", pulseSparkAttr);
-  const pulseSparkMat = new THREE.PointsMaterial({
-    map: glowTex,
-    color: 0xfef08a,
-    size: 0.55,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const pulseSparkPoints = new THREE.Points(pulseSparkGeo, pulseSparkMat);
-  pulseSparkPoints.frustumCulled = false;
-  pulseSparkPoints.visible = false;
-  townGroup.add(pulseRingMesh, pulseSparkPoints);
-
-  let stylizedPulseTimer = 0;
+  const pulseVfx = createStylizedPulseVfx(THREE, glowTex, townGroup);
   function triggerStylizedPulse(px, pz, colorHex = 0xfde047) {
-    stylizedPulseTimer = 0.85;
-    pulseRingMat.color.setHex(colorHex);
-    pulseSparkMat.color.setHex(colorHex);
-    pulseRingMesh.position.set(px, 0.14, pz);
-    pulseRingMesh.scale.setScalar(0.6);
-    pulseRingMesh.visible = true;
-    pulseSparkPoints.visible = true;
-    for (let i = 0; i < pulseSparkCount; i += 1) {
-      const a = (i / pulseSparkCount) * Math.PI * 2;
-      const spd = 1.6 + (i % 4) * 0.65;
-      pulseSparkPos[i * 3] = px + Math.cos(a) * 0.45;
-      pulseSparkPos[i * 3 + 1] = 0.25 + (i % 3) * 0.18;
-      pulseSparkPos[i * 3 + 2] = pz + Math.sin(a) * 0.45;
-      pulseSparkVel[i * 3] = Math.cos(a) * spd;
-      pulseSparkVel[i * 3 + 1] = 2.6 + (i % 5) * 0.45;
-      pulseSparkVel[i * 3 + 2] = Math.sin(a) * spd;
-    }
-    pulseSparkAttr.needsUpdate = true;
+    pulseVfx.trigger(px, pz, colorHex);
   }
 
   const townscape = createTownscapeInfrastructure({
@@ -713,29 +666,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       const isDuskMood = currentArtStyle === "twilight_anime" || Boolean(atmosphereBlender.target?.isDusk);
       sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.11 : 0.08, isDuskMood);
       pollenMotes.update(nowSec, clearDayOrDusk && !visualProbeOverride && weather === "clear", focusX, focusZ);
-
-      if (stylizedPulseTimer > 0 && !visualProbeOverride) {
-        stylizedPulseTimer = Math.max(0, stylizedPulseTimer - rawDt);
-        const prog = 1 - stylizedPulseTimer / 0.85;
-        pulseRingMesh.scale.setScalar(0.6 + prog * 4.8);
-        pulseRingMat.opacity = (1 - prog) * 0.88;
-        pulseSparkMat.opacity = (1 - prog) * 0.95;
-        for (let i = 0; i < pulseSparkCount; i += 1) {
-          const o = i * 3;
-          pulseSparkVel[o + 1] -= 3.2 * rawDt;
-          pulseSparkPos[o] += pulseSparkVel[o] * rawDt;
-          pulseSparkPos[o + 1] = Math.max(0.08, pulseSparkPos[o + 1] + pulseSparkVel[o + 1] * rawDt);
-          pulseSparkPos[o + 2] += pulseSparkVel[o + 2] * rawDt;
-        }
-        pulseSparkAttr.needsUpdate = true;
-        if (stylizedPulseTimer <= 0) {
-          pulseRingMesh.visible = false;
-          pulseSparkPoints.visible = false;
-        }
-      } else if (visualProbeOverride) {
-        pulseRingMesh.visible = false;
-        pulseSparkPoints.visible = false;
-      }
+      pulseVfx.update(rawDt, Boolean(visualProbeOverride));
 
       spiritOrbs.update(nowSec, rawDt);
       edictVisuals.update(nowSec, townPlayerActor ? townPlayerActor.group.position : townPlayerTargetPos);
@@ -792,39 +723,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           npcActor.updateWithLod(rawDt, dx * dx + dz * dz, isEco);
         }
 
+        updateGuideTrailDots(guideTrailDots, latestSnapshot, px, pz, nowSec);
         const t = latestSnapshot?.town;
-        const gx = t?.guideTargetX;
-        const gz = t?.guideTargetZ;
-        const showTrail =
-          latestSnapshot?.stageMode === "town" &&
-          typeof gx === "number" &&
-          typeof gz === "number" &&
-          Math.hypot(gx - px, gz - pz) > 1.8;
-        const crossRiver = showTrail && pz * gz < -16;
-        const midX = (px + gx) * 0.5;
-        const bridgeX = midX > 16 ? 28.0 : midX < -18 ? -32.0 : 0;
-        for (let i = 0; i < guideTrailDots.length; i += 1) {
-          const dot = guideTrailDots[i];
-          if (!showTrail) { dot.visible = false; continue; }
-          const u = (i + ((nowSec * 1.15) % 1)) / guideTrailDots.length;
-          let dx = px + (gx - px) * u;
-          let dz = pz + (gz - pz) * u;
-          if (crossRiver) {
-            if (u < 0.5) { const h = u * 2; dx = px * (1 - h) + bridgeX * h; dz = pz * (1 - h); }
-            else { const h = (u - 0.5) * 2; dx = bridgeX * (1 - h) + gx * h; dz = gz * h; }
-          }
-          const onMainBr = Math.abs(dx) < 4.5 && Math.abs(dz) < 4.3;
-          const onSideBr = (Math.abs(dx - 28.0) < 2.4 || Math.abs(dx + 32.0) < 2.4) && Math.abs(dz) < 4.3;
-          const bridgeArc = onMainBr
-            ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.82
-            : onSideBr
-              ? Math.cos((dz / 4.3) * (Math.PI * 0.5)) * 0.36
-              : 0;
-          dot.visible = true;
-          dot.position.set(dx, 0.08 + bridgeArc, dz);
-          dot.scale.setScalar(0.86 + Math.sin(u * Math.PI) * 0.48);
-          dot.material.opacity = Math.sin(u * Math.PI) * 0.74;
-        }
 
         if (latestSnapshot?.stageMode === "diorama") {
           const orbit = now * 0.00014 + 0.38;
@@ -924,90 +824,31 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
   rafId = requestAnimationFrame(animate);
 
-  const toggleCleanScene = (clean) => {
-    playerFlowHalo.visible = !clean;
-    walkTargetRing.visible = !clean;
-    if (townPlayerActor) townPlayerActor.group.visible = !clean;
-    spiritOrbs.setDiagnosticCleanMode(clean);
-    edictVisuals.setDiagnosticCleanMode(clean);
-    for (const npc of townNpcActors.values()) {
-      if (npc.tagSprite) npc.tagSprite.visible = !clean;
-      if (npc.halo) npc.halo.visible = !clean;
-      npc.group.visible = !clean;
-    }
-    for (const sel of ["#pocket", "#satchel-root", "#boot-overlay", "#virtual-stick-root"]) {
-      const el = document.querySelector(sel);
-      if (el) el.style.visibility = clean ? "hidden" : "";
-    }
-  };
-
-  window.__logosVisualProbe = {
-    isReady: () => Boolean(coreHeroReady && firstFrameRendered),
-    captureHudComposite() {
-      renderFrameNow(performance.now(), 0.016);
-      renderer.getContext?.()?.finish?.();
-      const comp = document.createElement("canvas");
-      comp.width = canvas.width || 1376;
-      comp.height = canvas.height || 768;
-      const ctx = comp.getContext("2d");
-      ctx.drawImage(canvas, 0, 0, comp.width, comp.height);
-      const hud = document.getElementById("pocket");
-      if (hud && hud.width > 0) ctx.drawImage(hud, 0, 0, comp.width, comp.height);
-      return comp.toDataURL("image/png");
-    },
-    async captureMasterView(cfg = {}) {
-      pauseAutoLoop = true;
-      qualityMode = "high";
-      adaptiveEco = false;
-      const eye = cfg.eye || [-6.8, 5.8, 12.6];
-      const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
-      await chunkStreamer.flushForPose(lookAt[0], lookAt[2], 46);
-      await Promise.all(Array.from(glbPromiseCache.values()));
-      visualProbeOverride = {
-        eye,
-        lookAt,
-        fov: cfg.fov || 42,
-        artStyle: cfg.artStyle || "watercolor",
-        hour: cfg.hour ?? 15.5,
-        weather: cfg.weather || "clear",
-        uTime: cfg.uTime ?? 12.0,
-      };
-      livelyDetails.setCaravanOverride(cfg.caravanOverride || null);
-      toggleCleanScene(cfg.cleanFrame !== false);
-      applyAtmosphereAndStyle(visualProbeOverride);
-      atmosphereBlender.initialized = false;
-      resize();
-      renderFrameNow(visualProbeOverride.uTime * 1000, 0.016);
-      renderer.getContext?.()?.finish?.();
-      const dataUrl = canvas.toDataURL("image/png");
-      return {
-        ok: true,
-        dataUrl,
-        loadedGlbCount,
-        loadedChunks: chunkStreamer.countMountedChunks(),
-        drawCalls: measuredDrawCalls,
-        triangles: renderer.info.render.triangles,
-        bootTelemetry: window.__logosBootTelemetry || null,
-      };
-    },
-    clearView() {
-      pauseAutoLoop = false;
-      visualProbeOverride = null;
-      livelyDetails.setCaravanOverride(null);
-      toggleCleanScene(false);
-    },
-    getMetrics: () => ({
-      loadedGlbCount,
-      loadedChunks: chunkStreamer.countMountedChunks(),
-      drawCalls: measuredDrawCalls,
-      fps: measuredFps,
-      memory: {
-        geometries: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
-      },
-      bootTelemetry: window.__logosBootTelemetry || null,
-    }),
-  };
+  window.__logosVisualProbe = createVisualProbeApi({
+    canvas,
+    renderer,
+    chunkStreamer,
+    glbPromiseCache,
+    livelyDetails,
+    atmosphereBlender,
+    applyAtmosphereAndStyle,
+    resize,
+    renderFrameNow,
+    playerFlowHalo,
+    walkTargetRing,
+    spiritOrbs,
+    edictVisuals,
+    townNpcActors,
+    getTownPlayerActor: () => townPlayerActor,
+    getCoreReady: () => coreHeroReady,
+    getFirstFrameRendered: () => firstFrameRendered,
+    getLoadedGlbCount: () => loadedGlbCount,
+    getMeasuredDrawCalls: () => measuredDrawCalls,
+    getMeasuredFps: () => measuredFps,
+    setPauseAutoLoop: (v) => { pauseAutoLoop = v; },
+    setQualityHigh: () => { qualityMode = "high"; adaptiveEco = false; },
+    setVisualProbeOverride: (v) => { visualProbeOverride = v; },
+  });
 
   return {
     resize,

@@ -563,3 +563,154 @@ export function createParkourAndSecretChests({
     },
   };
 }
+
+const SUBURBAN_BERMS = [
+  [-69.5, 46.0, 14.5, 2.35, 10.2, 0.3], [-70.0, 19.5, 13.8, 2.15, 9.8, -0.4],
+  [-70.5, -21.5, 14.8, 2.4, 10.4, 0.5], [-68.5, -49.5, 15.2, 2.65, 10.8, -0.3],
+  [-34.0, -67.5, 16.6, 2.75, 10.2, 0.15], [0.0, -69.8, 19.5, 3.15, 11.2, 0.0],
+  [34.5, -67.5, 16.4, 2.7, 10.2, -0.2], [67.5, -48.5, 15.0, 2.6, 10.5, 0.4],
+  [70.2, -20.2, 14.6, 2.45, 10.0, -0.5], [70.0, 20.4, 14.4, 2.4, 9.8, 0.35],
+  [68.8, 46.8, 14.8, 2.55, 10.4, -0.25], [38.5, 68.8, 16.5, 2.65, 10.0, 0.18],
+  [-38.5, 68.8, 16.5, 2.65, 10.0, -0.18], [19.8, 69.5, 11.8, 1.85, 8.6, 0.1],
+  [-19.8, 69.5, 11.8, 1.85, 8.6, -0.1], [54.8, -62.5, 13.6, 2.45, 9.8, 0.6],
+];
+
+/** V10.0 连续山谷山脊、外郊草丘、北岸双层石阶裙座与远景风帆 */
+export function buildHorizonVistaAndTerraces({
+  THREE, root, dummy, matPool, meadowHillMat, stoneMaterial, woodMaterial, sailClothMat, distantSkiffs, isMobile = false,
+}) {
+  const bermInst = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), meadowHillMat, SUBURBAN_BERMS.length);
+  bermInst.castShadow = false;
+  bermInst.receiveShadow = false;
+  SUBURBAN_BERMS.forEach(([bx, bz, sx, sy, sz, yaw], i) => {
+    dummy.position.set(bx, -0.36, bz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    bermInst.setMatrixAt(i, dummy.matrix);
+  });
+  bermInst.instanceMatrix.needsUpdate = true;
+  root.add(bermInst);
+
+  const plinthInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.22, 1), stoneMaterial, 2);
+  [
+    [0, 0.11, -26.8, 19.6, 9.2],
+    [0, 0.31, -27.0, 17.8, 8.0],
+  ].forEach(([px, py, pz, pw, pd], idx) => {
+    dummy.position.set(px, py, pz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(pw, 1, pd);
+    dummy.updateMatrix();
+    plinthInst.setMatrixAt(idx, dummy.matrix);
+  });
+  plinthInst.instanceMatrix.needsUpdate = true;
+  root.add(plinthInst);
+
+  const radialSegs = isMobile ? 72 : 96;
+  const rings = 9;
+  const mtnVerts = [];
+  const mtnColors = [];
+  const mtnIndices = [];
+  const tmpCol = new THREE.Color();
+  const valleyGrass = new THREE.Color(0x527d58);
+  const rockyMid = new THREE.Color(0x4b7485);
+  const mistPeak = new THREE.Color(0x88aebf);
+  const snowCapCol = new THREE.Color(0xe6f0f5);
+
+  for (let rIdx = 0; rIdx <= rings; rIdx += 1) {
+    const rv = rIdx / rings;
+    const rad = 92.0 + rv * 72.0;
+    const ridgeEnv = Math.pow(Math.sin(rv * Math.PI), 0.72);
+    for (let aIdx = 0; aIdx <= radialSegs; aIdx += 1) {
+      const a = (aIdx / radialSegs) * Math.PI * 2;
+      const southPass = Math.exp(-Math.pow(Math.atan2(Math.sin(a - Math.PI * 0.5), Math.cos(a - Math.PI * 0.5)) / 0.36, 2));
+      const northLift = 1.0 + Math.max(0, -Math.sin(a)) * 0.42;
+      const n1 = Math.sin(a * 5.0 + 0.4) * 0.5 + 0.5;
+      const n2 = 1.0 - Math.abs(Math.sin(a * 11.0 + rv * 2.1 + 1.3));
+      const n3 = 1.0 - Math.abs(Math.cos(a * 19.0 - rv * 3.4));
+      const roughH = (4.5 + n1 * 7.8 + n2 * 6.4 + n3 * 3.2) * northLift;
+      const y = -1.6 + roughH * ridgeEnv * (1.0 - southPass * 0.58);
+      mtnVerts.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+
+      const normH = Math.max(0, Math.min(1, (y + 1.2) / 22.0));
+      if (normH < 0.34) tmpCol.copy(valleyGrass).lerp(rockyMid, normH / 0.34);
+      else if (normH < 0.70) tmpCol.copy(rockyMid).lerp(mistPeak, (normH - 0.34) / 0.36);
+      else tmpCol.copy(mistPeak).lerp(snowCapCol, (normH - 0.70) / 0.30);
+      mtnColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+    }
+  }
+  const stride = radialSegs + 1;
+  for (let rIdx = 0; rIdx < rings; rIdx += 1) {
+    for (let aIdx = 0; aIdx < radialSegs; aIdx += 1) {
+      const a0 = rIdx * stride + aIdx;
+      const a1 = a0 + 1;
+      const b0 = a0 + stride;
+      const b1 = b0 + 1;
+      mtnIndices.push(a0, a1, b0, a1, b1, b0);
+    }
+  }
+  const alpineGeo = new THREE.BufferGeometry();
+  alpineGeo.setAttribute("position", new THREE.Float32BufferAttribute(mtnVerts, 3));
+  alpineGeo.setAttribute("color", new THREE.Float32BufferAttribute(mtnColors, 3));
+  alpineGeo.setIndex(mtnIndices);
+  alpineGeo.computeVertexNormals();
+  const alpineMat = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), {
+      userData: { matClass: "stone" },
+    }),
+  );
+  const alpineMesh = new THREE.Mesh(alpineGeo, alpineMat);
+  alpineMesh.castShadow = false;
+  alpineMesh.receiveShadow = false;
+  root.add(alpineMesh);
+
+  const spans = 9;
+  const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, spans + 4);
+  aqBoxInst.castShadow = false;
+  for (let s = 0; s <= spans; s += 1) {
+    dummy.position.set(-86 + s * 6.2, 8.2, -88.5 - s * 0.65);
+    dummy.rotation.set(0, -0.12, 0);
+    dummy.scale.set(1.45, 17.5, 1.95);
+    dummy.updateMatrix();
+    aqBoxInst.setMatrixAt(s, dummy.matrix);
+  }
+  dummy.position.set(-58.0, 17.2, -91.5);
+  dummy.rotation.set(0, -0.12, 0);
+  dummy.scale.set(56.5, 1.65, 2.35);
+  dummy.updateMatrix();
+  aqBoxInst.setMatrixAt(spans + 1, dummy.matrix);
+  [
+    [74.5, 10.2, -92.5, 3.6, 21.5],
+    [-92.5, 9.2, -58.5, 3.4, 19.2],
+  ].forEach(([tx, ty, tz, tw, th], idx) => {
+    dummy.position.set(tx, ty, tz);
+    dummy.rotation.set(0, 0.35, 0);
+    dummy.scale.set(tw, th, tw);
+    dummy.updateMatrix();
+    aqBoxInst.setMatrixAt(spans + 2 + idx, dummy.matrix);
+  });
+  aqBoxInst.instanceMatrix.needsUpdate = true;
+  root.add(aqBoxInst);
+
+  const canalExtMat = new THREE.MeshBasicMaterial({ color: 0x158694, transparent: true, opacity: 0.88 });
+  for (const extX of [-94.0, 94.0]) {
+    const extWater = new THREE.Mesh(new THREE.PlaneGeometry(46.0, 8.5), canalExtMat);
+    extWater.rotation.x = -Math.PI / 2;
+    extWater.position.set(extX, -0.23, 0);
+    root.add(extWater);
+  }
+  for (const [baseX, dir, phase] of [
+    [82.5, 1, 0.6],
+    [-83.5, -1, 2.4],
+  ]) {
+    const skiff = new THREE.Group();
+    skiff.position.set(baseX, -0.12, dir * 1.1);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 1.1), woodMaterial);
+    const sail = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.85, 3), sailClothMat);
+    sail.position.set(0.1, 1.52, 0);
+    sail.scale.set(1.18, 1, 0.24);
+    skiff.add(hull, sail);
+    root.add(skiff);
+    distantSkiffs.push({ group: skiff, baseX, dir, phase });
+  }
+}

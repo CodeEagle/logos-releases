@@ -9,46 +9,8 @@
  */
 
 import { addInstancedProto } from "./scene3d-actors.js";
-import { createPitchedRoofGeo } from "./scene3d-materials.js";
-
-const URBAN_TOWNHOUSES = [
-  // 南城门迎宾大道两侧二/三层实景街区联排建筑 (x >= ±11.2, 避开主路与视线)
-  { x: -12.6, z: 48.8, yaw: 1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.85, slate: false, awning: true },
-  { x: 12.6, z: 48.8, yaw: -1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.95, slate: true, awning: false },
-  { x: -13.4, z: 38.8, yaw: 1.57, w: 5.2, d: 3.9, h1: 1.7, h2: 2.1, slate: true, awning: true },
-  { x: 13.4, z: 38.8, yaw: -1.57, w: 5.0, d: 3.9, h1: 1.7, h2: 1.9, slate: false, awning: true },
-  { x: -13.0, z: 31.4, yaw: 1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.75, slate: false, awning: false },
-  { x: 13.0, z: 31.4, yaw: -1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.85, slate: true, awning: false },
-  // 中心水井广场外围左右街坊群 (x = ±14.8..18.5, 框住 View 02 远景天际线)
-  { x: -14.8, z: 22.8, yaw: 1.48, w: 4.8, d: 3.8, h1: 1.75, h2: 2.05, slate: true, awning: true },
-  { x: 14.8, z: 22.8, yaw: -1.48, w: 4.8, d: 3.8, h1: 1.75, h2: 2.05, slate: false, awning: true },
-  { x: -14.8, z: 12.6, yaw: 1.57, w: 4.6, d: 3.7, h1: 1.65, h2: 1.9, slate: false, awning: true },
-  { x: 14.8, z: 12.6, yaw: -1.57, w: 4.6, d: 3.7, h1: 1.65, h2: 1.95, slate: true, awning: true },
-  // 东市集商铺街区
-  { x: 24.4, z: 28.8, yaw: 3.14, w: 5.2, d: 3.9, h1: 1.75, h2: 2.15, slate: false, awning: true },
-  { x: 31.8, z: 28.8, yaw: 3.14, w: 5.0, d: 3.8, h1: 1.7, h2: 1.95, slate: true, awning: true },
-  { x: 39.2, z: 24.2, yaw: -1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.9, slate: false, awning: true },
-  { x: 39.8, z: 12.8, yaw: -1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.85, slate: true, awning: false },
-  // 西岸龙息酒馆街区
-  { x: -25.2, z: 28.8, yaw: 3.14, w: 5.2, d: 3.9, h1: 1.75, h2: 2.1, slate: false, awning: true },
-  { x: -32.6, z: 28.8, yaw: 3.14, w: 4.8, d: 3.8, h1: 1.68, h2: 1.9, slate: true, awning: false },
-  { x: -39.4, z: 19.6, yaw: 1.57, w: 4.8, d: 3.7, h1: 1.65, h2: 1.95, slate: true, awning: true },
-  // 北岸公会东西两侧书院与骑士团街屋 (z <= -13.5)
-  { x: -17.4, z: -14.2, yaw: 0, w: 5.0, d: 3.8, h1: 1.75, h2: 2.0, slate: true, awning: false },
-  { x: 17.4, z: -14.2, yaw: 0, w: 5.0, d: 3.8, h1: 1.75, h2: 2.0, slate: false, awning: false },
-  { x: -18.8, z: -26.2, yaw: 0.45, w: 4.8, d: 3.7, h1: 1.7, h2: 2.05, slate: true, awning: false },
-  { x: 18.8, z: -26.2, yaw: -0.45, w: 4.8, d: 3.7, h1: 1.7, h2: 2.05, slate: true, awning: false },
-  { x: -35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: false, awning: true },
-  { x: 35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: true, awning: false },
-  { x: -34.2, z: -28.4, yaw: 0.35, w: 4.8, d: 3.6, h1: 1.65, h2: 1.85, slate: true, awning: false },
-];
-
-const URBAN_STALLS = [
-  [-5.2, 43.2, 1.57], [5.2, 43.2, -1.57],
-  [-4.8, 32.8, 1.57], [4.8, 32.8, -1.57],
-  [23.2, 14.2, 0.2], [32.4, 18.6, -0.5],
-  [-22.8, 18.4, 0.45], [-29.4, 13.8, 0.15],
-];
+import { buildRealisticUrbanQuarter } from "./scene3d-lively.js";
+import { buildHorizonVistaAndTerraces } from "./scene3d-parkour.js";
 
 const STREETLAMP_COORDS = [
   [-3.2, 50.2, 1.57], [3.2, 50.2, -1.57],
@@ -119,17 +81,6 @@ const PLAZA_DISCS = [
   { x: 30.0, z: -44.0, r: 7.8 },
   { x: 0, z: -48.0, r: 8.0 },
   { x: -54.0, z: 48.0, r: 4.2 },
-];
-
-const SUBURBAN_BERMS = [
-  [-69.5, 46.0, 14.5, 2.35, 10.2, 0.3], [-70.0, 19.5, 13.8, 2.15, 9.8, -0.4],
-  [-70.5, -21.5, 14.8, 2.4, 10.4, 0.5], [-68.5, -49.5, 15.2, 2.65, 10.8, -0.3],
-  [-34.0, -67.5, 16.6, 2.75, 10.2, 0.15], [0.0, -69.8, 19.5, 3.15, 11.2, 0.0],
-  [34.5, -67.5, 16.4, 2.7, 10.2, -0.2], [67.5, -48.5, 15.0, 2.6, 10.5, 0.4],
-  [70.2, -20.2, 14.6, 2.45, 10.0, -0.5], [70.0, 20.4, 14.4, 2.4, 9.8, 0.35],
-  [68.8, 46.8, 14.8, 2.55, 10.4, -0.25], [38.5, 68.8, 16.5, 2.65, 10.0, 0.18],
-  [-38.5, 68.8, 16.5, 2.65, 10.0, -0.18], [19.8, 69.5, 11.8, 1.85, 8.6, 0.1],
-  [-19.8, 69.5, 11.8, 1.85, 8.6, -0.1], [54.8, -62.5, 13.6, 2.45, 9.8, 0.6],
 ];
 
 function isBridgeOpening(x) {
@@ -701,152 +652,6 @@ export function createTownscapeInfrastructure({
     root.add(lampHaloPoints);
   }
 
-  function buildHorizonVistaAndTerraces() {
-    const bermGeo = new THREE.SphereGeometry(1, 10, 6);
-    const bermInst = new THREE.InstancedMesh(bermGeo, meadowHillMat, SUBURBAN_BERMS.length);
-    bermInst.castShadow = false;
-    bermInst.receiveShadow = false;
-    SUBURBAN_BERMS.forEach(([bx, bz, sx, sy, sz, yaw], i) => {
-      dummy.position.set(bx, -0.36, bz);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(sx, sy, sz);
-      dummy.updateMatrix();
-      bermInst.setMatrixAt(i, dummy.matrix);
-    });
-    bermInst.instanceMatrix.needsUpdate = true;
-    root.add(bermInst);
-
-    // 北岸公会王城双层石阶裙座 (0, -26.8, halfW = 9.2, halfD = 4.2, topY = 0.42)
-    const plinthInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.22, 1), stoneMaterial, 2);
-    [
-      [0, 0.11, -26.8, 19.6, 9.2],
-      [0, 0.31, -27.0, 17.8, 8.0],
-    ].forEach(([px, py, pz, pw, pd], idx) => {
-      dummy.position.set(px, py, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(pw, 1, pd);
-      dummy.updateMatrix();
-      plinthInst.setMatrixAt(idx, dummy.matrix);
-    });
-    plinthInst.instanceMatrix.needsUpdate = true;
-    root.add(plinthInst);
-
-    const midCount = isMobile ? 18 : 24;
-    const radialSegs = isMobile ? 72 : 96;
-    const rings = 9;
-    const mtnVerts = [];
-    const mtnColors = [];
-    const mtnIndices = [];
-    const tmpCol = new THREE.Color();
-    const valleyGrass = new THREE.Color(0x527d58);
-    const rockyMid = new THREE.Color(0x4b7485);
-    const mistPeak = new THREE.Color(0x88aebf);
-    const snowCapCol = new THREE.Color(0xe6f0f5);
-
-    for (let rIdx = 0; rIdx <= rings; rIdx += 1) {
-      const rv = rIdx / rings;
-      const rad = 92.0 + rv * 72.0;
-      const envelope = Math.sin(rv * Math.PI);
-      const ridgeEnv = Math.pow(envelope, 0.72);
-      for (let aIdx = 0; aIdx <= radialSegs; aIdx += 1) {
-        const a = (aIdx / radialSegs) * Math.PI * 2;
-        const southPass = Math.exp(-Math.pow((Math.atan2(Math.sin(a - Math.PI * 0.5), Math.cos(a - Math.PI * 0.5))) / 0.36, 2));
-        const northLift = 1.0 + Math.max(0, -Math.sin(a)) * 0.42;
-        const n1 = Math.sin(a * 5.0 + 0.4) * 0.5 + 0.5;
-        const n2 = 1.0 - Math.abs(Math.sin(a * 11.0 + rv * 2.1 + 1.3));
-        const n3 = 1.0 - Math.abs(Math.cos(a * 19.0 - rv * 3.4));
-        const roughH = (4.5 + n1 * 7.8 + n2 * 6.4 + n3 * 3.2) * northLift;
-        const y = -1.6 + roughH * ridgeEnv * (1.0 - southPass * 0.58);
-        mtnVerts.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
-
-        const normH = Math.max(0, Math.min(1, (y + 1.2) / 22.0));
-        if (normH < 0.34) {
-          tmpCol.copy(valleyGrass).lerp(rockyMid, normH / 0.34);
-        } else if (normH < 0.70) {
-          tmpCol.copy(rockyMid).lerp(mistPeak, (normH - 0.34) / 0.36);
-        } else {
-          tmpCol.copy(mistPeak).lerp(snowCapCol, (normH - 0.70) / 0.30);
-        }
-        mtnColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-      }
-    }
-    const stride = radialSegs + 1;
-    for (let rIdx = 0; rIdx < rings; rIdx += 1) {
-      for (let aIdx = 0; aIdx < radialSegs; aIdx += 1) {
-        const a0 = rIdx * stride + aIdx;
-        const a1 = a0 + 1;
-        const b0 = a0 + stride;
-        const b1 = b0 + 1;
-        mtnIndices.push(a0, a1, b0, a1, b1, b0);
-      }
-    }
-    const alpineGeo = new THREE.BufferGeometry();
-    alpineGeo.setAttribute("position", new THREE.Float32BufferAttribute(mtnVerts, 3));
-    alpineGeo.setAttribute("color", new THREE.Float32BufferAttribute(mtnColors, 3));
-    alpineGeo.setIndex(mtnIndices);
-    alpineGeo.computeVertexNormals();
-    const alpineMat = matPool.getStylizedMaterial(
-      Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true }), {
-        userData: { matClass: "stone" },
-      }),
-    );
-    const alpineMesh = new THREE.Mesh(alpineGeo, alpineMat);
-    alpineMesh.castShadow = false;
-    alpineMesh.receiveShadow = false;
-    root.add(alpineMesh);
-    void midCount;
-
-    const spans = 9;
-    const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, spans + 4);
-    aqBoxInst.castShadow = false;
-    for (let s = 0; s <= spans; s += 1) {
-      dummy.position.set(-86 + s * 6.2, 8.2, -88.5 - s * 0.65);
-      dummy.rotation.set(0, -0.12, 0);
-      dummy.scale.set(1.45, 17.5, 1.95);
-      dummy.updateMatrix();
-      aqBoxInst.setMatrixAt(s, dummy.matrix);
-    }
-    dummy.position.set(-58.0, 17.2, -91.5);
-    dummy.rotation.set(0, -0.12, 0);
-    dummy.scale.set(56.5, 1.65, 2.35);
-    dummy.updateMatrix();
-    aqBoxInst.setMatrixAt(spans + 1, dummy.matrix);
-    [
-      [74.5, 10.2, -92.5, 3.6, 21.5],
-      [-92.5, 9.2, -58.5, 3.4, 19.2],
-    ].forEach(([tx, ty, tz, tw, th], idx) => {
-      dummy.position.set(tx, ty, tz);
-      dummy.rotation.set(0, 0.35, 0);
-      dummy.scale.set(tw, th, tw);
-      dummy.updateMatrix();
-      aqBoxInst.setMatrixAt(spans + 2 + idx, dummy.matrix);
-    });
-    aqBoxInst.instanceMatrix.needsUpdate = true;
-    root.add(aqBoxInst);
-
-    const canalExtMat = new THREE.MeshBasicMaterial({ color: 0x158694, transparent: true, opacity: 0.88 });
-    for (const extX of [-94.0, 94.0]) {
-      const extWater = new THREE.Mesh(new THREE.PlaneGeometry(46.0, 8.5), canalExtMat);
-      extWater.rotation.x = -Math.PI / 2;
-      extWater.position.set(extX, -0.23, 0);
-      root.add(extWater);
-    }
-    for (const [baseX, dir, phase] of [
-      [82.5, 1, 0.6],
-      [-83.5, -1, 2.4],
-    ]) {
-      const skiff = new THREE.Group();
-      skiff.position.set(baseX, -0.12, dir * 1.1);
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 1.1), woodMaterial);
-      const sail = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.85, 3), sailClothMat);
-      sail.position.set(0.1, 1.52, 0);
-      sail.scale.set(1.18, 1, 0.24);
-      skiff.add(hull, sail);
-      root.add(skiff);
-      distantSkiffs.push({ group: skiff, baseX, dir, phase });
-    }
-  }
-
   function buildSculptedGlbTownscape() {
     if (!loadGlbCached) return;
     void (async () => {
@@ -974,141 +779,16 @@ export function createTownscapeInfrastructure({
     })();
   }
 
-  function buildRealisticUrbanQuarter() {
-    // 1. 24 座二/三层真实半木构琢石联排屋舍（共 7 个 InstancedMesh 合批 Draw Call，构建完整滨河街坊天际线）
-    const gfInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, URBAN_TOWNHOUSES.length);
-    const ufInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tudorUpperMat, URBAN_TOWNHOUSES.length);
-    const chimInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 1.85, 0.54), stoneMaterial, URBAN_TOWNHOUSES.length);
-    gfInst.castShadow = gfInst.receiveShadow = !isMobile;
-    ufInst.castShadow = ufInst.receiveShadow = !isMobile;
-
-    const slateList = [];
-    const terraList = [];
-    const awningList = [];
-    URBAN_TOWNHOUSES.forEach((b, idx) => {
-      dummy.position.set(b.x, b.h1 * 0.5, b.z);
-      dummy.rotation.set(0, b.yaw, 0);
-      dummy.scale.set(b.w, b.h1, b.d);
-      dummy.updateMatrix();
-      gfInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(b.x, b.h1 + b.h2 * 0.5, b.z);
-      dummy.scale.set(b.w + 0.24, b.h2, b.d + 0.22);
-      dummy.updateMatrix();
-      ufInst.setMatrixAt(idx, dummy.matrix);
-
-      const cosY = Math.cos(b.yaw);
-      const sinY = Math.sin(b.yaw);
-      dummy.position.set(b.x + cosY * (b.w * 0.28) - sinY * (b.d * 0.22), b.h1 + b.h2 + 1.05, b.z - sinY * (b.w * 0.28) - cosY * (b.d * 0.22));
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      chimInst.setMatrixAt(idx, dummy.matrix);
-
-      if (b.slate) slateList.push(b);
-      else terraList.push(b);
-      if (b.awning) awningList.push(b);
-    });
-    gfInst.instanceMatrix.needsUpdate = ufInst.instanceMatrix.needsUpdate = chimInst.instanceMatrix.needsUpdate = true;
-    root.add(gfInst, ufInst, chimInst);
-
-    const unitRoofGeo = createPitchedRoofGeo(THREE, 1.0, 1.0, 1.0);
-    if (slateList.length > 0) {
-      const sRoofInst = new THREE.InstancedMesh(unitRoofGeo, slateRoofMat, slateList.length);
-      sRoofInst.castShadow = !isMobile;
-      slateList.forEach((b, idx) => {
-        dummy.position.set(b.x, b.h1 + b.h2, b.z);
-        dummy.rotation.set(0, b.yaw, 0);
-        dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
-        dummy.updateMatrix();
-        sRoofInst.setMatrixAt(idx, dummy.matrix);
-      });
-      sRoofInst.instanceMatrix.needsUpdate = true;
-      root.add(sRoofInst);
-    }
-    if (terraList.length > 0) {
-      const tRoofInst = new THREE.InstancedMesh(unitRoofGeo, terraRoofMat, terraList.length);
-      tRoofInst.castShadow = !isMobile;
-      terraList.forEach((b, idx) => {
-        dummy.position.set(b.x, b.h1 + b.h2, b.z);
-        dummy.rotation.set(0, b.yaw, 0);
-        dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
-        dummy.updateMatrix();
-        tRoofInst.setMatrixAt(idx, dummy.matrix);
-      });
-      tRoofInst.instanceMatrix.needsUpdate = true;
-      root.add(tRoofInst);
-    }
-    if (awningList.length > 0) {
-      const awnInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1.05), awningStripeMat, awningList.length);
-      awningList.forEach((b, idx) => {
-        const dirX = Math.sin(b.yaw);
-        const dirZ = Math.cos(b.yaw);
-        dummy.position.set(b.x + dirX * (b.d * 0.5 + 0.45), 1.65, b.z + dirZ * (b.d * 0.5 + 0.45));
-        dummy.rotation.set(0.32, b.yaw, 0);
-        dummy.scale.set(b.w * 0.72, 1, 1);
-        dummy.updateMatrix();
-        awnInst.setMatrixAt(idx, dummy.matrix);
-      });
-      awnInst.instanceMatrix.needsUpdate = true;
-      root.add(awnInst);
-    }
-
-    // 2. 8 座实木条纹帆布市集货摊（迎宾大道 & 东市集）
-    const stallCounterInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.15, 0.76, 0.88), woodMaterial, URBAN_STALLS.length);
-    const stallPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.065, 2.25, 6), woodMaterial, URBAN_STALLS.length * 4);
-    const stallCanopyInst = new THREE.InstancedMesh(createPitchedRoofGeo(THREE, 2.45, 0.65, 1.45), awningStripeMat, URBAN_STALLS.length);
-    let spIdx = 0;
-    URBAN_STALLS.forEach(([sx, sz, syaw], idx) => {
-      dummy.position.set(sx, 0.38, sz);
-      dummy.rotation.set(0, syaw, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      stallCounterInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(sx, 2.15, sz);
-      dummy.updateMatrix();
-      stallCanopyInst.setMatrixAt(idx, dummy.matrix);
-
-      const cs = Math.cos(syaw);
-      const sn = Math.sin(syaw);
-      for (const [lx, lz] of [[-0.98, -0.45], [0.98, -0.45], [-0.98, 0.45], [0.98, 0.45]]) {
-        dummy.position.set(sx + lx * cs + lz * sn, 1.12, sz - lx * sn + lz * cs);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        stallPostInst.setMatrixAt(spIdx++, dummy.matrix);
-      }
-    });
-    stallCounterInst.instanceMatrix.needsUpdate = stallPostInst.instanceMatrix.needsUpdate = stallCanopyInst.instanceMatrix.needsUpdate = true;
-    root.add(stallCounterInst, stallPostInst, stallCanopyInst);
-
-    // 3. 南/北城墙女墙垛口 (`z = +54` 与 `z = -55.2`)
-    const wallMerlons = [];
-    for (let x = -28; x <= 28; x += 2.2) {
-      if (Math.abs(x) < 3.6) continue;
-      wallMerlons.push([x, 4.05, 53.6], [x, 4.05, 54.4]);
-    }
-    for (let x = -16; x <= 16; x += 2.4) {
-      if (Math.abs(x) < 3.4) continue;
-      wallMerlons.push([x, 4.05, -55.2]);
-    }
-    const wallMerlonInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.72, 0.42), stoneMaterial, wallMerlons.length);
-    wallMerlons.forEach(([mx, my, mz], idx) => {
-      dummy.position.set(mx, my, mz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      wallMerlonInst.setMatrixAt(idx, dummy.matrix);
-    });
-    wallMerlonInst.instanceMatrix.needsUpdate = true;
-    root.add(wallMerlonInst);
-  }
-
   buildRoadsAndPlazas();
   buildCanalEmbankmentsAndBoats();
   buildFourRealmLandmarksAndSmoke();
   buildLampHalos();
-  buildHorizonVistaAndTerraces();
-  buildRealisticUrbanQuarter();
+  buildHorizonVistaAndTerraces({
+    THREE, root, dummy, matPool, meadowHillMat, stoneMaterial, woodMaterial, sailClothMat, distantSkiffs, isMobile,
+  });
+  buildRealisticUrbanQuarter({
+    THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile,
+  });
   buildSculptedGlbTownscape();
 
   return {

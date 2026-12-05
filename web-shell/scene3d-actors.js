@@ -657,3 +657,160 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
     parentGroup.add(im);
   }
 }
+
+export const OUTER_CHUNK_SPECS = {
+  "-1,-1": {
+    buildings: [
+      ["world/barracks_blue.glb", -14.2, -19.6, 3.5, 1.15, true],
+      ["world/watermill.glb", -21.6, -5.6, 3.85, 0, true],
+    ],
+    props: {
+      "world/waterlily.glb": [[-18.8, -0.2, -3.1, 3.8, 0.6], [-12.4, -0.2, -3.2, 3.6, 1.8]],
+      "world/waterplant.glb": [[-20.4, -0.18, -3.65, 5.0, 0.8]],
+      "world/tree_pine.glb": [[-16.4, 0, -31.2, 1.42, 0.4]],
+    },
+  },
+  "-2,-1": {
+    districtId: "apothecary",
+    buildings: [
+      ["world/clinic_green.glb", -29.6, -24.8, 4.45, 0.38, true],
+      ["world/home_wayfarer.glb", -36.8, -16.8, 4.2, 1.25, true],
+    ],
+    props: {
+      "world/fence_stone.glb": [[-25.2, 0, -24.6, 2.25, 0.2], [-34.6, 0, -24.8, 2.25, -0.2]],
+      "world/crate_big.glb": [[-25.4, 0, -21.6, 2.8, 0.4]],
+      "world/barrel.glb": [[-26.2, 0, -22.2, 2.75, 0.5]],
+      "world/tree_canopy.glb": [[-34.6, 0, -29.4, 0.95, 0.9]],
+      "world/flower_blue.glb": [[-26.8, 0, -27.2, 1.38, 0.4], [-32.4, 0, -16.6, 1.35, 1.5]],
+    },
+  },
+  "-3,-1": {
+    buildings: [
+      ["world/clinic_green.glb", -48.4, -21.6, 4.2, 0.85, true],
+      ["world/grain_field.glb", -55.4, -15.4, 2.4, -0.2, false],
+    ],
+    props: {
+      "world/tree_grove.glb": [[-61.8, 0, -22.4, 2.55, 0.6]],
+      "world/bush_round.glb": [[-52.6, 0, -18.6, 1.3, 0.5]],
+    },
+  },
+  "1,-1": {
+    districtId: "cathedral",
+    buildings: [
+      ["world/shrine_washu.glb", 29.8, -25.2, 4.35, -0.32, true],
+      ["world/home_red_b.glb", 39.4, -18.8, 4.2, -1.45, true],
+    ],
+    props: {
+      "world/flag_crimson.glb": [[24.6, 0, -12.4, 5.0, -0.2], [31.4, 0, -12.4, 5.0, 0.2]],
+      "world/rock_moss.glb": [[35.8, 0, -26.8, 2.45, 0.8]],
+      "world/waterlily.glb": [[36.6, -0.2, -3.1, 3.9, 0.5]],
+      "world/waterplant.glb": [[34.2, -0.18, -3.65, 5.0, 1.2]],
+      "world/tree_pine.glb": [[16.4, 0, -31.2, 1.42, 1.9]],
+      "world/flower_gold.glb": [[26.2, 0, -28.4, 1.38, 0.4], [34.4, 0, -21.2, 1.35, 1.6]],
+    },
+  },
+  "2,-1": {
+    buildings: [["world/clinic_green.glb", 46.8, -26.4, 4.15, -2.1, true]],
+    props: {
+      "world/tree_canopy.glb": [[49.2, 0, -16.8, 0.98, 2.4], [58.6, 0, -24.2, 0.94, 0.8]],
+      "world/flower_gold.glb": [[52.4, 0, -19.6, 1.4, 1.1]],
+    },
+  },
+  "1,-2": {
+    districtId: "camp",
+    buildings: [
+      ["world/temple_shenzhou.glb", 31.8, -48.6, 4.35, -0.45, true],
+      ["world/clinic_green.glb", 22.4, -49.2, 4.05, 0.35, true],
+      ["world/well_yellow.glb", 26.4, -42.4, 3.25, 0.4, false],
+    ],
+    props: {
+      "world/tent.glb": [[23.6, 0, -39.4, 3.45, 0.6], [36.8, 0, -39.8, 3.3, -0.6]],
+      "world/crate_big.glb": [[34.6, 0, -41.8, 3.0, 0.3]],
+      "world/flag_gold.glb": [[28.4, 0, -38.4, 5.0, -0.3]],
+      "world/flower_blue.glb": [[25.4, 0, -46.8, 1.38, 0.3], [35.8, 0, -46.4, 1.38, 1.4]],
+    },
+  },
+  "2,-2": {
+    buildings: [["world/archeryrange_green.glb", 45.6, -42.8, 3.85, -0.85, true]],
+    props: {
+      "world/weaponrack.glb": [[42.4, 0, -39.2, 3.15, -0.6]],
+      "world/archery_target.glb": [[47.8, 0, -39.6, 1.35, -0.8], [49.4, 0, -41.2, 1.35, -0.8]],
+      "world/rock_moss.glb": [[52.4, 0, -46.8, 2.65, 0.5]],
+      "world/tree_grove.glb": [[58.6, 0, -38.4, 2.55, 0.4]],
+    },
+  },
+  "0,-2": {
+    districtId: "outpost",
+    buildings: [["world/tower_yellow.glb", 10.4, -47.2, 3.65, -0.65, true]],
+    props: {
+      "world/flag_azure.glb": [[3.6, 0, -43.8, 5.2, -0.3]],
+      "world/weaponrack.glb": [[4.8, 0, -49.2, 3.15, -0.6]],
+      "world/barrel.glb": [[5.6, 0, -45.6, 2.8, 0.4]],
+    },
+  },
+  "-1,-2": {
+    buildings: [["world/barracks_blue.glb", -10.4, -46.8, 3.65, 0.75, true]],
+    props: {
+      "world/flag_azure.glb": [[-3.6, 0, -43.8, 5.2, 0.3]],
+      "world/tent.glb": [[-6.8, 0, -39.6, 3.3, 0.5]],
+      "world/weaponrack.glb": [[-4.8, 0, -49.2, 3.15, 0.6]],
+      "world/tree_pine.glb": [[-19.8, 0, -42.4, 1.42, 2.1]],
+    },
+  },
+  "-2,-2": {
+    buildings: [["world/outpost_tower.glb", -44.6, -48.4, 3.65, 0.65, true]],
+    props: {
+      "world/tree_pine.glb": [[-34.2, 0, -41.6, 1.4, 0.8], [-41.8, 0, -36.8, 1.36, 1.9]],
+      "world/bush_round.glb": [[-38.6, 0, -45.2, 1.3, 0.6]],
+    },
+  },
+  "-3,-2": {
+    buildings: [["world/lumbermill_green.glb", -51.2, -39.6, 3.75, 0.95, true]],
+    props: {
+      "world/tree_grove.glb": [[-61.4, 0, -44.8, 2.6, 0.5]],
+      "world/crate_big.glb": [[-48.6, 0, -35.8, 2.75, 0.3]],
+    },
+  },
+  "0,-3": {
+    buildings: [
+      ["world/outpost_tower.glb", 0, -53.8, 4.05, 0, true],
+      ["world/wall_straight.glb", -7.8, -55.2, 2.75, 0, false],
+      ["world/wall_straight.glb", 7.8, -55.2, 2.75, 0, false],
+      ["world/wall_straight.glb", -14.2, -55.2, 2.75, 0, false],
+      ["world/wall_straight.glb", 14.2, -55.2, 2.75, 0, false],
+    ],
+    props: {
+      "world/tree_forest_pine.glb": [[19.6, 0, -54.2, 1.35, 0.7], [-6.8, 0, -59.4, 1.32, 1.3], [6.8, 0, -59.4, 1.32, 2.4]],
+    },
+  },
+  "-1,-3": {
+    props: {
+      "world/tree_forest_pine.glb": [[-22.8, 0, -53.6, 1.38, 0.8], [-14.6, 0, -60.2, 1.34, 1.9]],
+      "world/boulder_sculpted.glb": [[-18.4, 0, -58.6, 1.35, 0.6]],
+    },
+  },
+  "-2,-3": {
+    props: {
+      "world/rock_moss.glb": [[-39.6, 0, -52.4, 2.75, 0.8]],
+      "world/tree_grove.glb": [[-34.8, 0, -59.6, 2.55, 1.4]],
+    },
+  },
+  "-3,-3": {
+    props: {
+      "world/tree_grove.glb": [[-60.8, 0, -58.8, 2.65, 0.5], [-52.4, 0, -61.2, 2.5, 1.7]],
+      "world/tree_pine.glb": [[-56.4, 0, -51.8, 1.48, 0.9]],
+    },
+  },
+  "1,-3": {
+    props: {
+      "world/tree_pine.glb": [[28.6, 0, -56.8, 1.46, 0.6], [38.4, 0, -58.4, 1.42, 1.8]],
+      "world/flower_blue.glb": [[32.4, 0, -53.6, 1.38, 0.4]],
+    },
+  },
+  "2,-3": {
+    props: {
+      "world/tree_grove.glb": [[56.8, 0, -56.4, 2.6, 0.7]],
+      "world/rock_moss.glb": [[50.8, 0, -58.6, 2.45, 1.5]],
+    },
+  },
+};

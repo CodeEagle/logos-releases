@@ -727,3 +727,169 @@ export function createLivelyTownDetails({
     },
   };
 }
+
+const URBAN_TOWNHOUSES = [
+  // 南城门迎宾大道两侧二/三层实景街区联排建筑 (x >= ±11.2, 避开主路与视线)
+  { x: -12.6, z: 48.8, yaw: 1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.85, slate: false, awning: true },
+  { x: 12.6, z: 48.8, yaw: -1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.95, slate: true, awning: false },
+  { x: -13.4, z: 38.8, yaw: 1.57, w: 5.2, d: 3.9, h1: 1.7, h2: 2.1, slate: true, awning: true },
+  { x: 13.4, z: 38.8, yaw: -1.57, w: 5.0, d: 3.9, h1: 1.7, h2: 1.9, slate: false, awning: true },
+  { x: -13.0, z: 31.4, yaw: 1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.75, slate: false, awning: false },
+  { x: 13.0, z: 31.4, yaw: -1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.85, slate: true, awning: false },
+  // 中心水井广场外围左右街坊群 (x = ±14.8..18.5, 框住 View 02 远景天际线)
+  { x: -14.8, z: 22.8, yaw: 1.48, w: 4.8, d: 3.8, h1: 1.75, h2: 2.05, slate: true, awning: true },
+  { x: 14.8, z: 22.8, yaw: -1.48, w: 4.8, d: 3.8, h1: 1.75, h2: 2.05, slate: false, awning: true },
+  { x: -14.8, z: 12.6, yaw: 1.57, w: 4.6, d: 3.7, h1: 1.65, h2: 1.9, slate: false, awning: true },
+  { x: 14.8, z: 12.6, yaw: -1.57, w: 4.6, d: 3.7, h1: 1.65, h2: 1.95, slate: true, awning: true },
+  // 东市集商铺街区
+  { x: 24.4, z: 28.8, yaw: 3.14, w: 5.2, d: 3.9, h1: 1.75, h2: 2.15, slate: false, awning: true },
+  { x: 31.8, z: 28.8, yaw: 3.14, w: 5.0, d: 3.8, h1: 1.7, h2: 1.95, slate: true, awning: true },
+  { x: 39.2, z: 24.2, yaw: -1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.9, slate: false, awning: true },
+  { x: 39.8, z: 12.8, yaw: -1.57, w: 4.6, d: 3.6, h1: 1.6, h2: 1.85, slate: true, awning: false },
+  // 西岸龙息酒馆街区
+  { x: -25.2, z: 28.8, yaw: 3.14, w: 5.2, d: 3.9, h1: 1.75, h2: 2.1, slate: false, awning: true },
+  { x: -32.6, z: 28.8, yaw: 3.14, w: 4.8, d: 3.8, h1: 1.68, h2: 1.9, slate: true, awning: false },
+  { x: -39.4, z: 19.6, yaw: 1.57, w: 4.8, d: 3.7, h1: 1.65, h2: 1.95, slate: true, awning: true },
+  // 北岸公会东西两侧书院与骑士团街屋 (z <= -13.5)
+  { x: -17.4, z: -14.2, yaw: 0, w: 5.0, d: 3.8, h1: 1.75, h2: 2.0, slate: true, awning: false },
+  { x: 17.4, z: -14.2, yaw: 0, w: 5.0, d: 3.8, h1: 1.75, h2: 2.0, slate: false, awning: false },
+  { x: -18.8, z: -26.2, yaw: 0.45, w: 4.8, d: 3.7, h1: 1.7, h2: 2.05, slate: true, awning: false },
+  { x: 18.8, z: -26.2, yaw: -0.45, w: 4.8, d: 3.7, h1: 1.7, h2: 2.05, slate: true, awning: false },
+  { x: -35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: false, awning: true },
+  { x: 35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: true, awning: false },
+  { x: -34.2, z: -28.4, yaw: 0.35, w: 4.8, d: 3.6, h1: 1.65, h2: 1.85, slate: true, awning: false },
+];
+
+const URBAN_STALLS = [
+  [-5.2, 43.2, 1.57], [5.2, 43.2, -1.57],
+  [-4.8, 32.8, 1.57], [4.8, 32.8, -1.57],
+  [23.2, 14.2, 0.2], [32.4, 18.6, -0.5],
+  [-22.8, 18.4, 0.45], [-29.4, 13.8, 0.15],
+];
+
+/** V10.0 真实二/三层半木构琢石城邦街区、条纹帆布市集摊位与南北城墙女墙垛口 */
+export function buildRealisticUrbanQuarter({
+  THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile = false,
+}) {
+  const gfInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, URBAN_TOWNHOUSES.length);
+  const ufInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tudorUpperMat, URBAN_TOWNHOUSES.length);
+  const chimInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 1.85, 0.54), stoneMaterial, URBAN_TOWNHOUSES.length);
+  gfInst.castShadow = gfInst.receiveShadow = !isMobile;
+  ufInst.castShadow = ufInst.receiveShadow = !isMobile;
+
+  const slateList = [];
+  const terraList = [];
+  const awningList = [];
+  URBAN_TOWNHOUSES.forEach((b, idx) => {
+    dummy.position.set(b.x, b.h1 * 0.5, b.z);
+    dummy.rotation.set(0, b.yaw, 0);
+    dummy.scale.set(b.w, b.h1, b.d);
+    dummy.updateMatrix();
+    gfInst.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(b.x, b.h1 + b.h2 * 0.5, b.z);
+    dummy.scale.set(b.w + 0.24, b.h2, b.d + 0.22);
+    dummy.updateMatrix();
+    ufInst.setMatrixAt(idx, dummy.matrix);
+
+    const cosY = Math.cos(b.yaw);
+    const sinY = Math.sin(b.yaw);
+    dummy.position.set(b.x + cosY * (b.w * 0.28) - sinY * (b.d * 0.22), b.h1 + b.h2 + 1.05, b.z - sinY * (b.w * 0.28) - cosY * (b.d * 0.22));
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    chimInst.setMatrixAt(idx, dummy.matrix);
+
+    if (b.slate) slateList.push(b);
+    else terraList.push(b);
+    if (b.awning) awningList.push(b);
+  });
+  gfInst.instanceMatrix.needsUpdate = ufInst.instanceMatrix.needsUpdate = chimInst.instanceMatrix.needsUpdate = true;
+  root.add(gfInst, ufInst, chimInst);
+
+  const unitRoofGeo = createPitchedRoofGeo(THREE, 1.0, 1.0, 1.0);
+  if (slateList.length > 0) {
+    const sRoofInst = new THREE.InstancedMesh(unitRoofGeo, slateRoofMat, slateList.length);
+    sRoofInst.castShadow = !isMobile;
+    slateList.forEach((b, idx) => {
+      dummy.position.set(b.x, b.h1 + b.h2, b.z);
+      dummy.rotation.set(0, b.yaw, 0);
+      dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
+      dummy.updateMatrix();
+      sRoofInst.setMatrixAt(idx, dummy.matrix);
+    });
+    sRoofInst.instanceMatrix.needsUpdate = true;
+    root.add(sRoofInst);
+  }
+  if (terraList.length > 0) {
+    const tRoofInst = new THREE.InstancedMesh(unitRoofGeo, terraRoofMat, terraList.length);
+    tRoofInst.castShadow = !isMobile;
+    terraList.forEach((b, idx) => {
+      dummy.position.set(b.x, b.h1 + b.h2, b.z);
+      dummy.rotation.set(0, b.yaw, 0);
+      dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
+      dummy.updateMatrix();
+      tRoofInst.setMatrixAt(idx, dummy.matrix);
+    });
+    tRoofInst.instanceMatrix.needsUpdate = true;
+    root.add(tRoofInst);
+  }
+  if (awningList.length > 0) {
+    const awnInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1.05), awningStripeMat, awningList.length);
+    awningList.forEach((b, idx) => {
+      const dirX = Math.sin(b.yaw);
+      const dirZ = Math.cos(b.yaw);
+      dummy.position.set(b.x + dirX * (b.d * 0.5 + 0.45), 1.65, b.z + dirZ * (b.d * 0.5 + 0.45));
+      dummy.rotation.set(0.32, b.yaw, 0);
+      dummy.scale.set(b.w * 0.72, 1, 1);
+      dummy.updateMatrix();
+      awnInst.setMatrixAt(idx, dummy.matrix);
+    });
+    awnInst.instanceMatrix.needsUpdate = true;
+    root.add(awnInst);
+  }
+
+  const stallCounterInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.15, 0.76, 0.88), woodMaterial, URBAN_STALLS.length);
+  const stallPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.065, 2.25, 6), woodMaterial, URBAN_STALLS.length * 4);
+  const stallCanopyInst = new THREE.InstancedMesh(createPitchedRoofGeo(THREE, 2.45, 0.65, 1.45), awningStripeMat, URBAN_STALLS.length);
+  let spIdx = 0;
+  URBAN_STALLS.forEach(([sx, sz, syaw], idx) => {
+    dummy.position.set(sx, 0.38, sz);
+    dummy.rotation.set(0, syaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    stallCounterInst.setMatrixAt(idx, dummy.matrix);
+    dummy.position.set(sx, 2.15, sz);
+    dummy.updateMatrix();
+    stallCanopyInst.setMatrixAt(idx, dummy.matrix);
+    const cs = Math.cos(syaw);
+    const sn = Math.sin(syaw);
+    for (const [lx, lz] of [[-0.98, -0.45], [0.98, -0.45], [-0.98, 0.45], [0.98, 0.45]]) {
+      dummy.position.set(sx + lx * cs + lz * sn, 1.12, sz - lx * sn + lz * cs);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      stallPostInst.setMatrixAt(spIdx++, dummy.matrix);
+    }
+  });
+  stallCounterInst.instanceMatrix.needsUpdate = stallPostInst.instanceMatrix.needsUpdate = stallCanopyInst.instanceMatrix.needsUpdate = true;
+  root.add(stallCounterInst, stallPostInst, stallCanopyInst);
+
+  const wallMerlons = [];
+  for (let x = -28; x <= 28; x += 2.2) {
+    if (Math.abs(x) < 3.6) continue;
+    wallMerlons.push([x, 4.05, 53.6], [x, 4.05, 54.4]);
+  }
+  for (let x = -16; x <= 16; x += 2.4) {
+    if (Math.abs(x) < 3.4) continue;
+    wallMerlons.push([x, 4.05, -55.2]);
+  }
+  const wallMerlonInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.72, 0.42), stoneMaterial, wallMerlons.length);
+  wallMerlons.forEach(([mx, my, mz], idx) => {
+    dummy.position.set(mx, my, mz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    wallMerlonInst.setMatrixAt(idx, dummy.matrix);
+  });
+  wallMerlonInst.instanceMatrix.needsUpdate = true;
+  root.add(wallMerlonInst);
+}
