@@ -63,6 +63,36 @@ function isEligibleLeafMesh(node) {
   return true;
 }
 
+function isEligibleStaticInstancedMesh(node) {
+  if (!node.isInstancedMesh) return false;
+  if (node.count <= 0 || node.count > 32) return false;
+  if (node.children && node.children.length > 0) return false;
+  if (node.layers && node.layers.mask !== 1) return false;
+  const ud = node.userData;
+  if (ud && (ud.windSway || ud.dynamicNode || ud.walkableGround || ud.keepUnmerged)) return false;
+  const mat = node.material;
+  if (!mat || mat.isShaderMaterial || Array.isArray(mat)) return false;
+  const geo = node.geometry;
+  const posAttr = geo?.getAttribute?.("position");
+  if (!posAttr) return false;
+  if (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0) return false;
+  const origVerts = geo.index ? geo.index.count : posAttr.count;
+  return node.count * origVerts <= 4500;
+}
+
+function prepareTransformedGeo(THREE, origGeo, matrix) {
+  const g = origGeo.index ? origGeo.toNonIndexed() : origGeo.clone();
+  if (!g.getAttribute("normal")) {
+    g.computeVertexNormals();
+  }
+  g.applyMatrix4(matrix);
+  if (!g.getAttribute("uv")) {
+    const posAttr = g.getAttribute("position");
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
+  }
+  return g;
+}
+
 function concatBucketGeometries(THREE, preparedGeos, totalVerts, hasColor, colorSize) {
   const posOut = new Float32Array(totalVerts * 3);
   const normOut = new Float32Array(totalVerts * 3);
@@ -131,6 +161,8 @@ export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
   rootGroup.updateMatrixWorld(true);
   const invRoot = rootGroup.matrixWorld.clone().invert();
   const relMat = new THREE.Matrix4();
+  const baseWorld = new THREE.Matrix4();
+  const tmpInstMat = new THREE.Matrix4();
 
   const geoRefCount = new Map();
   rootGroup.traverse((n) => {
@@ -142,7 +174,7 @@ export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
   const buckets = new Map();
   function walk(node, isRoot) {
     if (shouldSkipSubtree(node, isRoot, excludeSet, skipPredicate)) return;
-    if (isEligibleLeafMesh(node)) {
+    if (isEligibleLeafMesh(node) || isEligibleStaticInstancedMesh(node)) {
       const castShadow = Boolean(node.castShadow);
       const receiveShadow = Boolean(node.receiveShadow);
       const mat = node.material;
@@ -177,23 +209,26 @@ export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
     for (let i = 0; i < bucket.meshes.length; i += 1) {
       const mesh = bucket.meshes[i];
       const origGeo = mesh.geometry;
-      const g = origGeo.index ? origGeo.toNonIndexed() : origGeo.clone();
-      if (!g.getAttribute("normal")) {
-        g.computeVertexNormals();
+      const pushPrepared = (g) => {
+        const colAttr = g.getAttribute("color");
+        if (colAttr) {
+          hasColor = true;
+          if (colAttr.itemSize === 4) colorSize = 4;
+        }
+        totalVerts += g.getAttribute("position").count;
+        preparedGeos.push(g);
+      };
+      if (mesh.isInstancedMesh) {
+        baseWorld.multiplyMatrices(invRoot, mesh.matrixWorld);
+        for (let instIdx = 0; instIdx < mesh.count; instIdx += 1) {
+          mesh.getMatrixAt(instIdx, tmpInstMat);
+          relMat.multiplyMatrices(baseWorld, tmpInstMat);
+          pushPrepared(prepareTransformedGeo(THREE, origGeo, relMat));
+        }
+      } else {
+        relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
+        pushPrepared(prepareTransformedGeo(THREE, origGeo, relMat));
       }
-      relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
-      g.applyMatrix4(relMat);
-      if (!g.getAttribute("uv")) {
-        const posAttr = g.getAttribute("position");
-        g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
-      }
-      const colAttr = g.getAttribute("color");
-      if (colAttr) {
-        hasColor = true;
-        if (colAttr.itemSize === 4) colorSize = 4;
-      }
-      totalVerts += g.getAttribute("position").count;
-      preparedGeos.push(g);
     }
 
     if (totalVerts <= 0) {
@@ -213,6 +248,9 @@ export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
       const mesh = bucket.meshes[i];
       const origGeo = mesh.geometry;
       mesh.parent?.remove(mesh);
+      if (mesh.isInstancedMesh) {
+        mesh.dispose?.();
+      }
       removedCount += 1;
 
       const remaining = (geoRefCount.get(origGeo) || 1) - 1;

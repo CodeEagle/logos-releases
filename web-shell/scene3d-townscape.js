@@ -695,7 +695,7 @@ export function createTownscapeInfrastructure({
           THREE,
           root,
           stoneBridgeG.scene,
-          [[0, 0.28, 0, 7.6, 0, 2.85, 4.55]],
+          [[0, 0.08, 0, 7.6, 0, 2.15, 4.55]],
           matPool,
           !isMobile,
         );

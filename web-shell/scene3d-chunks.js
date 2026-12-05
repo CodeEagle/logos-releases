@@ -374,7 +374,7 @@ export class ChunkedWorldStreamer {
     this.sharedBankGeo.rotateX(-Math.PI / 2);
     this.sharedTileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
     this.sharedTileGeo.rotateX(-Math.PI / 2);
-    this.maxResidentChunks = this.isMobile ? 8 : 12;
+    this.maxResidentChunks = this.isMobile ? 7 : 10;
     this.frameSeq = 0;
 
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
@@ -605,19 +605,6 @@ export class ChunkedWorldStreamer {
     group.add(gm);
     entry.grassMesh = gm;
 
-    if (this.fireflyKit) {
-      entry.fireflies = this.fireflyKit.createChunkSwarm(entry, this.isMobile ? 16 : 28);
-      group.add(entry.fireflies.points);
-    }
-
-    if (this.windowKit && entry.spec?.buildings) {
-      const batchedWin = this.windowKit.createForChunkBuildings(entry.spec.buildings);
-      if (batchedWin) {
-        group.add(batchedWin);
-        entry.warmWindows.push(batchedWin);
-      }
-    }
-
     if (this.shadowDiscMat && entry.spec) {
       const aoSpots = [];
       for (const [bPath, bx, bz, bScale] of entry.spec.buildings || []) {
@@ -746,7 +733,7 @@ export class ChunkedWorldStreamer {
         const proto = loadedMap.get(propGlb);
         if (!proto || transforms.length === 0) continue;
         const isBigTree = !this.isMobile && propGlb.includes("tree_");
-        const sway = /(?:tree_|bush_|flower_|flag_|waterplant)/.test(propGlb);
+        const sway = /(?:tree_|flag_)/.test(propGlb);
         if (sway) {
           addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree, true);
         } else {
@@ -881,6 +868,14 @@ export class ChunkedWorldStreamer {
     for (const entry of this.chunks.values()) {
       if (!entry.built) continue;
       if (entry.grassMesh) entry.grassMesh.visible = showGrass;
+
+      if (showWarmWindows && entry.warmWindows.length === 0 && this.windowKit && entry.spec?.buildings) {
+        const batchedWin = this.windowKit.createForChunkBuildings(entry.spec.buildings);
+        if (batchedWin) {
+          entry.group.add(batchedWin);
+          entry.warmWindows.push(batchedWin);
+        }
+      }
       for (const ww of entry.warmWindows) {
         ww.visible = showWarmWindows;
       }
@@ -904,6 +899,10 @@ export class ChunkedWorldStreamer {
         }
       }
 
+      if (showFireflies && entry.mounted && !entry.fireflies && this.fireflyKit) {
+        entry.fireflies = this.fireflyKit.createChunkSwarm(entry, this.isMobile ? 16 : 28);
+        entry.group.add(entry.fireflies.points);
+      }
       if (entry.fireflies) {
         entry.fireflies.points.visible = showFireflies && entry.mounted;
         entry.fireflies.chunkFadeUniform.value = entry.fade;

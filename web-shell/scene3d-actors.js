@@ -640,6 +640,7 @@ export function addInstancedProto(THREE, parentGroup, proto, transforms, matPool
     const im = new THREE.InstancedMesh(sub.geometry, sub.material, transforms.length);
     im.castShadow = castShadows;
     im.receiveShadow = castShadows;
+    im.userData = { ...im.userData, windSway: Boolean(windSway) };
     for (let i = 0; i < transforms.length; i += 1) {
       const [x, y, z, sx, yaw, sy, sz] = transforms[i];
       dummy.position.set(x, y, z);
