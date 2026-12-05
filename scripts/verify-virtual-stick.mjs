@@ -321,6 +321,7 @@ for (const sf of [
   "scene3d-townscape.js",
   "scene3d-chunks.js",
   "scene3d-lively.js",
+  "scene3d-edicts.js",
   "scene3d-parkour.js",
   "scene3d-weather.js",
 ]) {

@@ -4,6 +4,7 @@
 import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
 import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
+import { createLogosEdictVisuals } from "./scene3d-edicts.js";
 import { createLivelyTownDetails } from "./scene3d-lively.js";
 import {
   bakeSkyPmremEnvironment, createArenaRuneTexture, createCobblestoneTextures,
@@ -252,6 +253,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
+  const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, glowTex, walkableMeshes });
   const mysteryAltars = createParkourAndSecretChests({
     THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
   });
@@ -480,6 +482,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     matPool.uniforms.uMistRadius.value = isDio ? 96.0 : Math.max(58.0, (town.unloadRadius || 36.0) * 1.72);
 
     spiritOrbs.sync(town.spirits);
+    edictVisuals.sync(town);
     mysteryAltars.sync(town.mysteries);
 
     const activeNpcIds = new Set();
@@ -652,6 +655,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.11 : 0.08, isDuskMood);
 
       spiritOrbs.update(nowSec, rawDt);
+      edictVisuals.update(nowSec, townPlayerActor ? townPlayerActor.group.position : townPlayerTargetPos);
       mysteryAltars.update(nowSec, rawDt);
 
       if (walkTargetTimer > 0 && !visualProbeOverride) {
@@ -829,6 +833,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     walkTargetRing.visible = !clean;
     if (townPlayerActor) townPlayerActor.group.visible = !clean;
     spiritOrbs.setDiagnosticCleanMode(clean);
+    edictVisuals.setDiagnosticCleanMode(clean);
     for (const npc of townNpcActors.values()) {
       if (npc.tagSprite) npc.tagSprite.visible = !clean;
       if (npc.halo) npc.halo.visible = !clean;

@@ -279,7 +279,7 @@ export class StylizedMaterialPool {
             mat2 rotB = mat2(0.4266, 0.9044, -0.9044, 0.4266);
             vec4 detA = texture2D(uDetailMap, (rotA * triCoordBase) * 0.72);
             vec4 detB = texture2D(uDetailMap, (rotB * triCoordBase) * 0.27);
-            vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * 0.16;
+            vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * 0.05;
             normal = normalize(normal + vec3(microN.x, microN.y, 0.0));
             `,
           )
@@ -289,28 +289,24 @@ export class StylizedMaterialPool {
             vec2 grainCoord = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
             float grainA = texture2D(uDetailMap, grainCoord * 0.68).a;
             float grainB = texture2D(uDetailMap, grainCoord.yx * 0.23 + vec2(0.37, 0.19)).a;
-            float mineralGrain = mix(0.91, 1.09, grainA * 0.62 + grainB * 0.38);
+            float mineralGrain = mix(0.96, 1.04, grainA * 0.62 + grainB * 0.38);
             outgoingLight *= mineralGrain;
 
-            // 墙根青苔/泥土接触环境光遮蔽 (Contact AO) 与运河水线湿石毛细浸润裙边
+            // 方向 A 清透三渲二：自下而上柔和色温梯度 AO + 运河岸线微润过渡
             float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(vLogosWorldNormal.y));
-            float baseContactAo = mix(0.76, 1.0, smoothstep(0.0, 0.95, vLogosWorldPos.y));
-            outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.85);
-            if (vertFace > 0.25 && vLogosWorldPos.y >= -0.02 && vLogosWorldPos.y < 0.55) {
-              float mossMask = (1.0 - smoothstep(0.05, 0.52, vLogosWorldPos.y)) * smoothstep(0.42, 0.78, grainB);
-              outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.72, 0.88, 0.62), mossMask * 0.38);
-            }
-            float canalWetSkirt = (1.0 - smoothstep(4.05, 4.95, abs(vLogosWorldPos.z))) * (1.0 - smoothstep(-0.08, 0.34, vLogosWorldPos.y));
-            outgoingLight *= mix(1.0, 0.66, clamp(canalWetSkirt, 0.0, 1.0));
+            float baseContactAo = mix(0.82, 1.03, smoothstep(0.0, 2.2, vLogosWorldPos.y));
+            outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.80);
+            float canalWetSkirt = (1.0 - smoothstep(4.05, 4.85, abs(vLogosWorldPos.z))) * (1.0 - smoothstep(-0.08, 0.28, vLogosWorldPos.y));
+            outgoingLight *= mix(1.0, 0.76, clamp(canalWetSkirt, 0.0, 1.0));
 
             ${
               worldNormalMap
                 ? `
             vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
-            vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.42;
+            vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.28;
             vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
             float puddleMask = wnSample.a;
-            float mortarShade = mix(0.84, 1.04, smoothstep(0.22, 0.78, 1.0 - puddleMask));
+            float mortarShade = mix(0.88, 1.03, smoothstep(0.22, 0.78, 1.0 - puddleMask));
             outgoingLight *= mortarShade;
             `
                 : `
@@ -319,14 +315,14 @@ export class StylizedMaterialPool {
             `
             }
 
-            // 柔和自然水彩光影润色（彻底告别生硬卡通断层与塑料油光）
+            // 方向 A 清透赛璐珞二阶柔边明暗交界（暖奶油日光 × 清透冷紫蓝阴影）
             float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.06);
             float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
             float lightRatio = clamp(lumaOut / lumaBase, 0.0, 1.65);
-            float cloudDapple = sin(vLogosWorldPos.x * 0.11 + uTime * 0.22) * cos(vLogosWorldPos.z * 0.10 - uTime * 0.18) * 0.5 + 0.5;
-            lightRatio *= mix(0.93, 1.07, smoothstep(0.25, 0.78, cloudDapple));
-
-            vec3 warmCoolWash = mix(diffuseColor.rgb * uShadowTint * 0.92, diffuseColor.rgb * uSunTint * 1.06, smoothstep(0.16, 0.95, lightRatio));
+            float celRamp = mix(smoothstep(0.22, 0.88, lightRatio), smoothstep(0.35, 0.52, lightRatio), 0.62);
+            vec3 shadowCel = diffuseColor.rgb * uShadowTint * 1.02;
+            vec3 litCel = diffuseColor.rgb * uSunTint * 1.06;
+            vec3 warmCoolWash = mix(shadowCel, litCel, celRamp);
             vec3 viewDirW = normalize(cameraPosition - vLogosWorldPos);
             vec3 approxSunDir = normalize(vec3(-0.46, 0.64, 0.48));
             if (uFoliageSss > 0.01) {
