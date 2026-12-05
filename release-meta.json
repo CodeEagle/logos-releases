@@ -1,0 +1,13 @@
+{
+  "release_tag": "v1.0.87-e8dd0fc",
+  "release_url": "https://github.com/CodeEagle/logos-releases/releases/tag/v1.0.87-e8dd0fc",
+  "pages_url": "https://codeeagle.github.io/logos-releases/",
+  "source_sha": "e8dd0fc50f3e7f98643cfd497b6023a1d083648c",
+  "sdk_version": "0.1.44",
+  "open_sdk_ref": "sdk-v0.1.35",
+  "bytecode_abi": "quickjs-bytecode-v1:5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+  "scene3d_backend": "three@0.170.0-webgl2-pbr-agx + flutter-native-3d",
+  "models3d_glb_count": 96,
+  "safari_stack_budget_kb": 176,
+  "built_at": "2026-12-05T15:43:47.661Z"
+}
