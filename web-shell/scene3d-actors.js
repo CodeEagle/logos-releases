@@ -586,6 +586,7 @@ export function bakeAndGroupGeometries(THREE, proto, matPool, windSway = false) 
       : n.material;
     relMat.multiplyMatrices(invRoot, n.matrixWorld);
     if (Array.isArray(styledMat)) {
+      n.geometry.userData = { ...n.geometry.userData, sharedGeo: true };
       fallbackList.push({
         geometry: n.geometry,
         material: styledMat,
@@ -604,6 +605,7 @@ export function bakeAndGroupGeometries(THREE, proto, matPool, windSway = false) 
   for (const [material, geos] of buckets.entries()) {
     const mergedGeo = mergeNonIndexedGroup(THREE, geos);
     if (mergedGeo) {
+      mergedGeo.userData = { ...mergedGeo.userData, sharedGeo: true };
       groups.push({ geometry: mergedGeo, material, localMatrix: null, baked: true });
     }
   }

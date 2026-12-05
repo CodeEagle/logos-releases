@@ -8,8 +8,8 @@
  * 3. 保留同材质静态 `.glb` 预合并与 Layer-1 隐式代理柱拾取，视野扩容同时维持极低 Draw Calls。
  */
 
-import { OUTER_CHUNK_SPECS, addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
-import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
+import { OUTER_CHUNK_SPECS, createMergedStaticClone } from "./scene3d-actors.js";
+import { ChunkGlobalPropInstancer, buildMergedHemisphereBatch } from "./scene3d-batch.js";
 import { createStylizedWaterMesh } from "./scene3d-stylized.js";
 
 const CHUNK_SIZE = 24;
@@ -441,6 +441,11 @@ export class ChunkedWorldStreamer {
     this._initChunkDescriptors();
     this.globalGrassInst = this._buildGlobalGrassInst();
     this.globalAoInst = this._buildGlobalAoInst();
+    this.northBatchGroup = new THREE.Group();
+    this.southBatchGroup = new THREE.Group();
+    parentGroup.add(this.northBatchGroup, this.southBatchGroup);
+    this.propInstancer = new ChunkGlobalPropInstancer(THREE, parentGroup, matPool);
+    this._lastBatchSig = "";
   }
 
   _buildGlobalGrassInst() {
@@ -517,29 +522,13 @@ export class ChunkedWorldStreamer {
       for (let cx = GRID_MIN; cx <= GRID_MAX; cx += 1) {
         const key = `${cx},${cz}`;
         this.chunks.set(key, {
-          key,
-          cx,
-          cz,
-          minX: cx * CHUNK_SIZE,
-          minZ: cz * CHUNK_SIZE,
-          centerX: cx * CHUNK_SIZE + CHUNK_SIZE * 0.5,
-          centerZ: cz * CHUNK_SIZE + CHUNK_SIZE * 0.5,
+          key, cx, cz, minX: cx * CHUNK_SIZE, minZ: cz * CHUNK_SIZE,
+          centerX: cx * CHUNK_SIZE + CHUNK_SIZE * 0.5, centerZ: cz * CHUNK_SIZE + CHUNK_SIZE * 0.5,
           spec: CHUNK_LANDMARK_SPECS[key] || null,
-          targetActive: false,
-          mounted: false,
-          built: false,
-          queued: false,
-          glbPopulated: false,
-          glbLoading: false,
-          glbPromise: null,
-          fade: 0,
-          lastUsedFrame: 0,
-          group: null,
-          grassMesh: null,
-          fireflies: null,
-          warmWindows: [],
-          clickMeshes: [],
-          groundMeshes: [],
+          targetActive: false, mounted: false, built: false, queued: false,
+          glbPopulated: false, glbLoading: false, glbPromise: null, fade: 0, lastUsedFrame: 0,
+          group: null, fireflies: null, warmWindows: [], clickMeshes: [],
+          staticSourceGroup: null, swayItems: [],
         });
       }
     }
@@ -581,11 +570,11 @@ export class ChunkedWorldStreamer {
       }
     });
     entry.group = null;
-    entry.grassMesh = null;
     entry.fireflies = null;
     entry.warmWindows = [];
     entry.clickMeshes = [];
-    entry.groundMeshes = [];
+    entry.staticSourceGroup = null;
+    entry.swayItems = [];
     entry.built = false;
     entry.glbPopulated = false;
     entry.glbLoading = false;
@@ -699,7 +688,8 @@ export class ChunkedWorldStreamer {
       );
       if (!entry.group) return;
 
-      const staticBatchGroup = new this.THREE.Group();
+      const staticSourceGroup = new this.THREE.Group();
+      const swayItems = [];
       buildings.forEach(([glbPath, bx, bz, bScale, bYaw], bIdx) => {
         const proto = loadedMap.get(glbPath);
         if (!proto) return;
@@ -725,7 +715,7 @@ export class ChunkedWorldStreamer {
           inst.scale.setScalar(bScale);
           inst.position.set(bx, 0, bz);
           inst.rotation.y = bYaw || 0;
-          staticBatchGroup.add(inst);
+          staticSourceGroup.add(inst);
         }
         if (isPrimaryClickable) {
           const hitR = Math.max(2.2, bScale * 0.88);
@@ -747,7 +737,7 @@ export class ChunkedWorldStreamer {
         const isBigTree = !this.isMobile && propGlb.includes("tree_");
         const sway = /(?:tree_|flag_)/.test(propGlb);
         if (sway) {
-          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree, true);
+          swayItems.push({ glbPath: propGlb, proto, transforms, castShadow: isBigTree });
         } else {
           for (const [px, py, pz, psx, pyaw, psy, psz] of transforms) {
             const inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
@@ -757,16 +747,14 @@ export class ChunkedWorldStreamer {
             inst.position.set(px, py, pz);
             inst.scale.set(psx, psy ?? psx, psz ?? psx);
             inst.rotation.y = pyaw || 0;
-            staticBatchGroup.add(inst);
+            staticSourceGroup.add(inst);
           }
         }
       }
-      if (staticBatchGroup.children.length > 0) {
-        const { mergedMeshes } = mergeStaticSubtreeByMaterial(this.THREE, staticBatchGroup, { disposeMerged: false });
-        for (const mm of mergedMeshes) {
-          mm.userData = { ...mm.userData, mergedChunkBatch: true };
-        }
-        entry.group.add(staticBatchGroup);
+      entry.staticSourceGroup = staticSourceGroup.children.length > 0 ? staticSourceGroup : null;
+      entry.swayItems = swayItems;
+      if (entry.staticSourceGroup && entry.mounted && entry.fade < 0.99) {
+        entry.group.add(entry.staticSourceGroup);
       }
 
       entry.glbPopulated = true;
@@ -789,14 +777,7 @@ export class ChunkedWorldStreamer {
     entry.mounted = true;
     this.parentGroup.add(entry.group);
     for (const m of entry.clickMeshes) {
-      if (!this.clickableTargets.includes(m)) {
-        this.clickableTargets.push(m);
-      }
-    }
-    for (const gm of entry.groundMeshes) {
-      if (!this.walkableMeshes.includes(gm)) {
-        this.walkableMeshes.push(gm);
-      }
+      if (!this.clickableTargets.includes(m)) this.clickableTargets.push(m);
     }
   }
 
@@ -808,10 +789,40 @@ export class ChunkedWorldStreamer {
       const idx = this.clickableTargets.indexOf(m);
       if (idx >= 0) this.clickableTargets.splice(idx, 1);
     }
-    for (const gm of entry.groundMeshes) {
-      const idx = this.walkableMeshes.indexOf(gm);
-      if (idx >= 0) this.walkableMeshes.splice(idx, 1);
+  }
+
+  _syncHemisphereBatches() {
+    const northSources = [];
+    const southSources = [];
+    const swayItems = [];
+    const sigParts = [];
+
+    for (const entry of this.chunks.values()) {
+      if (!entry.mounted || !entry.glbPopulated) continue;
+      const settled = entry.fade >= 0.99;
+      sigParts.push(`${entry.key}:${settled ? 1 : 0}`);
+      if (entry.staticSourceGroup) {
+        if (settled) {
+          if (entry.staticSourceGroup.parent === entry.group) {
+            entry.group.remove(entry.staticSourceGroup);
+          }
+          if (entry.cz < 0) northSources.push(entry.staticSourceGroup);
+          else southSources.push(entry.staticSourceGroup);
+        } else if (entry.group && entry.staticSourceGroup.parent !== entry.group) {
+          entry.group.add(entry.staticSourceGroup);
+        }
+      }
+      for (let i = 0; i < entry.swayItems.length; i += 1) {
+        swayItems.push(entry.swayItems[i]);
+      }
     }
+
+    const sig = sigParts.join("|") || "empty";
+    if (sig === this._lastBatchSig) return;
+    this._lastBatchSig = sig;
+    buildMergedHemisphereBatch(this.THREE, northSources, this.northBatchGroup);
+    buildMergedHemisphereBatch(this.THREE, southSources, this.southBatchGroup);
+    this.propInstancer.sync(swayItems, sig);
   }
 
   async flushForPose(px, pz, radius = 36) {
@@ -843,6 +854,7 @@ export class ChunkedWorldStreamer {
     }
     await Promise.all(waits);
     this._evictLruChunks();
+    this._syncHemisphereBatches();
   }
 
   step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0, rainIntensity = 0, skyUniforms = null) {
@@ -923,6 +935,7 @@ export class ChunkedWorldStreamer {
     if ((this.frameSeq & 31) === 0) {
       this._evictLruChunks();
     }
+    this._syncHemisphereBatches();
   }
 
   countMountedChunks() {

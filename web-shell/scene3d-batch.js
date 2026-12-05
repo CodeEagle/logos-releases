@@ -10,6 +10,8 @@
  *    精确估算 `sceneRt`（含可选半精度浮点色板与 32-bit 深度贴图）及半分辨率 `aoBloomRtA`/`aoBloomRtB`/`bokehRt` 显存占用。
  */
 
+import { bakeAndGroupGeometries } from "./scene3d-actors.js";
+
 const fallbackMatIds = new WeakMap();
 let nextFallbackMatId = 1;
 
@@ -263,6 +265,196 @@ export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
 
   const savedDrawCalls = Math.max(0, removedCount - mergedMeshes.length);
   return { mergedMeshes, removedCount, savedDrawCalls };
+}
+
+export function buildMergedHemisphereBatch(THREE, sourceGroups, existingGroup = null) {
+  const group = existingGroup || new THREE.Group();
+  if (existingGroup) {
+    for (let i = existingGroup.children.length - 1; i >= 0; i -= 1) {
+      const child = existingGroup.children[i];
+      child.traverse?.((n) => {
+        if (n.geometry && !n.geometry.userData?.sharedGeo) {
+          n.geometry.dispose?.();
+        }
+      });
+      existingGroup.remove(child);
+    }
+  }
+  if (!Array.isArray(sourceGroups) || sourceGroups.length === 0) {
+    return group;
+  }
+
+  const buckets = new Map();
+  const walkSource = (node, isRoot) => {
+    if (shouldSkipSubtree(node, isRoot, null, null)) return;
+    if (isEligibleLeafMesh(node)) {
+      const castShadow = Boolean(node.castShadow);
+      const receiveShadow = Boolean(node.receiveShadow);
+      const mat = node.material;
+      const key = `${getMaterialKey(mat)}|${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { material: mat, castShadow, receiveShadow, meshes: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.meshes.push(node);
+    }
+    const children = node.children;
+    if (children && children.length > 0) {
+      for (let i = 0; i < children.length; i += 1) {
+        walkSource(children[i], false);
+      }
+    }
+  };
+
+  for (let s = 0; s < sourceGroups.length; s += 1) {
+    const src = sourceGroups[s];
+    if (!src) continue;
+    src.updateMatrixWorld(true);
+    walkSource(src, true);
+  }
+
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length === 1) {
+      const srcMesh = bucket.meshes[0];
+      const origGeo = srcMesh.geometry;
+      origGeo.userData = { ...origGeo.userData, sharedGeo: true };
+      const single = new THREE.Mesh(origGeo, bucket.material);
+      if (typeof srcMesh.matrixWorld?.decompose === "function") {
+        srcMesh.matrixWorld.decompose(single.position, single.quaternion, single.scale);
+      } else {
+        single.applyMatrix4?.(srcMesh.matrixWorld);
+      }
+      single.castShadow = bucket.castShadow;
+      single.receiveShadow = bucket.receiveShadow;
+      single.frustumCulled = true;
+      single.userData = { mergedChunkBatch: true };
+      group.add(single);
+      continue;
+    }
+
+    const preparedGeos = [];
+    let totalVerts = 0;
+    let hasColor = false;
+    let colorSize = 3;
+    for (let i = 0; i < bucket.meshes.length; i += 1) {
+      const mesh = bucket.meshes[i];
+      const g = prepareTransformedGeo(THREE, mesh.geometry, mesh.matrixWorld);
+      const colAttr = g.getAttribute("color");
+      if (colAttr) {
+        hasColor = true;
+        if (colAttr.itemSize === 4) colorSize = 4;
+      }
+      totalVerts += g.getAttribute("position").count;
+      preparedGeos.push(g);
+    }
+    if (totalVerts <= 0) {
+      for (const g of preparedGeos) g.dispose();
+      continue;
+    }
+
+    const mergedGeo = concatBucketGeometries(THREE, preparedGeos, totalVerts, hasColor, colorSize);
+    const mergedMesh = new THREE.Mesh(mergedGeo, bucket.material);
+    mergedMesh.name = "static_hemisphere_batch";
+    mergedMesh.castShadow = bucket.castShadow;
+    mergedMesh.receiveShadow = bucket.receiveShadow;
+    mergedMesh.frustumCulled = true;
+    mergedMesh.userData = { mergedChunkBatch: true };
+    group.add(mergedMesh);
+  }
+
+  return group;
+}
+
+export class ChunkGlobalPropInstancer {
+  constructor(THREE, parentGroup, matPool) {
+    this.THREE = THREE;
+    this.parentGroup = parentGroup;
+    this.matPool = matPool;
+    this.pools = new Map();
+    this._dummy = new THREE.Object3D();
+    this._combined = new THREE.Matrix4();
+    this._lastSignature = "";
+  }
+
+  sync(items, signature = "") {
+    if (signature && signature === this._lastSignature) return;
+    this._lastSignature = signature;
+
+    const grouped = new Map();
+    if (Array.isArray(items)) {
+      for (let i = 0; i < items.length; i += 1) {
+        const it = items[i];
+        if (!it || !it.proto || !Array.isArray(it.transforms) || it.transforms.length === 0) continue;
+        const castShadow = Boolean(it.castShadow);
+        const gKey = `${it.glbPath}|${castShadow ? 1 : 0}`;
+        let entry = grouped.get(gKey);
+        if (!entry) {
+          entry = { glbPath: it.glbPath, proto: it.proto, castShadow, transforms: [] };
+          grouped.set(gKey, entry);
+        }
+        for (let t = 0; t < it.transforms.length; t += 1) {
+          entry.transforms.push(it.transforms[t]);
+        }
+      }
+    }
+
+    const activePoolKeys = new Set();
+    const dummy = this._dummy;
+    const combined = this._combined;
+
+    for (const entry of grouped.values()) {
+      const subGroups = bakeAndGroupGeometries(this.THREE, entry.proto, this.matPool, true);
+      const count = entry.transforms.length;
+      for (let subIdx = 0; subIdx < subGroups.length; subIdx += 1) {
+        const sub = subGroups[subIdx];
+        const poolKey = `${entry.glbPath}|${subIdx}|${entry.castShadow ? 1 : 0}`;
+        activePoolKeys.add(poolKey);
+
+        let pool = this.pools.get(poolKey);
+        if (!pool || pool.capacity < count) {
+          if (pool) {
+            this.parentGroup.remove(pool.im);
+            pool.im.dispose?.();
+          }
+          const capacity = Math.max(count, pool ? pool.capacity * 2 : 8);
+          const im = new this.THREE.InstancedMesh(sub.geometry, sub.material, capacity);
+          im.castShadow = entry.castShadow;
+          im.receiveShadow = entry.castShadow;
+          im.userData = { windSway: true, keepUnmerged: true };
+          this.parentGroup.add(im);
+          pool = { im, capacity };
+          this.pools.set(poolKey, pool);
+        }
+
+        const im = pool.im;
+        for (let i = 0; i < count; i += 1) {
+          const [x, y, z, sx, yaw, sy, sz] = entry.transforms[i];
+          dummy.position.set(x, y, z);
+          dummy.rotation.set(0, yaw || 0, 0);
+          dummy.scale.set(sx, sy ?? sx, sz ?? sx);
+          dummy.updateMatrix();
+          if (!sub.baked && sub.localMatrix) {
+            combined.multiplyMatrices(dummy.matrix, sub.localMatrix);
+            im.setMatrixAt(i, combined);
+          } else {
+            im.setMatrixAt(i, dummy.matrix);
+          }
+        }
+        im.count = count;
+        im.visible = count > 0;
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere?.();
+      }
+    }
+
+    for (const [poolKey, pool] of this.pools.entries()) {
+      if (!activePoolKeys.has(poolKey)) {
+        pool.im.count = 0;
+        pool.im.visible = false;
+      }
+    }
+  }
 }
 
 export function estimatePostProcessVramMB(internalW, internalH, isHalfFloat = true, hasDepthTex = true) {

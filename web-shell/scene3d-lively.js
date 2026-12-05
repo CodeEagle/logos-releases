@@ -617,22 +617,33 @@ export function createLivelyTownDetails({
       banner_crimson: bannerCrimsonG,
       banner_azure: bannerAzureG,
     };
+    const staticEaveGroup = new THREE.Group();
+    root.add(staticEaveGroup);
     for (const ent of eaveEntries) {
+      const anchor = new THREE.Group();
+      anchor.position.copy(ent.group.position);
+      anchor.rotation.copy(ent.group.rotation);
+      anchor.scale.copy(ent.group.scale);
+      let hasProps = false;
       const gAsset = glbMap[ent.glb];
       if (gAsset?.scene) {
-        const prop = createMergedStaticClone(THREE, gAsset.scene, matPool, { castShadow: !isMobile });
+        const prop = createMergedStaticClone(THREE, gAsset.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         prop.scale.setScalar(ent.glb === "tent" ? 0.62 : ent.glb === "table_study" ? 0.68 : 0.88);
         prop.position.set(0.92, 0.14, -0.32);
-        ent.group.add(prop);
+        anchor.add(prop);
+        hasProps = true;
       }
       const exAsset = glbMap[ent.extraGlb];
       if (exAsset?.scene) {
-        const extra = createMergedStaticClone(THREE, exAsset.scene, matPool, { castShadow: false });
+        const extra = createMergedStaticClone(THREE, exAsset.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
         extra.scale.setScalar(ent.extraGlb === "tent" ? 0.56 : 0.84);
         extra.position.set(-1.05, 0.14, 0.46);
-        ent.group.add(extra);
+        anchor.add(extra);
+        hasProps = true;
       }
+      if (hasProps) staticEaveGroup.add(anchor);
     }
+    mergeStaticSubtreeByMaterial(THREE, staticEaveGroup, { exclude: clickableTargets, disposeMerged: false });
   })();
 
   return {

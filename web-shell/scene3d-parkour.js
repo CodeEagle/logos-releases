@@ -455,19 +455,22 @@ export function createParkourAndSecretChests({
       loadGlbCached("world/crate_open.glb"),
       loadGlbCached("world/barrel.glb"),
     ]);
+    const staticAsyncGroup = new THREE.Group();
+    root.add(staticAsyncGroup);
     if (barrelG?.scene) {
       for (const bm of fishBucketMounts) {
-        const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false });
+        const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
         bucket.scale.setScalar(0.46);
         bucket.position.set(bm.x, 0.22, bm.z);
-        bm.group.add(bucket);
+        staticAsyncGroup.add(bucket);
       }
     }
     if (chestG?.scene) {
       for (const entry of chestsById.values()) {
-        const clone = createMergedStaticClone(THREE, chestG.scene, matPool, { castShadow: !isMobile });
+        const clone = createMergedStaticClone(THREE, chestG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         clone.scale.setScalar(0.96);
         clone.position.y = 0.12;
+        clone.userData = { dynamicNode: true };
         entry.fallbackChest.visible = false;
         entry.chestMesh = clone;
         entry.group.add(clone);
@@ -475,17 +478,24 @@ export function createParkourAndSecretChests({
     }
     for (const st of glbMountTargets) {
       if (st.visual === "crate" && crateG?.scene) {
-        const prop = createMergedStaticClone(THREE, crateG.scene, matPool, { castShadow: false });
+        const anchor = new THREE.Group();
+        anchor.position.copy(st.group.position);
+        const prop = createMergedStaticClone(THREE, crateG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
         prop.scale.setScalar(0.68);
         prop.position.set(0.45, st.topY, -0.45);
-        st.group.add(prop);
+        anchor.add(prop);
+        staticAsyncGroup.add(anchor);
       } else if (st.visual === "barrel_stack" && barrelG?.scene) {
-        const prop = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false });
+        const anchor = new THREE.Group();
+        anchor.position.copy(st.group.position);
+        const prop = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
         prop.scale.setScalar(0.66);
         prop.position.set(-0.42, st.topY, 0.38);
-        st.group.add(prop);
+        anchor.add(prop);
+        staticAsyncGroup.add(anchor);
       }
     }
+    mergeStaticSubtreeByMaterial(THREE, staticAsyncGroup, { exclude: clickableTargets, disposeMerged: false });
   })();
 
   return {
