@@ -124,12 +124,27 @@ export function createVirtualStickController(stageWrap) {
       }
       @media (max-width: 640px) {
         #virtual-stick-root {
-          left: 14px;
-          bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+          left: 10px;
+          bottom: calc(106px + env(safe-area-inset-bottom, 0px));
+          gap: 6px;
         }
         #vstick-pad {
-          width: 90px;
-          height: 90px;
+          width: 78px;
+          height: 78px;
+        }
+        #vstick-knob {
+          width: 34px;
+          height: 34px;
+          margin-left: -17px;
+          margin-top: -17px;
+        }
+        .vstick-btn-col {
+          gap: 6px;
+        }
+        #vstick-sprint, #vstick-jump {
+          width: 38px;
+          height: 38px;
+          font-size: 11px;
         }
       }
     </style>
@@ -160,19 +175,20 @@ export function createVirtualStickController(stageWrap) {
 
   function updateKnobFromClient(clientX, clientY) {
     const rect = pad.getBoundingClientRect();
+    const maxR = Math.max(24, Math.min(MAX_RADIUS, pad.clientWidth * 0.34));
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(MAX_RADIUS, dist);
+    const clamped = Math.min(maxR, dist);
     const ux = dist > 0.001 ? dx / dist : 0;
     const uy = dist > 0.001 ? dy / dist : 0;
     const kx = ux * clamped;
     const ky = uy * clamped;
     knob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
-    stickX = Math.max(-1, Math.min(1, kx / MAX_RADIUS));
-    stickZ = Math.max(-1, Math.min(1, ky / MAX_RADIUS));
+    stickX = Math.max(-1, Math.min(1, kx / maxR));
+    stickZ = Math.max(-1, Math.min(1, ky / maxR));
   }
 
   function resetStick() {

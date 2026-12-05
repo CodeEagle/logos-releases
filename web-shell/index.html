@@ -218,7 +218,7 @@
       const RAW_REV = "__LOGOS_REV__";
       const IS_STAMPED = !RAW_REV.includes("LOGOS_REV");
       const REV = encodeURIComponent(IS_STAMPED ? RAW_REV : String(Date.now()));
-      const CACHE_MODE = IS_STAMPED ? "force-cache" : "no-store";
+      const CACHE_MODE = IS_STAMPED ? "default" : "no-store";
 
       const stageWrap = document.getElementById("stage-wrap");
       const scene3dCanvas = document.getElementById("scene3d");
@@ -708,13 +708,16 @@
             tickHz: Number(config.tickHz || 60),
             hostAbi: Number(config.bindingGeneration || config.metadata?.bindingGeneration || 12),
           };
+          delete config.qjbcUrl;
+          delete config.pakUrl;
+          config.enginePath = wasmUrl;
 
           setBootProgress(90, "正在点亮手绘星盘 HUD");
           const runtime = new PocketWebRuntime({
             canvas,
             engineUrl: wasmUrl,
             gameInput: false,
-            cache: CACHE_MODE,
+            cache: "no-store",
             config,
             onError: (err) => console.error("[Logos PocketWebRuntime]", err),
           });

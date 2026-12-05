@@ -290,6 +290,54 @@ def build_diorama_sheet(out_dir: Path, summary: dict) -> Path:
     return out_sheet
 
 
+def build_mobile_hud_sheet(out_dir: Path, g9_summary: dict) -> Path:
+    tile_w, tile_h = 360, 780
+    pad = 18
+    banner_h = 68
+    sheet_w = pad + 2 * (tile_w + pad)
+    sheet_h = banner_h + pad + tile_h + 28 + pad
+    sheet = Image.new("RGB", (sheet_w, sheet_h), (14, 18, 25))
+    draw = ImageDraw.Draw(sheet)
+
+    draw.rectangle([(0, 0), (sheet_w, banner_h)], fill=(24, 32, 46))
+    status_tag = "PASS" if g9_summary["passed"] else "FAIL"
+    status_col = (110, 231, 183) if g9_summary["passed"] else (252, 165, 165)
+    draw.text(
+        (pad, 12),
+        f"G9 Mobile 390x844 DPR=3 & Cache-Busting Acceptance [{status_tag}]",
+        fill=status_col,
+    )
+    draw.text(
+        (pad, 36),
+        (
+            f"unver={g9_summary['unversioned_total']} | qjbc={g9_summary['mobile_qjbc']} | "
+            f"transp={g9_summary['pocket_transparent_ratio']} | cTransp={g9_summary['center_window_transparent_ratio']} | "
+            f"stickOv={g9_summary['stick_hud_overlap_ratio']} | edgeClip={g9_summary['top_band_edge_clip_ratio']} | "
+            f"3dLuma={g9_summary['center_3d_luma']}"
+        ),
+        fill=(226, 232, 240),
+    )
+
+    m_boot = out_dir / "08_mobile_390x844_boot.png"
+    m_ingame = out_dir / "09_mobile_390x844_ingame_hud.png"
+    for c_idx, (p, cap) in enumerate(
+        [
+            (m_boot, "08 Mobile 390x844 Splash & Language Select"),
+            (m_ingame, "09 Mobile 390x844 In-Game HUD + 3D Punch-Through + VStick"),
+        ]
+    ):
+        x0 = pad + c_idx * (tile_w + pad)
+        y0 = banner_h + pad
+        draw.text((x0, y0), cap, fill=(226, 232, 240))
+        if p.exists():
+            im = Image.open(p).convert("RGB").resize((tile_w, tile_h), Image.Resampling.BICUBIC)
+            sheet.paste(im, (x0, y0 + 22))
+
+    out_sheet = out_dir / "logos_mobile_hud_sheet.png"
+    sheet.save(out_sheet, format="PNG", optimize=True)
+    return out_sheet
+
+
 def _pick_metric(*candidates, default=None):
     for val in candidates:
         if val is not None:
@@ -513,6 +561,68 @@ def main() -> int:
     if overall_dist > 24.0:
         failures.append(f"G8_overall_18zone_rgb_dist_exceeded: {overall_dist} > 24.0")
 
+    # Gate 9: Cache-Busting Network Audit + Mobile 390x844 In-Game HUD & 3D Punch-Through
+    g9_failures_before = len(failures)
+    net_audit = telemetry.get("networkAudit") or {}
+    unversioned_total = 0
+    for env_name in ("desktop", "mobile"):
+        audit = net_audit.get(env_name)
+        if not isinstance(audit, dict):
+            failures.append(f"G9_missing_network_audit: {env_name}")
+            continue
+        unver = audit.get("unversionedCoreRequests") or []
+        unversioned_total += len(unver)
+        if len(unver) > 0:
+            failures.append(f"G9_{env_name}_unversioned_core_requests: {unver}")
+        if audit.get("qjbcRequestCount") != 1:
+            failures.append(f"G9_{env_name}_qjbc_request_count: {audit.get('qjbcRequestCount')} != 1")
+        if audit.get("pakRequestCount") != 1:
+            failures.append(f"G9_{env_name}_pak_request_count: {audit.get('pakRequestCount')} != 1")
+
+    mobile_hud = telemetry.get("mobileHud") or {}
+    if not mobile_hud.get("enteredGameplay"):
+        failures.append("G9_mobile_failed_to_enter_gameplay")
+    transp_ratio = float(mobile_hud.get("pocketTransparentRatio", 0.0))
+    center_transp = float(mobile_hud.get("centerWindowTransparentRatio", 0.0))
+    stick_overlap = float(mobile_hud.get("stickHudOverlapRatio", 1.0))
+    edge_clip = float(mobile_hud.get("topBandEdgeClipRatio", 1.0))
+    if transp_ratio < 0.45:
+        failures.append(f"G9_mobile_pocket_not_transparent: {transp_ratio} < 0.45")
+    if center_transp < 0.70:
+        failures.append(f"G9_mobile_center_window_occluded: {center_transp} < 0.70")
+    if stick_overlap > 0.04:
+        failures.append(f"G9_mobile_vstick_hud_overlap: {stick_overlap} > 0.04")
+    if edge_clip > 0.05:
+        failures.append(f"G9_mobile_top_hud_edge_clip: {edge_clip} > 0.05")
+
+    m_boot_path = out_dir / "08_mobile_390x844_boot.png"
+    m_ingame_path = out_dir / "09_mobile_390x844_ingame_hud.png"
+    center_3d_stats = {"luma": 0.0, "std_luma": 0.0}
+    if not m_boot_path.exists():
+        failures.append("G9_missing_mobile_boot_frame")
+    if not m_ingame_path.exists():
+        failures.append("G9_missing_mobile_ingame_frame")
+    else:
+        center_3d_stats = crop_stats(Image.open(m_ingame_path).convert("RGB"), [0.15, 0.28, 0.85, 0.62])
+        if center_3d_stats["luma"] < 35.0 or center_3d_stats["std_luma"] < 8.0:
+            failures.append(
+                f"G9_mobile_center_3d_blank_or_dark: luma={center_3d_stats['luma']}, std={center_3d_stats['std_luma']}"
+            )
+
+    mobile_sheet_path = build_mobile_hud_sheet(
+        out_dir,
+        {
+            "passed": len(failures) == g9_failures_before,
+            "unversioned_total": unversioned_total,
+            "mobile_qjbc": (net_audit.get("mobile") or {}).get("qjbcRequestCount"),
+            "pocket_transparent_ratio": transp_ratio,
+            "center_window_transparent_ratio": center_transp,
+            "stick_hud_overlap_ratio": stick_overlap,
+            "top_band_edge_clip_ratio": edge_clip,
+            "center_3d_luma": center_3d_stats["luma"],
+        },
+    )
+
     sheet_path = build_comparison_sheet(
         out_dir,
         [
@@ -563,6 +673,9 @@ def main() -> int:
         "perf_probe": perf_tel,
         "comparison_sheet": sheet_path.name,
         "diorama_sheet": diorama_sheet_path.name if diorama_sheet_path else None,
+        "mobile_hud_sheet": mobile_sheet_path.name,
+        "network_audit": net_audit,
+        "mobile_hud": {**mobile_hud, "center_3d_stats": center_3d_stats},
         "views": views_report,
         "diorama_views": diorama_report,
         "failures": failures,

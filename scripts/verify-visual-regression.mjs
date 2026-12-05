@@ -39,7 +39,39 @@ await new Promise((r) => setTimeout(r, 650));
 const profile = JSON.parse(readFileSync(profilePath, "utf8"));
 const { chromium } = await import("playwright");
 
+function attachNetworkAudit(page) {
+  const requests = [];
+  const unversionedCoreRequests = [];
+  let qjbcRequestCount = 0;
+  let pakRequestCount = 0;
+  let wasmRequestCount = 0;
+  const corePattern = /\/(app\.qjbc|app\.pak|pocketjs\.wasm|pocket\.config\.json)(\?|$)/;
+  page.on("request", (req) => {
+    const url = req.url();
+    const m = url.match(corePattern);
+    if (!m) return;
+    requests.push(url);
+    const file = m[1];
+    if (file === "app.qjbc") qjbcRequestCount += 1;
+    else if (file === "app.pak") pakRequestCount += 1;
+    else if (file === "pocketjs.wasm") wasmRequestCount += 1;
+    if (!/[?&]v=[^&]+/.test(url)) {
+      unversionedCoreRequests.push(url);
+    }
+  });
+  return {
+    getSummary: () => ({
+      requests,
+      unversionedCoreRequests,
+      qjbcRequestCount,
+      pakRequestCount,
+      wasmRequestCount,
+    }),
+  };
+}
+
 const pageErrors = [];
+const mobilePageErrors = [];
 let browser = null;
 
 try {
@@ -65,6 +97,7 @@ try {
       if (!txt.includes("favicon")) pageErrors.push(txt);
     }
   });
+  const desktopAudit = attachNetworkAudit(page);
 
   const navStart = Date.now();
   await page.goto(`http://localhost:${port}/index.html?visualProbe=1`, {
@@ -213,6 +246,160 @@ try {
     geometries: (postMem.geometries ?? 0) - (preMem.geometries ?? 0),
     textures: (postMem.textures ?? 0) - (preMem.textures ?? 0),
   };
+  await context.close();
+
+  // G9: 手机竖屏 (390×844, DPR=3, Touch) 真实点击进游戏 + 透明抠像 + 摇杆防遮挡 + 网络无重复无缓存投毒校验
+  const mobileContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    userAgent:
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+  });
+  const mobilePage = await mobileContext.newPage();
+  mobilePage.on("pageerror", (err) => mobilePageErrors.push(String(err?.message || err)));
+  mobilePage.on("console", (msg) => {
+    if (msg.type() === "error") {
+      const txt = msg.text();
+      if (!txt.includes("favicon")) mobilePageErrors.push(txt);
+    }
+  });
+  const mobileAudit = attachNetworkAudit(mobilePage);
+
+  await mobilePage.goto(`http://localhost:${port}/index.html?visualProbe=1`, {
+    waitUntil: "domcontentloaded",
+    timeout: 45000,
+  });
+  await mobilePage.waitForFunction(
+    () => {
+      const ov = document.getElementById("boot-overlay");
+      return Boolean(ov && ov.classList.contains("hidden") && window.__logosVisualProbe?.isReady?.());
+    },
+    undefined,
+    { timeout: 45000 },
+  );
+  await mobilePage.waitForTimeout(400);
+  await mobilePage.screenshot({ path: join(outDir, "08_mobile_390x844_boot.png") });
+
+  const startBtnPt = await mobilePage.evaluate(() => {
+    const p = document.getElementById("pocket");
+    const ctx2d = p?.getContext?.("2d");
+    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 195, y: 535 };
+    const rect = p.getBoundingClientRect();
+    const x0 = Math.floor(p.width * 0.3);
+    const x1 = Math.floor(p.width * 0.7);
+    const y0 = Math.floor(p.height * 0.45);
+    const y1 = Math.floor(p.height * 0.8);
+    const rw = x1 - x0;
+    const rh = y1 - y0;
+    const data = ctx2d.getImageData(x0, y0, rw, rh).data;
+    let sx = 0;
+    let sy = 0;
+    let cnt = 0;
+    for (let yy = 0; yy < rh; yy += 3) {
+      for (let xx = 0; xx < rw; xx += 3) {
+        const idx = (yy * rw + xx) * 4;
+        if (data[idx + 3] > 200 && data[idx] > 110 && data[idx + 1] < 55 && data[idx + 2] < 45) {
+          sx += x0 + xx;
+          sy += y0 + yy;
+          cnt += 1;
+        }
+      }
+    }
+    if (cnt < 20) return { x: 195, y: 535 };
+    return {
+      x: rect.left + ((sx / cnt) / p.width) * rect.width,
+      y: rect.top + ((sy / cnt) / p.height) * rect.height,
+    };
+  });
+
+  await mobilePage.mouse.click(startBtnPt.x, startBtnPt.y);
+  await mobilePage.waitForFunction(
+    () => Boolean(document.getElementById("virtual-stick-root")?.classList.contains("visible")),
+    undefined,
+    { timeout: 15000 },
+  );
+  await mobilePage.waitForTimeout(600);
+  await mobilePage.screenshot({ path: join(outDir, "09_mobile_390x844_ingame_hud.png") });
+
+  const mobileHudMetrics = await mobilePage.evaluate(() => {
+    const p = document.getElementById("pocket");
+    const stick = document.getElementById("virtual-stick-root");
+    const ctx2d = p?.getContext?.("2d");
+    const stickRect = stick?.getBoundingClientRect?.()?.toJSON?.() || null;
+    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) {
+      return {
+        enteredGameplay: Boolean(stick?.classList.contains("visible")),
+        pocketTransparentRatio: 0,
+        centerWindowTransparentRatio: 0,
+        stickRect,
+        stickHudOverlapRatio: 1,
+        topBandEdgeClipRatio: 1,
+      };
+    }
+    const w = p.width;
+    const h = p.height;
+    const pRect = p.getBoundingClientRect();
+    const img = ctx2d.getImageData(0, 0, w, h).data;
+
+    let transp = 0;
+    let totalGrid = 0;
+    for (let gy = 0; gy < 120; gy += 1) {
+      const yy = Math.min(h - 1, Math.floor(((gy + 0.5) / 120) * h));
+      for (let gx = 0; gx < 60; gx += 1) {
+        const xx = Math.min(w - 1, Math.floor(((gx + 0.5) / 60) * w));
+        totalGrid += 1;
+        if (img[(yy * w + xx) * 4 + 3] === 0) transp += 1;
+      }
+    }
+
+    let cTransp = 0;
+    let cTotal = 0;
+    for (let gy = 0; gy < 50; gy += 1) {
+      const yy = Math.min(h - 1, Math.floor((0.28 + ((gy + 0.5) / 50) * 0.34) * h));
+      for (let gx = 0; gx < 50; gx += 1) {
+        const xx = Math.min(w - 1, Math.floor((0.15 + ((gx + 0.5) / 50) * 0.7) * w));
+        cTotal += 1;
+        if (img[(yy * w + xx) * 4 + 3] === 0) cTransp += 1;
+      }
+    }
+
+    let overlapOpaque = 0;
+    let overlapTotal = 0;
+    if (stickRect && pRect.width > 0 && pRect.height > 0) {
+      const sx0 = Math.max(0, Math.floor(((stickRect.left - pRect.left) / pRect.width) * w));
+      const sx1 = Math.min(w, Math.ceil(((stickRect.right - pRect.left) / pRect.width) * w));
+      const sy0 = Math.max(0, Math.floor(((stickRect.top - pRect.top) / pRect.height) * h));
+      const sy1 = Math.min(h, Math.ceil(((stickRect.bottom - pRect.top) / pRect.height) * h));
+      for (let yy = sy0; yy < sy1; yy += 2) {
+        for (let xx = sx0; xx < sx1; xx += 2) {
+          overlapTotal += 1;
+          if (img[(yy * w + xx) * 4 + 3] > 180) overlapOpaque += 1;
+        }
+      }
+    }
+
+    let edgeOpaque = 0;
+    let edgeTotal = 0;
+    const topMaxY = Math.floor(h * 0.24);
+    for (let yy = 0; yy < topMaxY; yy += 2) {
+      for (const xx of [1, w - 2]) {
+        edgeTotal += 1;
+        if (img[(yy * w + xx) * 4 + 3] > 180) edgeOpaque += 1;
+      }
+    }
+
+    return {
+      enteredGameplay: Boolean(stick?.classList.contains("visible")),
+      pocketTransparentRatio: Number((transp / Math.max(1, totalGrid)).toFixed(4)),
+      centerWindowTransparentRatio: Number((cTransp / Math.max(1, cTotal)).toFixed(4)),
+      stickRect,
+      stickHudOverlapRatio: overlapTotal > 0 ? Number((overlapOpaque / overlapTotal).toFixed(4)) : 1,
+      topBandEdgeClipRatio: edgeTotal > 0 ? Number((edgeOpaque / edgeTotal).toFixed(4)) : 1,
+    };
+  });
+  await mobileContext.close();
 
   const telemetryPayload = {
     capturedAt: new Date().toISOString(),
@@ -223,15 +410,25 @@ try {
     memoryLeakDelta,
     perfProbe: perfProbeTelemetry,
     views: viewTelemetry,
+    networkAudit: {
+      desktop: desktopAudit.getSummary(),
+      mobile: mobileAudit.getSummary(),
+    },
+    mobileHud: {
+      ...mobileHudMetrics,
+      bootFile: "08_mobile_390x844_boot.png",
+      ingameFile: "09_mobile_390x844_ingame_hud.png",
+      pageErrors: mobilePageErrors,
+    },
   };
   writeFileSync(join(outDir, "probe_telemetry.json"), JSON.stringify(telemetryPayload, null, 2));
   const totalFrames = 2 + plates.length + dioramaPlates.length;
   console.log(
-    `[visual-regression] Captured ${totalFrames} WebGL2 frames via direct framebuffer readback (wallBootMs=${wallBootMs}ms)`,
+    `[visual-regression] Captured ${totalFrames} desktop frames + 2 mobile 390x844 HUD frames (wallBootMs=${wallBootMs}ms)`,
   );
 
-  if (pageErrors.length > 0) {
-    console.error("[visual-regression] Uncaught page/console errors:", pageErrors);
+  if (pageErrors.length > 0 || mobilePageErrors.length > 0) {
+    console.error("[visual-regression] Uncaught page/console errors:", { pageErrors, mobilePageErrors });
     process.exit(1);
   }
 } finally {

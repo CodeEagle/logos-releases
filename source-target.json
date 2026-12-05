@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "d4795c5fca44832958568f586f009cfb36d3afc1",
-  "note": "Route B Photorealistic PBR Overhaul: CC0 Poly Haven photogrammetry scans + 512px PBR textures + Blender-sculpted hero GLBs + volumetric FBM sky & organic canal caustics",
-  "updated_at": "2026-12-06T00:30:00.000Z"
+  "source_sha": "a44f0c9e398baa41a4af9972614cd17da44a3ba1",
+  "note": "Route B Photorealistic PBR Overhaul + Safari cache-busting fix & responsive 390x844 mobile portrait HUD + G9 visual gate",
+  "updated_at": "2026-12-06T07:32:00.000Z"
 }
