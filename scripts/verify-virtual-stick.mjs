@@ -313,6 +313,8 @@ for (const sf of [
   "logos-audio.js",
   "scene3d-engine.js",
   "scene3d-post.js",
+  "scene3d-diorama-post.js",
+  "scene3d-batch.js",
   "scene3d-combat-stage.js",
   "scene3d-actors.js",
   "scene3d-materials.js",

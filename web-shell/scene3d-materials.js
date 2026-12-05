@@ -231,11 +231,11 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   const pavingCanvas = document.createElement("canvas");
   pavingCanvas.width = pavingCanvas.height = S;
   const pctx = pavingCanvas.getContext("2d");
-  pctx.fillStyle = "#565d42";
+  pctx.fillStyle = "#484f36";
   pctx.fillRect(0, 0, S, S);
 
   for (let m = 0; m < 80; m += 1) {
-    pctx.fillStyle = m % 2 === 0 ? "rgba(74, 92, 52, 0.36)" : "rgba(68, 60, 48, 0.34)";
+    pctx.fillStyle = m % 2 === 0 ? "rgba(64, 82, 44, 0.40)" : "rgba(58, 50, 40, 0.38)";
     pctx.beginPath();
     pctx.arc(rnd() * S, rnd() * S, 8 + rnd() * 18, 0, Math.PI * 2);
     pctx.fill();
@@ -260,19 +260,21 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
       const w = pCellW - 6.5 + (rnd() - 0.5) * 3.5;
       const h = pCellH - 6.5 + (rnd() - 0.5) * 3.0;
       const baseRgb = stonePalette[Math.floor(rnd() * stonePalette.length)];
-      const jitter = Math.floor((rnd() - 0.5) * 14);
-      const rr = Math.max(120, Math.min(224, baseRgb[0] + jitter));
-      const gg = Math.max(112, Math.min(214, baseRgb[1] + jitter));
-      const bb = Math.max(96, Math.min(188, baseRgb[2] + jitter));
+      const jitter = Math.floor((rnd() - 0.5) * 18);
+      const rr = Math.max(120, Math.min(226, baseRgb[0] + jitter));
+      const gg = Math.max(112, Math.min(216, baseRgb[1] + jitter));
+      const bb = Math.max(96, Math.min(190, baseRgb[2] + jitter));
       for (const ox of [0, S, -S]) {
         for (const oy of [0, S, -S]) {
           if (x + ox + w < 0 || x + ox > S || y + oy + h < 0 || y + oy > S) continue;
-          pctx.fillStyle = "rgba(44, 42, 32, 0.46)";
-          roundRectFill(pctx, x + ox + 3.5, y + oy + 4.0, w, h, 7);
+          pctx.fillStyle = "rgba(34, 32, 24, 0.58)";
+          roundRectFill(pctx, x + ox + 3.5, y + oy + 4.2, w, h, 7);
           pctx.fillStyle = `rgb(${rr}, ${gg}, ${bb})`;
           roundRectFill(pctx, x + ox + 2.5, y + oy + 2.5, w, h, 7);
-          pctx.fillStyle = "rgba(124, 114, 94, 0.18)";
-          roundRectFill(pctx, x + ox + 6, y + oy + 6, w * 0.55, h * 0.48, 5);
+          pctx.fillStyle = "rgba(232, 222, 198, 0.22)";
+          pctx.fillRect(x + ox + 5.5, y + oy + 3.5, Math.max(4, w - 6), 2);
+          pctx.fillStyle = "rgba(112, 102, 82, 0.22)";
+          roundRectFill(pctx, x + ox + 6, y + oy + 7, w * 0.55, h * 0.46, 5);
         }
       }
     }
@@ -309,7 +311,7 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
       const smoothBevel = bevel * bevel * (3 - 2 * bevel);
       const cellHash = Math.sin((cIdx * 19.7 + rIdx * 47.3) * 1.3) * 0.5 + 0.5;
       const chisel =
-        Math.sin(u * TAU * 14 + cellHash * 4.0) * Math.cos(v * TAU * 14 - cellHash * 3.0) * 0.038;
+        Math.sin(u * TAU * 14 + cellHash * 4.0) * Math.cos(v * TAU * 14 - cellHash * 3.0) * 0.048;
       return 0.1 + smoothBevel * (0.8 + cellHash * 0.08) + chisel * smoothBevel;
     },
     (u, v, h) => {
@@ -317,7 +319,7 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
       const seamWet = 1.0 - Math.min(1, Math.max(0, (h - 0.14) / 0.52));
       return Math.min(1, Math.max(0.1, seamWet * 0.75 + puddleWave * 0.3));
     },
-    2.35,
+    2.65,
     anisotropy,
   );
 
@@ -353,7 +355,7 @@ export function bakeSkyPmremEnvironment(
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileCubemapShader?.();
     const envScene = new THREE.Scene();
-    const domeGeo = new THREE.SphereGeometry(24, 18, 12);
+    const domeGeo = new THREE.SphereGeometry(24, 24, 16);
     const domeMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -381,16 +383,24 @@ export function bakeSkyPmremEnvironment(
           float y = clamp(d.y, -1.0, 1.0);
           vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.42, y));
           sky = mix(sky, uZenith, smoothstep(0.38, 0.94, y));
-          float sunLobe = pow(max(dot(d, normalize(vec3(-0.46, 0.62, 0.48))), 0.0), 10.0);
-          sky += vec3(1.0, 0.92, 0.74) * sunLobe * 0.45;
-          vec3 col = y >= 0.0 ? sky : mix(uHorizon * 0.72, uGround, smoothstep(0.0, 0.58, -y));
+          vec3 sunDir = normalize(vec3(-0.46, 0.62, 0.48));
+          float sunDot = max(dot(d, sunDir), 0.0);
+          float sunBroad = pow(sunDot, 7.0);
+          float sunDisk = smoothstep(0.968, 0.996, sunDot) + pow(sunDot, 72.0) * 0.90;
+          float oppScatter = pow(max(dot(d, normalize(vec3(0.46, 0.36, -0.48))), 0.0), 3.0);
+          sky += vec3(1.0, 0.92, 0.72) * sunBroad * 0.36;
+          sky += vec3(1.0, 0.96, 0.86) * sunDisk * 2.25;
+          sky += uMid * oppScatter * 0.22;
+          float bounceBand = pow(clamp(1.0 + y, 0.0, 1.0), 2.4);
+          vec3 groundBounce = mix(uHorizon * 0.68, uGround, smoothstep(0.0, 0.60, -y)) + vec3(0.86, 0.74, 0.54) * bounceBand * 0.24;
+          vec3 col = y >= 0.0 ? sky : groundBounce;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     const domeMesh = new THREE.Mesh(domeGeo, domeMat);
     envScene.add(domeMesh);
-    const target = pmrem.fromScene(envScene, 0.04);
+    const target = pmrem.fromScene(envScene, 0.03);
     domeGeo.dispose();
     domeMat.dispose();
     pmrem.dispose();
@@ -472,12 +482,13 @@ let lastOpticsSig = "";
 export function updateOpticsDomOverlay(els, optics, layout) {
   if (!els?.root) return;
   const eco = optics?.perfTier === "eco";
-  const allowTiltBlur = !eco && optics?.artStyle === "miniature_pbr";
-  const ap = allowTiltBlur ? optics?.aperture || "f11" : "f11";
+  const gpuTiltShift = !eco && optics?.gpuTiltShiftActive !== false;
+  const allowCssTiltBlur = !eco && !gpuTiltShift && optics?.artStyle === "miniature_pbr";
+  const ap = allowCssTiltBlur ? optics?.aperture || "f11" : "f11";
   const loupe = !eco && Boolean(optics?.loupeActive);
   const lx = Math.round((optics?.loupeNormalizedX ?? 0.72) * 100);
   const ly = Math.round((optics?.loupeNormalizedY ?? 0.38) * 100);
-  const sig = `${layout}|${ap}|${loupe ? 1 : 0}|${lx}|${ly}`;
+  const sig = `${layout}|${gpuTiltShift ? 1 : 0}|${ap}|${loupe ? 1 : 0}|${lx}|${ly}`;
   if (sig === lastOpticsSig) return;
   lastOpticsSig = sig;
 

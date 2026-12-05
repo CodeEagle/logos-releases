@@ -92,16 +92,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
   sunLight.position.set(-14, 24, 15);
   sunLight.castShadow = !isMobile;
-  const shadowRes = isSoftwareGl ? 1024 : 2048;
+  const shadowRes = isSoftwareGl ? 1024 : (isMobile ? 1024 : 1536);
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 90;
-  sunLight.shadow.camera.left = -25;
-  sunLight.shadow.camera.right = 25;
-  sunLight.shadow.camera.top = 25;
-  sunLight.shadow.camera.bottom = -25;
+  sunLight.shadow.camera.left = -22;
+  sunLight.shadow.camera.right = 22;
+  sunLight.shadow.camera.top = 22;
+  sunLight.shadow.camera.bottom = -22;
   sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.038;
+  sunLight.shadow.normalBias = 0.032;
   scene.add(sunLight);
 
   const townGroup = new THREE.Group();
@@ -156,13 +156,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const playerFlowHalo = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.68, 28),
-    new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-    }),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending }),
   );
   playerFlowHalo.rotation.x = -Math.PI / 2;
   playerFlowHalo.position.set(0, 0.06, 9.5);
@@ -170,13 +164,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const walkTargetRing = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.56, 32),
-    new THREE.MeshBasicMaterial({
-      color: 0x34d399,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-    }),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }),
   );
   walkTargetRing.rotation.x = -Math.PI / 2;
   townGroup.add(walkTargetRing);
@@ -186,13 +174,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const guideTrailDots = Array.from({ length: 11 }, () => {
     const dot = new THREE.Mesh(
       guideDotGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0xfde047,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-      }),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0, blending: THREE.AdditiveBlending }),
     );
     dot.rotation.x = -Math.PI / 2;
     dot.visible = false;
@@ -710,9 +692,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         }
         playerFlowHalo.rotation.z = nowSec * 1.2;
 
-        sunLight.target.position.set(townPlayerTargetPos.x, 0, townPlayerTargetPos.z);
+        const sx = Math.round(townPlayerTargetPos.x * 4) / 4;
+        const sz = Math.round(townPlayerTargetPos.z * 4) / 4;
+        sunLight.target.position.set(sx, 0, sz);
         sunLight.target.updateMatrixWorld();
-        sunLight.position.set(townPlayerTargetPos.x - 13, 24, townPlayerTargetPos.z + 14);
+        sunLight.position.set(sx - 13, 24, sz + 14);
 
         const px = townPlayerTargetPos.x;
         const pz = townPlayerTargetPos.z;
@@ -725,6 +709,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
         updateGuideTrailDots(guideTrailDots, latestSnapshot, px, pz, nowSec);
         const t = latestSnapshot?.town;
+        const targetFov =
+          latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso"
+            ? 27.0
+            : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
+        if (Math.abs(camera.fov - targetFov) > 0.05) {
+          camera.fov += (targetFov - camera.fov) * 0.14;
+          camera.updateProjectionMatrix();
+        }
+        const fovDistComp = Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
 
         if (latestSnapshot?.stageMode === "diorama") {
           const orbit = now * 0.00014 + 0.38;
@@ -733,7 +726,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           smoothCamPos.lerp(tmpCamGoal, 0.06);
           smoothCamLook.lerp(tmpLookGoal, 0.08);
         } else if (t) {
-          const dist = t.cameraDistance || 7.5;
+          const dist = (t.cameraDistance || 7.5) * fovDistComp;
           const pitch = t.cameraPitch || 0.34;
           const yaw = t.cameraYaw || 0;
           const horiz = Math.cos(pitch) * dist;
@@ -753,6 +746,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       }
     }
 
+    const ap = optics?.aperture || "f4.0";
+    const isDioOptic =
+      latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso" || currentArtStyle === "miniature_pbr";
+    const tiltShiftStrength = typeof visualProbeOverride?.tiltShiftStrength === "number"
+      ? visualProbeOverride.tiltShiftStrength
+      : ap === "f1.8" ? (isDioOptic ? 0.95 : 0.85) : ap === "f4.0" ? (isDioOptic ? 0.68 : 0.42) : 0.0;
+    const activeLookTarget = visualProbeOverride ? tmpLookGoal.set(...visualProbeOverride.lookAt) : smoothCamLook;
+    const focusDepth = typeof visualProbeOverride?.focusDepth === "number"
+      ? visualProbeOverride.focusDepth
+      : camera.position.distanceTo(activeLookTarget);
     const nightOrRainBoost =
       atmosphereBlender.windowGlow * 0.14 + atmosphereBlender.rainIntensity * 0.06 + (isCombat ? 0.05 : 0);
     postProcessor.render(scene, camera, {
@@ -761,6 +764,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       threshold: atmosphereBlender.windowGlow > 0.3 ? 0.88 : 0.94,
       exposure: 1.04,
       vignette: isCombat ? 0.14 : 0.08,
+      tiltShiftStrength,
+      focusDepth,
+      tiltBand: ap === "f1.8" ? 0.25 : 0.31,
+      aoStrength: currentArtStyle === "miniature_pbr" ? 0.68 : 0.58,
+      sharpness: currentArtStyle === "miniature_pbr" ? 0.46 : 0.42,
     });
     measuredDrawCalls = renderer.info.render.calls;
     if (!firstFrameRendered) {
@@ -825,26 +833,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   rafId = requestAnimationFrame(animate);
 
   window.__logosVisualProbe = createVisualProbeApi({
-    canvas,
-    renderer,
-    chunkStreamer,
-    glbPromiseCache,
-    livelyDetails,
-    atmosphereBlender,
-    applyAtmosphereAndStyle,
-    resize,
-    renderFrameNow,
-    playerFlowHalo,
-    walkTargetRing,
-    spiritOrbs,
-    edictVisuals,
-    townNpcActors,
+    canvas, renderer, chunkStreamer, glbPromiseCache, livelyDetails, atmosphereBlender,
+    applyAtmosphereAndStyle, resize, renderFrameNow, playerFlowHalo, walkTargetRing,
+    spiritOrbs, edictVisuals, townNpcActors,
     getTownPlayerActor: () => townPlayerActor,
     getCoreReady: () => coreHeroReady,
     getFirstFrameRendered: () => firstFrameRendered,
     getLoadedGlbCount: () => loadedGlbCount,
     getMeasuredDrawCalls: () => measuredDrawCalls,
     getMeasuredFps: () => measuredFps,
+    getPostStats: () => postProcessor.getStats?.(),
     setPauseAutoLoop: (v) => { pauseAutoLoop = v; },
     setQualityHigh: () => { qualityMode = "high"; adaptiveEco = false; },
     setVisualProbeOverride: (v) => { visualProbeOverride = v; },
@@ -904,8 +902,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         if (snapshot?.optics) {
           applyAtmosphereAndStyle(snapshot.optics);
           const eff = resolveEffectiveTier(snapshot.optics.perfTier);
+          const ap = snapshot.optics.aperture || "f4.0";
           const safeOptics =
-            eff !== "high" ? { ...snapshot.optics, perfTier: "eco", aperture: "f11" } : snapshot.optics;
+            eff !== "high"
+              ? { ...snapshot.optics, perfTier: "eco", aperture: "f11", gpuTiltShiftActive: false }
+              : { ...snapshot.optics, gpuTiltShiftActive: ap !== "f11" };
           updateOpticsDomOverlay(opticsEls, safeOptics, snapshot.layout);
         }
         if (snapshot?.town) syncTownActors(snapshot.town);

@@ -9,6 +9,7 @@
  */
 
 import { addInstancedProto } from "./scene3d-actors.js";
+import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { buildRealisticUrbanQuarter } from "./scene3d-lively.js";
 import { buildHorizonVistaAndTerraces } from "./scene3d-parkour.js";
 
@@ -280,6 +281,7 @@ export function createTownscapeInfrastructure({
     );
     fountainRingMesh.rotation.x = -Math.PI / 2;
     fountainRingMesh.position.set(-5.2, 0.535, 18.4);
+    fountainRingMesh.userData = { dynamicNode: true };
     root.add(fountainRingMesh);
 
     const sprayCount = 24;
@@ -418,13 +420,19 @@ export function createTownscapeInfrastructure({
     railInst.instanceMatrix.needsUpdate = true;
     root.add(railInst);
 
+    const pierDeckGeo = new THREE.BoxGeometry(3.2, 0.2, 2.6);
+    const pilingGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.95, 7);
+    const boatHullGeo = new THREE.BoxGeometry(2.85, 0.3, 1.05);
+    const boatProwGeo = new THREE.ConeGeometry(0.52, 0.82, 4);
+    const boatOarGeo = new THREE.BoxGeometry(2.15, 0.06, 0.12);
+    const boatCanopyGeo = new THREE.CylinderGeometry(0.52, 0.52, 1.45, 8, 1, false, 0, Math.PI);
+    const boatLanternGeo = new THREE.SphereGeometry(0.14, 6, 6);
     for (const [pierX, boatX, boatZ, canopyMat, phase] of [
       [39.5, 42.2, 2.25, awningAmberMat, 0.4],
       [-14.6, -11.8, 2.35, crimsonMat, 2.3],
     ]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 2.6), woodMaterial);
+      const pier = new THREE.Mesh(pierDeckGeo, woodMaterial);
       pier.position.set(pierX, 0.14, 3.35);
-      const pilingGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.95, 7);
       for (const [pxOff, pzOff] of [[-1.35, -1.05], [1.35, -1.05], [-1.35, 1.05], [1.35, 1.05]]) {
         const piling = new THREE.Mesh(pilingGeo, woodMaterial);
         piling.position.set(pierX + pxOff, -0.04, 3.35 + pzOff);
@@ -434,26 +442,24 @@ export function createTownscapeInfrastructure({
 
       const boat = new THREE.Group();
       boat.position.set(boatX, -0.14, boatZ);
-      boat.add(new THREE.Mesh(new THREE.BoxGeometry(2.85, 0.3, 1.05), woodMaterial));
-      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.82, 4), woodMaterial);
+      boat.userData = { dynamicNode: true };
+      boat.add(new THREE.Mesh(boatHullGeo, woodMaterial));
+      const prow = new THREE.Mesh(boatProwGeo, woodMaterial);
       prow.rotation.z = -Math.PI / 2;
       prow.rotation.y = Math.PI / 4;
       prow.position.set(1.72, 0.04, 0);
       const stern = prow.clone();
       stern.rotation.z = Math.PI / 2;
       stern.position.set(-1.72, 0.04, 0);
-      const oar = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.06, 0.12), woodMaterial);
+      const oar = new THREE.Mesh(boatOarGeo, woodMaterial);
       oar.position.set(-0.15, 0.22, 0.48);
       oar.rotation.y = 0.18;
       boat.add(prow, stern, oar);
-      const canopy = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.52, 0.52, 1.45, 8, 1, false, 0, Math.PI),
-        canopyMat,
-      );
+      const canopy = new THREE.Mesh(boatCanopyGeo, canopyMat);
       canopy.rotation.z = Math.PI / 2;
       canopy.position.set(-0.1, 0.24, 0);
       boat.add(canopy);
-      const boatLantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 6), nightLampBulbMat);
+      const boatLantern = new THREE.Mesh(boatLanternGeo, nightLampBulbMat);
       boatLantern.position.set(1.45, 0.4, 0);
       boat.add(boatLantern);
       root.add(boat);
@@ -464,17 +470,20 @@ export function createTownscapeInfrastructure({
   function buildFourRealmLandmarksAndSmoke() {
     const torii = new THREE.Group();
     torii.position.set(28.0, 0, -12.6);
+    const toriiPlinthGeo = new THREE.CylinderGeometry(0.32, 0.38, 0.48, 8);
+    const toriiColGeo = new THREE.CylinderGeometry(0.2, 0.24, 3.85, 8);
+    const toriiTipGeo = new THREE.BoxGeometry(0.65, 0.24, 0.38);
     for (const px of [-1.65, 1.65]) {
-      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.48, 8), slateRoofMat);
+      const plinth = new THREE.Mesh(toriiPlinthGeo, slateRoofMat);
       plinth.position.set(px, 0.24, 0);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.85, 8), crimsonMat);
+      const col = new THREE.Mesh(toriiColGeo, crimsonMat);
       col.position.set(px, 1.92, 0);
       torii.add(plinth, col);
     }
     const kasagi = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.26, 0.38), slateRoofMat);
     kasagi.position.set(0, 3.92, 0);
     for (const side of [-1, 1]) {
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.24, 0.38), slateRoofMat);
+      const tip = new THREE.Mesh(toriiTipGeo, slateRoofMat);
       tip.position.set(side * 2.52, 4.02, 0);
       tip.rotation.z = side * 0.26;
       torii.add(tip);
@@ -514,12 +523,15 @@ export function createTownscapeInfrastructure({
     const yueArch = new THREE.Group();
     yueArch.position.set(18.6, 0, 20.25);
     yueArch.rotation.y = Math.PI / 2;
+    const yueDrumGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.45, 8);
+    const yueColGeo = new THREE.BoxGeometry(0.3, 3.75, 0.3);
+    const yueLanternGeo = new THREE.SphereGeometry(0.22, 8, 8);
     for (const px of [-1.75, 1.75]) {
-      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.45, 8), stoneMaterial);
+      const drum = new THREE.Mesh(yueDrumGeo, stoneMaterial);
       drum.position.set(px, 0.22, 0);
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.75, 0.3), crimsonMat);
+      const p = new THREE.Mesh(yueColGeo, crimsonMat);
       p.position.set(px, 1.88, 0);
-      const hangLantern = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), crimsonMat);
+      const hangLantern = new THREE.Mesh(yueLanternGeo, crimsonMat);
       hangLantern.position.set(px * 0.82, 2.75, 0.26);
       yueArch.add(drum, p, hangLantern);
     }
@@ -534,10 +546,12 @@ export function createTownscapeInfrastructure({
 
     const shenGate = new THREE.Group();
     shenGate.position.set(26.8, 0, -35.8);
+    const shenBaseGeo = new THREE.BoxGeometry(0.48, 0.42, 0.48);
+    const shenColGeo = new THREE.CylinderGeometry(0.2, 0.22, 3.8, 8);
     for (const px of [-1.6, 1.6]) {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.48), stoneMaterial);
+      const base = new THREE.Mesh(shenBaseGeo, stoneMaterial);
       base.position.set(px, 0.21, 0);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 3.8, 8), woodMaterial);
+      const col = new THREE.Mesh(shenColGeo, woodMaterial);
       col.position.set(px, 1.9, 0);
       shenGate.add(base, col);
     }
@@ -577,6 +591,7 @@ export function createTownscapeInfrastructure({
     forge.add(chimney);
     const coals = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.2, 0.84), forgeCoalMat);
     coals.position.set(0.26, 1.04, 0.14);
+    coals.userData = { dynamicNode: true };
     forge.add(coals);
     root.add(forge);
 
@@ -789,6 +804,7 @@ export function createTownscapeInfrastructure({
   buildRealisticUrbanQuarter({
     THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile,
   });
+  mergeStaticSubtreeByMaterial(THREE, root);
   buildSculptedGlbTownscape();
 
   return {

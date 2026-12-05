@@ -44,5 +44,28 @@
         "mossy_flagstone_floor": { "box": [0.24, 0.76, 0.76, 0.96], "target_rgb": [96, 92, 76] }
       }
     }
+  ],
+  "diorama_tiltshift_plates": [
+    {
+      "id": "diorama_canal_f18",
+      "title": "运河拱桥长焦 f/1.8 移轴微缩景观实拍",
+      "outputFile": "05_diorama_canal_tiltshift.png",
+      "camera": { "eye": [-18.5, 9.8, 18.2], "lookAt": [-1.2, 1.4, 0.5], "fov": 27 },
+      "optics": { "aperture": "f1.8", "artStyle": "watercolor", "hour": 15.5, "weather": "clear", "uTime": 12.0 }
+    },
+    {
+      "id": "diorama_canal_f11_ref",
+      "title": "运河拱桥同构图 f/11 全焦平直对照参考",
+      "outputFile": "06_diorama_canal_flat_f11.png",
+      "camera": { "eye": [-18.5, 9.8, 18.2], "lookAt": [-1.2, 1.4, 0.5], "fov": 27 },
+      "optics": { "aperture": "f11", "artStyle": "watercolor", "hour": 15.5, "weather": "clear", "uTime": 12.0 }
+    },
+    {
+      "id": "diorama_plaza_f40",
+      "title": "八角广场与北岸王城 f/4.0 晴昼微缩沙盘",
+      "outputFile": "07_diorama_plaza_tiltshift.png",
+      "camera": { "eye": [0.8, 12.6, 36.5], "lookAt": [0.0, 1.8, 8.0], "fov": 28 },
+      "optics": { "aperture": "f4.0", "artStyle": "miniature_pbr", "hour": 15.5, "weather": "clear", "uTime": 9.0 }
+    }
   ]
 }

@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 """
-言灵大陆 · Nano Banana 2 主视觉 1:1 光学、构图、零杂线、去塑料化与真 3D 视差阻断式门禁
+言灵大陆 · 超写实微缩景观 1:1 光学、移轴景深、合批预算与 8 重定量阻断式门禁
 (`scripts/visual_gate_metrics.py`)
 
-执行 6 重定量门禁并生成 3×3 高清对半切分验收大图 (`logos_visual_regression_sheet.png`) + `visual_regression_report.json`：
-1. `boot_and_perf`：并发首屏唤醒耗时、已加载 GLB 模型数、3D 三角面规模与合批 Draw Calls；
-2. `zero_screen_lines`：扫描全屏行/列高频亮白与漆黑接缝突变脉冲，根除 24m 区块黑线、Z-fighting 条纹与裂纹描边；
-3. `anti_plastic_optics`：验证岩石/青石表面高频微凹凸标准差 (`micro_std`) 与自然矿物/草木饱和度分布，拒绝塑料荧光；
-4. `canal_water_optics`：验证运河翡翠青绿水体色相优势与 Voronoi 焦散/水底鹅卵石亮度层次；
-5. `true_3d_parallax`：验证主视角 `+30°` 镜头旋转真实三维视差像素位移（拒绝 2D 背景贴图假 3D）；
-6. `nano_banana2_parity`：核验三大主视角 18 个语义分区与 Nano Banana 2 原稿光度剖面的明暗层级与色度对齐度。
+执行 Gates G1–G8 定量门禁并生成双验收对比大图：
+- `logos_visual_regression_sheet.png`: 三大主视觉 1:1 50/50 对半切分大图 + 首屏 HUD + +30° 视差帧
+- `logos_diorama_tiltshift_sheet.png`: 移轴微缩 (`f1.8`) vs 全焦平直 (`f11`) 50/50 对照 + `miniature_pbr` (`f4.0`) + 定量指标横幅
+- `visual_regression_report.json`: 全量 G1–G8 定量门禁报告
 """
 
 from __future__ import annotations
@@ -19,7 +16,7 @@ import json
 import math
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 
 def crop_stats(img: Image.Image, box_norm: list[float]) -> dict:
@@ -39,7 +36,6 @@ def crop_stats(img: Image.Image, box_norm: list[float]) -> dict:
     var_luma = sum((l - mean_luma) ** 2 for l in lumas) / n
     std_luma = math.sqrt(var_luma)
 
-    # 局部相邻像素高频微纹理梯度
     sw, sh = sub.size
     grad_acc = 0.0
     grad_cnt = 0
@@ -61,6 +57,52 @@ def crop_stats(img: Image.Image, box_norm: list[float]) -> dict:
     }
 
 
+def band_sharpness(img: Image.Image, y0_norm: float, y1_norm: float) -> dict:
+    w, h = img.size
+    y0 = max(0, min(h - 4, int(round(y0_norm * h))))
+    y1 = max(y0 + 4, min(h, int(round(y1_norm * h))))
+    sub = img.crop((0, y0, w, y1)).convert("RGB")
+    sw, sh = sub.size
+    px = list(sub.getdata())
+    lumas = [0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2] for p in px]
+
+    grad_acc = 0.0
+    lap_acc = 0.0
+    cnt = 0
+    for yy in range(1, sh - 1, 2):
+        row_off = yy * sw
+        for xx in range(1, sw - 1, 2):
+            c = lumas[row_off + xx]
+            cl = lumas[row_off + xx - 1]
+            cr = lumas[row_off + xx + 1]
+            cu = lumas[row_off - sw + xx]
+            cd = lumas[row_off + sw + xx]
+            grad_acc += 0.5 * (abs(cr - c) + abs(cd - c))
+            lap_acc += abs(4.0 * c - cl - cr - cu - cd)
+            cnt += 1
+
+    return {
+        "micro_grad": round(grad_acc / max(1, cnt), 3),
+        "laplacian": round(lap_acc / max(1, cnt), 3),
+    }
+
+
+def band_mad(img_a: Image.Image, img_b: Image.Image, y0_norm: float, y1_norm: float) -> float:
+    w, h = img_a.size
+    y0 = max(0, min(h - 2, int(round(y0_norm * h))))
+    y1 = max(y0 + 2, min(h, int(round(y1_norm * h))))
+    crop_a = img_a.crop((0, y0, w, y1)).convert("RGB")
+    crop_b = img_b.crop((0, y0, w, y1)).convert("RGB")
+    if crop_b.size != crop_a.size:
+        crop_b = crop_b.resize(crop_a.size, Image.Resampling.BILINEAR)
+    diff = ImageChops.difference(crop_a, crop_b)
+    hist = diff.histogram()
+    # histogram has 256 bins per channel (R, G, B -> 768 entries)
+    total_px = max(1, crop_a.size[0] * crop_a.size[1] * 3)
+    weighted = sum((idx % 256) * count for idx, count in enumerate(hist))
+    return round(weighted / total_px, 3)
+
+
 def scan_seam_lines_and_chroma(img: Image.Image) -> dict:
     small = img.convert("RGB").resize((344, 192), Image.Resampling.BILINEAR)
     w, h = small.size
@@ -77,7 +119,6 @@ def scan_seam_lines_and_chroma(img: Image.Image) -> dict:
         if v < 0.035:
             dark_crack_cnt += 1
 
-    # 检测下半屏地面/建筑区域是否存在贯穿整行或整列的接缝尖峰线
     y_start = int(h * 0.36)
     row_means = []
     for y in range(y_start, h):
@@ -122,7 +163,7 @@ def rgb_distance(a: list[float], b: list[float]) -> float:
     return round(math.sqrt(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2) / 3.0), 2)
 
 
-def build_comparison_sheet(out_dir: Path, mockup_dir: Path, pairs: list[tuple[str, Path, Path]]) -> Path:
+def build_comparison_sheet(out_dir: Path, pairs: list[tuple[str, Path, Path]]) -> Path:
     tile_w, tile_h = 440, 246
     pad = 16
     header_h = 44
@@ -135,7 +176,7 @@ def build_comparison_sheet(out_dir: Path, mockup_dir: Path, pairs: list[tuple[st
 
     draw.text(
         (pad, 14),
-        "Logos: Wayfarer V6.2 — Nano Banana 2 Master Target vs Live WebGL2 3D Render vs 50/50 Split Parity",
+        "Logos: Wayfarer — Master Target vs Live WebGL2 3D Render (f/11) vs 50/50 Split Parity",
         fill=(254, 243, 199),
     )
 
@@ -161,7 +202,6 @@ def build_comparison_sheet(out_dir: Path, mockup_dir: Path, pairs: list[tuple[st
             draw.text((x0, y0), caption, fill=(226, 232, 240))
             sheet.paste(sub_img, (x0, y0 + 22))
 
-    # 底部行：首屏实机 HUD 帧 + +30° 环绕视差帧
     bot_y = header_h + pad + len(pairs) * (tile_h + 28 + pad)
     hud_p = out_dir / "00_boot_gameplay_hud.png"
     yaw_p = out_dir / "04_canal_parallax_yaw30.png"
@@ -181,6 +221,80 @@ def build_comparison_sheet(out_dir: Path, mockup_dir: Path, pairs: list[tuple[st
     out_sheet = out_dir / "logos_visual_regression_sheet.png"
     sheet.save(out_sheet, format="PNG", optimize=True)
     return out_sheet
+
+
+def build_diorama_sheet(out_dir: Path, summary: dict) -> Path:
+    tile_w, tile_h = 640, 358
+    pad = 18
+    banner_h = 74
+    sheet_w = pad + 2 * (tile_w + pad)
+    sheet_h = banner_h + pad + 2 * (tile_h + 28 + pad)
+    sheet = Image.new("RGB", (sheet_w, sheet_h), (14, 18, 25))
+    draw = ImageDraw.Draw(sheet)
+
+    draw.rectangle([(0, 0), (sheet_w, banner_h)], fill=(24, 32, 46))
+    status_tag = "PASS" if summary["status"] == "passed" else "FAIL"
+    status_col = (110, 231, 183) if summary["status"] == "passed" else (252, 165, 165)
+    draw.text(
+        (pad, 12),
+        f"Logos: Wayfarer — Hyper-Real Diorama Tilt-Shift & EASU+RCAS+ContactAO Acceptance [{status_tag}]",
+        fill=status_col,
+    )
+    draw.text(
+        (pad, 34),
+        (
+            f"G1-G3: drawCalls={summary['draw_calls']}/185 | geos={summary['geometries']}/180 | "
+            f"tex={summary['textures']}/48 | rtVRAM={summary['est_rt_vram_mb']}MB/28 | boot={summary['wall_boot_ms']}ms"
+        ),
+        fill=(226, 232, 240),
+    )
+    draw.text(
+        (pad, 52),
+        (
+            f"G4-G8: focalGrad={summary['focal_micro_grad']}(>=5.0) | focal/edge={summary['focal_to_edge_ratio']}x(>=1.65) | "
+            f"tiltEdgeMAD={summary['tilt_edge_mad']}(>=3.8) | centerDiff={summary['center_focal_diff']} | "
+            f"yaw30MAD={summary['parallax_yaw30_mad']} | 18z_dRGB={summary['overall_18zone_rgb_dist']}(<=24)"
+        ),
+        fill=(253, 230, 138),
+    )
+
+    p_f18 = out_dir / "05_diorama_canal_tiltshift.png"
+    p_f11 = out_dir / "06_diorama_canal_flat_f11.png"
+    p_plaza = out_dir / "07_diorama_plaza_tiltshift.png"
+
+    im_f18 = Image.open(p_f18).convert("RGB").resize((tile_w, tile_h), Image.Resampling.BICUBIC)
+    im_f11 = Image.open(p_f11).convert("RGB").resize((tile_w, tile_h), Image.Resampling.BICUBIC)
+    im_plaza = Image.open(p_plaza).convert("RGB").resize((tile_w, tile_h), Image.Resampling.BICUBIC)
+
+    split = Image.new("RGB", (tile_w, tile_h))
+    half = tile_w // 2
+    split.paste(im_f18.crop((0, 0, half, tile_h)), (0, 0))
+    split.paste(im_f11.crop((half, 0, tile_w, tile_h)), (half, 0))
+    sdraw = ImageDraw.Draw(split)
+    sdraw.line([(half, 0), (half, tile_h)], fill=(250, 204, 21), width=3)
+
+    panels = [
+        (0, 0, im_f18, "05 Canal Diorama [f/1.8 Tilt-Shift + Contact AO + RCAS]"),
+        (0, 1, im_f11, "06 Canal Flat Reference [f/11 Full-Focus Baseline]"),
+        (1, 0, split, "50/50 Split: f/1.8 Tilt-Shift (Left) vs f/11 Flat Sharp Ref (Right)"),
+        (1, 1, im_plaza, "07 Plaza & Citadel Diorama [f/4.0 miniature_pbr Sunny Preset]"),
+    ]
+    for r_idx, c_idx, tile_img, caption in panels:
+        x0 = pad + c_idx * (tile_w + pad)
+        y0 = banner_h + pad + r_idx * (tile_h + 28 + pad)
+        draw.text((x0, y0), caption, fill=(226, 232, 240))
+        sheet.paste(tile_img, (x0, y0 + 22))
+
+    out_sheet = out_dir / "logos_diorama_tiltshift_sheet.png"
+    sheet.save(out_sheet, format="PNG", optimize=True)
+    return out_sheet
+
+
+def _pick_metric(*candidates, default=None):
+    for val in candidates:
+        if val is not None:
+            return val
+    return default
 
 
 def main() -> int:
@@ -204,42 +318,70 @@ def main() -> int:
     failures: list[str] = []
     views_report: dict = {}
 
-    # Gate 1: Fast Boot & Geometry / Draw-Call Health
-    wall_boot_ms = telemetry.get("wallBootMs", 99999)
-    v1_meta = telemetry.get("views", {}).get("view_01_canal_hearth", {})
-    loaded_glbs = v1_meta.get("loadedGlbCount", 0)
-    triangles = v1_meta.get("triangles", 0)
-    draw_calls = v1_meta.get("drawCalls", 9999)
+    views_tel = telemetry.get("views", {})
+    perf_tel = telemetry.get("perfProbe", {})
+    boot_mem = telemetry.get("bootMetrics", {}).get("memory", {})
+    v1_meta = views_tel.get("view_01_canal_hearth", {})
+    d5_meta = views_tel.get("diorama_canal_f18", {})
+    perf_v1 = perf_tel.get("view_01_canal_hearth", {})
+    perf_d5 = perf_tel.get("diorama_canal_f18", {})
 
-    if wall_boot_ms > 22000:
-        failures.append(f"boot_too_slow: wallBootMs={wall_boot_ms}ms > 22000ms")
+    # Gate 1: Batching, Draw Calls, Geometry & Texture Pool Budget
+    loaded_glbs = _pick_metric(v1_meta.get("loadedGlbCount"), default=0)
+    triangles = _pick_metric(v1_meta.get("triangles"), perf_v1.get("triangles"), default=0)
+    draw_calls = _pick_metric(v1_meta.get("drawCalls"), perf_v1.get("drawCalls"), default=9999)
+    geometries = _pick_metric(v1_meta.get("geometries"), perf_v1.get("geometries"), boot_mem.get("geometries"), default=9999)
+    textures = _pick_metric(v1_meta.get("textures"), perf_v1.get("textures"), boot_mem.get("textures"), default=9999)
+
     if loaded_glbs < 18:
-        failures.append(f"insufficient_glbs: loadedGlbCount={loaded_glbs} < 18")
+        failures.append(f"G1_insufficient_glbs: loadedGlbCount={loaded_glbs} < 18")
     if triangles < 12000:
-        failures.append(f"scene_too_sparse: triangles={triangles} < 12000")
-    if draw_calls > 460:
-        failures.append(f"excessive_draw_calls: drawCalls={draw_calls} > 460")
+        failures.append(f"G1_scene_too_sparse: triangles={triangles} < 12000")
+    if draw_calls > 185:
+        failures.append(f"G1_excessive_draw_calls: drawCalls={draw_calls} > 185")
+    if geometries > 180:
+        failures.append(f"G1_excessive_geometries: geometries={geometries} > 180")
+    if textures > 48:
+        failures.append(f"G1_excessive_textures: textures={textures} > 48")
 
+    # Gate 2: Low-Memory FBO Budget & Zero Render-Loop Leak
+    post_candidates = [
+        v1_meta.get("postStats") or {},
+        d5_meta.get("postStats") or {},
+        perf_v1,
+        perf_d5,
+    ]
+    rt_vrams = [c.get("estRtVramMB") for c in post_candidates if isinstance(c.get("estRtVramMB"), (int, float))]
+    est_rt_vram_mb = round(max(rt_vrams), 2) if rt_vrams else 999.0
+    if est_rt_vram_mb > 28.0:
+        failures.append(f"G2_rt_vram_exceeded: est_rt_vram_mb={est_rt_vram_mb} > 28.0")
+
+    cycle_delta = perf_d5.get("cycleMemDelta") or {}
+    if cycle_delta and (abs(cycle_delta.get("geometries", 0)) > 0 or abs(cycle_delta.get("textures", 0)) > 0):
+        failures.append(f"G2_render_cycle_leak: cycleMemDelta={cycle_delta}")
+
+    # Gate 3: Cold Boot Wall-Clock Target
+    wall_boot_ms = telemetry.get("wallBootMs", 99999)
+    if wall_boot_ms > 18000:
+        failures.append(f"G3_boot_too_slow: wallBootMs={wall_boot_ms}ms > 18000ms")
+
+    # Master plates (01-03): Seam lines, Anti-Plastic Chroma & 18-zone RGB parity
     all_zone_dists: list[float] = []
-
     for plate in profile["nano_banana2_master_plates"]:
         vid = plate["id"]
         img = Image.open(render_files[vid]).convert("RGB")
         line_chroma = scan_seam_lines_and_chroma(img)
 
-        # Gate 2: Zero Screen Seam / Crack Lines
         if line_chroma["max_row_seam_spike"] > 26.0:
-            failures.append(f"{vid}: row_seam_line_spike={line_chroma['max_row_seam_spike']} > 26.0")
+            failures.append(f"G4_{vid}: row_seam_line_spike={line_chroma['max_row_seam_spike']} > 26.0")
         if line_chroma["max_col_seam_spike"] > 26.0:
-            failures.append(f"{vid}: col_seam_line_spike={line_chroma['max_col_seam_spike']} > 26.0")
+            failures.append(f"G4_{vid}: col_seam_line_spike={line_chroma['max_col_seam_spike']} > 26.0")
         if line_chroma["extreme_dark_crack_ratio"] > 0.08:
-            failures.append(f"{vid}: extreme_dark_crack_ratio={line_chroma['extreme_dark_crack_ratio']} > 0.08")
-
-        # Gate 3: Anti-Plastic Chroma Bounds
+            failures.append(f"G4_{vid}: extreme_dark_crack_ratio={line_chroma['extreme_dark_crack_ratio']} > 0.08")
         if not (0.10 <= line_chroma["mean_saturation"] <= 0.66):
-            failures.append(f"{vid}: unnatural_saturation={line_chroma['mean_saturation']}")
+            failures.append(f"G4_{vid}: unnatural_saturation={line_chroma['mean_saturation']}")
         if line_chroma["neon_oversat_ratio"] > 0.08:
-            failures.append(f"{vid}: neon_plastic_oversat_ratio={line_chroma['neon_oversat_ratio']} > 0.08")
+            failures.append(f"G4_{vid}: neon_plastic_oversat_ratio={line_chroma['neon_oversat_ratio']} > 0.08")
 
         zones_out = {}
         zone_dists = []
@@ -254,7 +396,7 @@ def main() -> int:
 
         mean_view_dist = round(sum(zone_dists) / max(1, len(zone_dists)), 2)
         if mean_view_dist > 58.0:
-            failures.append(f"{vid}: mean_zone_rgb_dist={mean_view_dist} > 58.0")
+            failures.append(f"G8_{vid}: mean_zone_rgb_dist={mean_view_dist} > 58.0")
 
         views_report[vid] = {
             "line_and_chroma": line_chroma,
@@ -262,37 +404,117 @@ def main() -> int:
             "zones": zones_out,
         }
 
-    # Gate 3b: Stone/Flagstone Micro-Texture Relief (non-flat non-plastic)
+    # Paving micro-texture relief
     v1_flagstone = views_report["view_01_canal_hearth"]["zones"]["flagstone_hearth_right"]
     v2_plaza = views_report["view_02_plaza_guild"]["zones"]["octagonal_plaza_center"]
     if v1_flagstone["std_luma"] < 4.0 or v2_plaza["std_luma"] < 3.5:
         failures.append(
-            f"plastic_flat_paving: v1_std={v1_flagstone['std_luma']}, v2_std={v2_plaza['std_luma']}"
+            f"G4_plastic_flat_paving: v1_std={v1_flagstone['std_luma']}, v2_std={v2_plaza['std_luma']}"
         )
 
-    # Gate 4: Canal Emerald Water Hue & Caustic/Pebble Variance
+    # Gate 4, 5, 6: Diorama Tilt-Shift Plates (05, 06, 07)
+    d5_path = out_dir / "05_diorama_canal_tiltshift.png"
+    d6_path = out_dir / "06_diorama_canal_flat_f11.png"
+    d7_path = out_dir / "07_diorama_plaza_tiltshift.png"
+    for p in (d5_path, d6_path, d7_path):
+        if not p.exists():
+            failures.append(f"G5_missing_diorama_frame: {p.name}")
+
+    focal_micro_grad = 0.0
+    focal_to_edge_ratio = 0.0
+    laplacian_focal_to_edge_ratio = 0.0
+    tilt_edge_mad = 0.0
+    center_focal_diff = 0.0
+    diorama_report: dict = {}
+
+    if d5_path.exists() and d6_path.exists() and d7_path.exists():
+        img05 = Image.open(d5_path).convert("RGB")
+        img06 = Image.open(d6_path).convert("RGB")
+        img07 = Image.open(d7_path).convert("RGB")
+
+        for did, dim in (("diorama_canal_f18", img05), ("diorama_canal_f11_ref", img06), ("diorama_plaza_f40", img07)):
+            lc = scan_seam_lines_and_chroma(dim)
+            if lc["max_row_seam_spike"] > 26.0:
+                failures.append(f"G4_{did}: row_seam_line_spike={lc['max_row_seam_spike']} > 26.0")
+            if lc["max_col_seam_spike"] > 26.0:
+                failures.append(f"G4_{did}: col_seam_line_spike={lc['max_col_seam_spike']} > 26.0")
+            if lc["extreme_dark_crack_ratio"] > 0.08:
+                failures.append(f"G4_{did}: extreme_dark_crack_ratio={lc['extreme_dark_crack_ratio']} > 0.08")
+            if lc["neon_oversat_ratio"] > 0.08:
+                failures.append(f"G4_{did}: neon_oversat_ratio={lc['neon_oversat_ratio']} > 0.08")
+            diorama_report[did] = {"line_and_chroma": lc}
+
+        focal_band = band_sharpness(img05, 0.35, 0.68)
+        top_band = band_sharpness(img05, 0.02, 0.18)
+        bot_band = band_sharpness(img05, 0.82, 0.98)
+        edge_grad = 0.5 * (top_band["micro_grad"] + bot_band["micro_grad"])
+        edge_lap = 0.5 * (top_band["laplacian"] + bot_band["laplacian"])
+
+        focal_micro_grad = round(focal_band["micro_grad"], 2)
+        focal_to_edge_ratio = round(focal_band["micro_grad"] / max(0.05, edge_grad), 2)
+        laplacian_focal_to_edge_ratio = round(focal_band["laplacian"] / max(0.05, edge_lap), 2)
+
+        if focal_micro_grad < 5.0:
+            failures.append(f"G4_focal_lacks_micro_detail: focal_micro_grad={focal_micro_grad} < 5.0")
+        if focal_to_edge_ratio < 1.65:
+            failures.append(
+                f"G5_insufficient_tiltshift_selectivity: focal_to_edge_sharpness_ratio={focal_to_edge_ratio} < 1.65 "
+                f"(focal={focal_band}, top={top_band}, bot={bot_band})"
+            )
+
+        top_mad = band_mad(img05, img06, 0.02, 0.18)
+        bot_mad = band_mad(img05, img06, 0.82, 0.98)
+        tilt_edge_mad = round(0.5 * (top_mad + bot_mad), 2)
+        center_focal_diff = round(band_mad(img05, img06, 0.35, 0.68), 2)
+
+        if tilt_edge_mad < 3.8:
+            failures.append(
+                f"G6_tiltshift_edge_diff_too_small: tilt_edge_mad={tilt_edge_mad} < 3.8 "
+                f"(top={top_mad}, bot={bot_mad})"
+            )
+        if center_focal_diff > max(7.5, tilt_edge_mad * 0.95):
+            failures.append(
+                f"G6_center_focal_plane_blurred: center_focal_diff={center_focal_diff} vs tilt_edge_mad={tilt_edge_mad}"
+            )
+
+        diorama_report["tiltshift_analysis"] = {
+            "focal_band": focal_band,
+            "top_oof_band": top_band,
+            "bottom_oof_band": bot_band,
+            "focal_micro_grad": focal_micro_grad,
+            "focal_to_edge_sharpness_ratio": focal_to_edge_ratio,
+            "laplacian_focal_to_edge_ratio": laplacian_focal_to_edge_ratio,
+            "tilt_edge_mad": tilt_edge_mad,
+            "top_edge_mad": top_mad,
+            "bottom_edge_mad": bot_mad,
+            "center_focal_diff": center_focal_diff,
+        }
+
+    # Gate 7: Canal Water Optics, Tonal Hierarchy & True-3D +30 deg Parallax
     v1_water = views_report["view_01_canal_hearth"]["zones"]["canal_water"]
     wr, wg, wb = v1_water["rgb"]
     if not (wg > wr + 8.0 and wb > wr + 4.0):
-        failures.append(f"canal_water_not_emerald: rgb={v1_water['rgb']}")
+        failures.append(f"G7_canal_water_not_emerald: rgb={v1_water['rgb']}")
     if v1_water["std_luma"] < 5.0:
-        failures.append(f"canal_water_lacks_caustics_or_pebbles: std_luma={v1_water['std_luma']}")
+        failures.append(f"G7_canal_water_lacks_caustics_or_pebbles: std_luma={v1_water['std_luma']}")
 
-    # Gate 5: True-3D +30° Yaw Parallax Verification
+    v1_sky_luma = views_report["view_01_canal_hearth"]["zones"]["sky"]["luma"]
+    if v1_sky_luma <= v1_water["luma"] + 15.0:
+        failures.append(f"G7_view_01_tonal_inversion: sky={v1_sky_luma}, water={v1_water['luma']}")
+
     img_v1 = Image.open(render_files["view_01_canal_hearth"])
     img_yaw30 = Image.open(out_dir / "04_canal_parallax_yaw30.png")
     parallax_mad = mean_abs_diff(img_v1, img_yaw30)
-    if parallax_mad < 12.0:
-        failures.append(f"insufficient_3d_parallax: mad={parallax_mad} < 12.0")
+    if parallax_mad < 14.0:
+        failures.append(f"G7_insufficient_3d_parallax: mad={parallax_mad} < 14.0")
 
-    # Gate 6: Multi-View Tonal Hierarchy Sanity
-    v1_sky_luma = views_report["view_01_canal_hearth"]["zones"]["sky"]["luma"]
-    if v1_sky_luma <= v1_water["luma"] + 15.0:
-        failures.append(f"view_01_tonal_inversion: sky={v1_sky_luma}, water={v1_water['luma']}")
+    # Gate 8: Overall 18-Zone Master Parity
+    overall_dist = round(sum(all_zone_dists) / max(1, len(all_zone_dists)), 2)
+    if overall_dist > 24.0:
+        failures.append(f"G8_overall_18zone_rgb_dist_exceeded: {overall_dist} > 24.0")
 
     sheet_path = build_comparison_sheet(
         out_dir,
-        mockup_dir,
         [
             ("View 01 Canal & Hearth", target_files["view_01_canal_hearth"], render_files["view_01_canal_hearth"]),
             ("View 02 Plaza & Guild", target_files["view_02_plaza_guild"], render_files["view_02_plaza_guild"]),
@@ -300,9 +522,28 @@ def main() -> int:
         ],
     )
 
-    overall_dist = round(sum(all_zone_dists) / max(1, len(all_zone_dists)), 2)
-    report = {
+    summary_for_sheet = {
         "status": "passed" if not failures else "failed",
+        "draw_calls": draw_calls,
+        "geometries": geometries,
+        "textures": textures,
+        "est_rt_vram_mb": est_rt_vram_mb,
+        "wall_boot_ms": wall_boot_ms,
+        "focal_micro_grad": focal_micro_grad,
+        "focal_to_edge_ratio": focal_to_edge_ratio,
+        "tilt_edge_mad": tilt_edge_mad,
+        "center_focal_diff": center_focal_diff,
+        "parallax_yaw30_mad": parallax_mad,
+        "overall_18zone_rgb_dist": overall_dist,
+    }
+    diorama_sheet_path = (
+        build_diorama_sheet(out_dir, summary_for_sheet)
+        if (d5_path.exists() and d6_path.exists() and d7_path.exists())
+        else None
+    )
+
+    report = {
+        "status": summary_for_sheet["status"],
         "overall_18zone_rgb_dist": overall_dist,
         "parallax_yaw30_mad": parallax_mad,
         "wall_boot_ms": wall_boot_ms,
@@ -310,15 +551,29 @@ def main() -> int:
         "loaded_glb_count": loaded_glbs,
         "scene_triangles": triangles,
         "scene_draw_calls": draw_calls,
+        "geometries": geometries,
+        "textures": textures,
+        "est_rt_vram_mb": est_rt_vram_mb,
+        "focal_micro_grad": focal_micro_grad,
+        "focal_to_edge_ratio": focal_to_edge_ratio,
+        "laplacian_focal_to_edge_ratio": laplacian_focal_to_edge_ratio,
+        "tilt_edge_mad": tilt_edge_mad,
+        "center_focal_diff": center_focal_diff,
+        "memory_leak_delta": telemetry.get("memoryLeakDelta"),
+        "perf_probe": perf_tel,
         "comparison_sheet": sheet_path.name,
+        "diorama_sheet": diorama_sheet_path.name if diorama_sheet_path else None,
         "views": views_report,
+        "diorama_views": diorama_report,
         "failures": failures,
     }
     (out_dir / "visual_regression_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), "utf-8")
 
     print(
         f"[visual-gate] status={report['status']} | 18-zone dRGB={overall_dist} | "
-        f"parallax30={parallax_mad} | triangles={triangles} | drawCalls={draw_calls} | boot={wall_boot_ms}ms"
+        f"drawCalls={draw_calls} | geos={geometries} | tex={textures} | rtVRAM={est_rt_vram_mb}MB | "
+        f"focalGrad={focal_micro_grad} | focal/edge={focal_to_edge_ratio}x | tiltMAD={tilt_edge_mad} | "
+        f"parallax30={parallax_mad} | boot={wall_boot_ms}ms"
     )
     if failures:
         for f in failures:

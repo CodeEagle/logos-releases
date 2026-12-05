@@ -72,18 +72,18 @@ function classifyPhysicalSurface(THREE, srcMat, windSway) {
   }
 
   if (explicit === "metal" || (typeof srcMat.metalness === "number" && srcMat.metalness > 0.35)) {
-    return { color: col, roughness: 0.30, metalness: 0.76, envMapIntensity: 0.92, foliageSss: 0.0, cls: "m" };
+    return { color: col, roughness: 0.30, metalness: 0.76, envMapIntensity: 0.96, foliageSss: 0.0, microNormalStrength: 0.04, cls: "m" };
   }
   if (explicit === "foliage" || windSway || (hsl.h >= 0.17 && hsl.h <= 0.45 && hsl.s > 0.16)) {
-    return { color: col, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36, foliageSss: 0.32, cls: "f" };
+    return { color: col, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.36, foliageSss: 0.32, microNormalStrength: 0.06, cls: "f" };
   }
   if (explicit === "wood" || (hsl.h >= 0.04 && hsl.h <= 0.13 && hsl.l < 0.52 && hsl.s > 0.18)) {
-    return { color: col, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.40, foliageSss: 0.0, cls: "w" };
+    return { color: col, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42, foliageSss: 0.0, microNormalStrength: 0.09, cls: "w" };
   }
   if (explicit === "roof" || (hsl.h <= 0.04 || hsl.h >= 0.94 || (hsl.h >= 0.55 && hsl.h <= 0.68 && hsl.l < 0.48))) {
-    return { color: col, roughness: 0.82, metalness: 0.03, envMapIntensity: 0.44, foliageSss: 0.0, cls: "r" };
+    return { color: col, roughness: 0.82, metalness: 0.03, envMapIntensity: 0.44, foliageSss: 0.0, microNormalStrength: 0.12, cls: "r" };
   }
-  return { color: col, roughness: 0.91, metalness: 0.0, envMapIntensity: 0.35, foliageSss: 0.0, cls: "s" };
+  return { color: col, roughness: 0.91, metalness: 0.0, envMapIntensity: 0.36, foliageSss: 0.0, microNormalStrength: 0.13, cls: "s" };
 }
 
 export class StylizedMaterialPool {
@@ -178,6 +178,8 @@ export class StylizedMaterialPool {
     }
 
     const foliageSss = phys.foliageSss;
+    const microNormalStrength = phys.microNormalStrength;
+    const isMetalClass = phys.cls === "m" ? 1.0 : 0.0;
     pbr.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
@@ -195,6 +197,8 @@ export class StylizedMaterialPool {
       shader.uniforms.uSkyHorizonColor = uniforms.uSkyHorizonColor;
       shader.uniforms.uDetailMap = uniforms.uDetailMap;
       shader.uniforms.uFoliageSss = { value: foliageSss };
+      shader.uniforms.uMicroNormalStrength = { value: microNormalStrength };
+      shader.uniforms.uIsMetal = { value: isMetalClass };
       if (worldMap || worldNormalMap) {
         shader.uniforms.uWorldUvScale = { value: worldUvScale };
       }
@@ -265,53 +269,83 @@ export class StylizedMaterialPool {
         uniform vec3 uSkyHorizonColor;
         uniform sampler2D uDetailMap;
         uniform float uFoliageSss;
+        uniform float uMicroNormalStrength;
+        uniform float uIsMetal;
         varying vec3 vLogosWorldPos;
         varying vec3 vLogosWorldNormal;
         ` +
         shader.fragmentShader
           .replace("#include <map_fragment>", mapFragmentPatch)
           .replace(
-            "#include <normal_fragment_maps>",
+            "#include <roughnessmap_fragment>",
             `
-            #include <normal_fragment_maps>
+            #include <roughnessmap_fragment>
             vec2 triCoordBase = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
             mat2 rotA = mat2(0.9171, -0.3986, 0.3986, 0.9171);
             mat2 rotB = mat2(0.4266, 0.9044, -0.9044, 0.4266);
             vec4 detA = texture2D(uDetailMap, (rotA * triCoordBase) * 0.72);
             vec4 detB = texture2D(uDetailMap, (rotB * triCoordBase) * 0.27);
-            vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * 0.05;
+            float microHeight = detA.a * 0.62 + detB.a * 0.38;
+            float canalWetSkirt = (1.0 - smoothstep(4.02, 4.95, abs(vLogosWorldPos.z))) * (1.0 - smoothstep(-0.08, 0.34, vLogosWorldPos.y));
+            ${
+              worldNormalMap
+                ? `
+            vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
+            float puddleMask = wnSample.a;
+            `
+                : `
+            float puddleMask = smoothstep(0.45, 0.86, sin(vLogosWorldPos.x * 0.85 + 0.4) * cos(vLogosWorldPos.z * 0.82 - 0.3) * 0.5 + 0.5);
+            `
+            }
+            float facetWear = smoothstep(0.28, 0.82, microHeight);
+            if (uIsMetal > 0.5) {
+              roughnessFactor = clamp(roughnessFactor + (0.5 - microHeight) * 0.12, 0.18, 0.44);
+            } else if (uFoliageSss > 0.01) {
+              roughnessFactor = clamp(mix(0.92, 0.72, facetWear), 0.68, 0.96);
+            } else {
+              float seamMask = ${worldNormalMap ? "smoothstep(0.20, 0.78, 1.0 - puddleMask)" : "facetWear"};
+              float dryCrevice = mix(0.94, clamp(roughnessFactor - 0.22, 0.52, 0.78), seamMask * (0.45 + 0.55 * facetWear));
+              roughnessFactor = mix(roughnessFactor, dryCrevice, 0.88);
+            }
+            float upSurfRough = smoothstep(0.55, 0.92, vLogosWorldNormal.y);
+            float rainRoughPool = clamp(uRainWetness * (0.25 + 0.75 * puddleMask) * upSurfRough, 0.0, 0.88);
+            float wetMod = clamp(max(canalWetSkirt * 0.68, rainRoughPool), 0.0, 0.90);
+            roughnessFactor = mix(roughnessFactor, mix(0.52, 0.26, puddleMask), wetMod * 0.72);
+            `,
+          )
+          .replace(
+            "#include <normal_fragment_maps>",
+            `
+            #include <normal_fragment_maps>
+            vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * uMicroNormalStrength;
+            ${worldNormalMap ? "microN += (wnSample.xy * 2.0 - 1.0) * (uMicroNormalStrength * 1.15);" : ""}
             normal = normalize(normal + vec3(microN.x, microN.y, 0.0));
             `,
           )
           .replace(
             "#include <opaque_fragment>",
             `
-            vec2 grainCoord = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
-            float grainA = texture2D(uDetailMap, grainCoord * 0.68).a;
-            float grainB = texture2D(uDetailMap, grainCoord.yx * 0.23 + vec2(0.37, 0.19)).a;
-            float mineralGrain = mix(0.96, 1.04, grainA * 0.62 + grainB * 0.38);
+            float grainA = detA.a;
+            float grainB = detB.a;
+            float mineralGrain = mix(0.94, 1.06, grainA * 0.62 + grainB * 0.38);
             outgoingLight *= mineralGrain;
 
-            // 方向 A 清透三渲二：自下而上柔和色温梯度 AO + 运河岸线微润过渡
+            // 墙根接触 AO 与运河岸线毛细湿润渐变，增强微缩沙盘接地感
             float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(vLogosWorldNormal.y));
-            float baseContactAo = mix(0.82, 1.03, smoothstep(0.0, 2.2, vLogosWorldPos.y));
-            outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.80);
-            float canalWetSkirt = (1.0 - smoothstep(4.05, 4.85, abs(vLogosWorldPos.z))) * (1.0 - smoothstep(-0.08, 0.28, vLogosWorldPos.y));
-            outgoingLight *= mix(1.0, 0.76, clamp(canalWetSkirt, 0.0, 1.0));
+            float baseContactAo = mix(0.72, 1.03, smoothstep(0.0, 2.0, vLogosWorldPos.y));
+            outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.88);
+            outgoingLight *= mix(1.0, 0.66, clamp(canalWetSkirt, 0.0, 1.0));
 
             ${
               worldNormalMap
                 ? `
-            vec4 wnSample = texture2D(uWorldNormalMap, vLogosWorldPos.xz * uWorldUvScale);
             vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.28;
             vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
-            float puddleMask = wnSample.a;
-            float mortarShade = mix(0.88, 1.03, smoothstep(0.22, 0.78, 1.0 - puddleMask));
+            float mortarShade = mix(0.82, 1.04, smoothstep(0.22, 0.78, 1.0 - puddleMask));
             outgoingLight *= mortarShade;
             `
                 : `
             vec3 perturbedWorldN = vLogosWorldNormal;
-            float puddleMask = smoothstep(0.45, 0.86, sin(vLogosWorldPos.x * 0.85 + 0.4) * cos(vLogosWorldPos.z * 0.82 - 0.3) * 0.5 + 0.5);
             `
             }
 
@@ -369,7 +403,7 @@ export class StylizedMaterialPool {
           );
     };
     pbr.customProgramCacheKey = () =>
-      `logos-pbr-v62-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
+      `logos-pbr-v70-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
     this.cache.set(key, pbr);
     return pbr;
   }
@@ -496,9 +530,9 @@ export function createSkyAndClouds(THREE) {
     clouds,
     skyUniforms,
     puffUniforms,
-    spinClouds(artStyle, nowSec) {
+    spinClouds(_artStyle, nowSec) {
       clouds.rotation.y = nowSec * 0.006;
-      clouds.visible = artStyle !== "miniature_pbr";
+      clouds.visible = true;
     },
   };
 }
@@ -612,7 +646,7 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
 
         vec3 beerOneWay = exp(-depthMeters * vec3(2.05, 0.32, 0.42));
         vec3 beerRoundTrip = beerOneWay * beerOneWay;
-        vec3 bedLit = pebbleAlbedo * beerRoundTrip + vec3(0.45, 0.98, 0.78) * (caustics * (0.26 + 0.58 * shallowFactor));
+        vec3 bedLit = pebbleAlbedo * beerRoundTrip + vec3(0.45, 0.98, 0.78) * (caustics * (0.30 + 0.62 * shallowFactor));
         vec3 volumeWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.68);
         vec3 subSurface = volumeWater * (vec3(1.0) - beerRoundTrip * 0.55) + bedLit * (0.36 + 0.58 * shallowFactor);
         subSurface *= (1.0 - underBridgeShadow * 0.44);

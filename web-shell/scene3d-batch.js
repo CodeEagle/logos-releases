@@ -1,0 +1,240 @@
+/**
+ * 言灵大陆 · 低内存同材质静态网格合批器与后处理显存估算 (`web-shell/scene3d-batch.js`)
+ *
+ * 1. `mergeStaticSubtreeByMaterial`:
+ *    将静态场景子树中共享同一材质与阴影属性 (`castShadow | receiveShadow`) 的叶子 `Mesh`
+ *    预合并为单份非索引 `BufferGeometry`，显著压降 WebGL2 Draw Calls 与游离几何体数量；
+ *    自动跳过 Layer-1 点击代理、动态动画节点、可行走地面、`InstancedMesh`/`SkinnedMesh`/`Sprite`/`Points`
+ *    及多材质/形变目标网格，并通过引用计数安全释放不再使用的临时与原始几何体。
+ * 2. `estimatePostProcessVramMB`:
+ *    精确估算 `sceneRt`（含可选半精度浮点色板与 32-bit 深度贴图）及半分辨率 `aoBloomRtA`/`aoBloomRtB`/`bokehRt` 显存占用。
+ */
+
+const fallbackMatIds = new WeakMap();
+let nextFallbackMatId = 1;
+
+function getMaterialKey(material) {
+  if (material && typeof material.uuid === "string") {
+    return material.uuid;
+  }
+  let id = fallbackMatIds.get(material);
+  if (!id) {
+    id = `mat_${nextFallbackMatId++}`;
+    fallbackMatIds.set(material, id);
+  }
+  return id;
+}
+
+function normalizeExcludeSet(exclude) {
+  if (!exclude) return null;
+  if (exclude instanceof Set) return exclude.size > 0 ? exclude : null;
+  if (Array.isArray(exclude) || typeof exclude[Symbol.iterator] === "function") {
+    const set = new Set(exclude);
+    return set.size > 0 ? set : null;
+  }
+  return null;
+}
+
+function shouldSkipSubtree(node, isRoot, excludeSet, skipPredicate) {
+  if (!isRoot) {
+    if (excludeSet && excludeSet.has(node)) return true;
+    if (!node.visible) return true;
+    const ud = node.userData;
+    if (ud && (ud.dynamicNode || ud.walkableGround || ud.keepUnmerged)) return true;
+    if (skipPredicate && skipPredicate(node)) return true;
+  } else if (excludeSet && excludeSet.has(node)) {
+    return true;
+  }
+  return false;
+}
+
+function isEligibleLeafMesh(node) {
+  if (!node.isMesh) return false;
+  if (node.isInstancedMesh || node.isSkinnedMesh || node.isSprite || node.isPoints || node.isLine) {
+    return false;
+  }
+  if (node.children && node.children.length > 0) return false;
+  if (node.layers && node.layers.mask !== 1) return false;
+  const mat = node.material;
+  if (!mat || Array.isArray(mat)) return false;
+  const geo = node.geometry;
+  if (!geo || !geo.getAttribute?.("position")) return false;
+  if (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0) return false;
+  return true;
+}
+
+function concatBucketGeometries(THREE, preparedGeos, totalVerts, hasColor, colorSize) {
+  const posOut = new Float32Array(totalVerts * 3);
+  const normOut = new Float32Array(totalVerts * 3);
+  const uvOut = new Float32Array(totalVerts * 2);
+  const colOut = hasColor ? new Float32Array(totalVerts * colorSize) : null;
+
+  let vCursor = 0;
+  for (let gIdx = 0; gIdx < preparedGeos.length; gIdx += 1) {
+    const g = preparedGeos[gIdx];
+    const pos = g.getAttribute("position");
+    const norm = g.getAttribute("normal");
+    const uv = g.getAttribute("uv");
+    const col = hasColor ? g.getAttribute("color") : null;
+    const count = pos.count;
+
+    for (let i = 0; i < count; i += 1) {
+      const pOff = (vCursor + i) * 3;
+      posOut[pOff] = pos.getX(i);
+      posOut[pOff + 1] = pos.getY(i);
+      posOut[pOff + 2] = pos.getZ(i);
+
+      normOut[pOff] = norm ? norm.getX(i) : 0;
+      normOut[pOff + 1] = norm ? norm.getY(i) : 1;
+      normOut[pOff + 2] = norm ? norm.getZ(i) : 0;
+
+      if (uv) {
+        const uOff = (vCursor + i) * 2;
+        uvOut[uOff] = uv.getX(i);
+        uvOut[uOff + 1] = uv.getY(i);
+      }
+
+      if (colOut) {
+        const cOff = (vCursor + i) * colorSize;
+        colOut[cOff] = col ? col.getX(i) : 1;
+        colOut[cOff + 1] = col ? col.getY(i) : 1;
+        colOut[cOff + 2] = col ? col.getZ(i) : 1;
+        if (colorSize === 4) {
+          colOut[cOff + 3] = col && col.itemSize === 4 ? col.getW(i) : 1;
+        }
+      }
+    }
+
+    vCursor += count;
+    g.dispose();
+  }
+
+  const mergedGeo = new THREE.BufferGeometry();
+  mergedGeo.setAttribute("position", new THREE.BufferAttribute(posOut, 3));
+  mergedGeo.setAttribute("normal", new THREE.BufferAttribute(normOut, 3));
+  mergedGeo.setAttribute("uv", new THREE.BufferAttribute(uvOut, 2));
+  if (colOut) {
+    mergedGeo.setAttribute("color", new THREE.BufferAttribute(colOut, colorSize));
+  }
+  mergedGeo.computeBoundingBox();
+  mergedGeo.computeBoundingSphere();
+  return mergedGeo;
+}
+
+export function mergeStaticSubtreeByMaterial(THREE, rootGroup, opts = {}) {
+  const { exclude = null, skipPredicate = null, disposeMerged = true } = opts;
+  if (!rootGroup) {
+    return { mergedMeshes: [], removedCount: 0, savedDrawCalls: 0 };
+  }
+
+  const excludeSet = normalizeExcludeSet(exclude);
+  rootGroup.updateMatrixWorld(true);
+  const invRoot = rootGroup.matrixWorld.clone().invert();
+  const relMat = new THREE.Matrix4();
+
+  const geoRefCount = new Map();
+  rootGroup.traverse((n) => {
+    if (n.geometry) {
+      geoRefCount.set(n.geometry, (geoRefCount.get(n.geometry) || 0) + 1);
+    }
+  });
+
+  const buckets = new Map();
+  function walk(node, isRoot) {
+    if (shouldSkipSubtree(node, isRoot, excludeSet, skipPredicate)) return;
+    if (isEligibleLeafMesh(node)) {
+      const castShadow = Boolean(node.castShadow);
+      const receiveShadow = Boolean(node.receiveShadow);
+      const mat = node.material;
+      const key = `${getMaterialKey(mat)}|${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = { material: mat, castShadow, receiveShadow, meshes: [] };
+        buckets.set(key, bucket);
+      }
+      bucket.meshes.push(node);
+    }
+    const children = node.children;
+    if (children && children.length > 0) {
+      for (let i = 0; i < children.length; i += 1) {
+        walk(children[i], false);
+      }
+    }
+  }
+  walk(rootGroup, true);
+
+  const mergedMeshes = [];
+  let removedCount = 0;
+
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length <= 1) continue;
+
+    const preparedGeos = [];
+    let totalVerts = 0;
+    let hasColor = false;
+    let colorSize = 3;
+
+    for (let i = 0; i < bucket.meshes.length; i += 1) {
+      const mesh = bucket.meshes[i];
+      const origGeo = mesh.geometry;
+      const g = origGeo.index ? origGeo.toNonIndexed() : origGeo.clone();
+      if (!g.getAttribute("normal")) {
+        g.computeVertexNormals();
+      }
+      relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
+      g.applyMatrix4(relMat);
+      if (!g.getAttribute("uv")) {
+        const posAttr = g.getAttribute("position");
+        g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
+      }
+      const colAttr = g.getAttribute("color");
+      if (colAttr) {
+        hasColor = true;
+        if (colAttr.itemSize === 4) colorSize = 4;
+      }
+      totalVerts += g.getAttribute("position").count;
+      preparedGeos.push(g);
+    }
+
+    if (totalVerts <= 0) {
+      for (const g of preparedGeos) g.dispose();
+      continue;
+    }
+
+    const mergedGeo = concatBucketGeometries(THREE, preparedGeos, totalVerts, hasColor, colorSize);
+    const mergedMesh = new THREE.Mesh(mergedGeo, bucket.material);
+    mergedMesh.name = "static_merged_batch";
+    mergedMesh.castShadow = bucket.castShadow;
+    mergedMesh.receiveShadow = bucket.receiveShadow;
+    rootGroup.add(mergedMesh);
+    mergedMeshes.push(mergedMesh);
+
+    for (let i = 0; i < bucket.meshes.length; i += 1) {
+      const mesh = bucket.meshes[i];
+      const origGeo = mesh.geometry;
+      mesh.parent?.remove(mesh);
+      removedCount += 1;
+
+      const remaining = (geoRefCount.get(origGeo) || 1) - 1;
+      geoRefCount.set(origGeo, remaining);
+      if (disposeMerged && remaining <= 0 && !origGeo.userData?.keepUnmerged && !origGeo.userData?.sharedGeo) {
+        origGeo.dispose?.();
+      }
+    }
+  }
+
+  const savedDrawCalls = Math.max(0, removedCount - mergedMeshes.length);
+  return { mergedMeshes, removedCount, savedDrawCalls };
+}
+
+export function estimatePostProcessVramMB(internalW, internalH, isHalfFloat = true, hasDepthTex = true) {
+  const w = Math.max(1, Math.floor(internalW || 1));
+  const h = Math.max(1, Math.floor(internalH || 1));
+  const bw = Math.max(1, Math.floor(w * 0.5));
+  const bh = Math.max(1, Math.floor(h * 0.5));
+  const colorBpp = 4 * (isHalfFloat ? 2 : 1);
+  const depthBpp = hasDepthTex ? 4 : 0;
+  const sceneBytes = w * h * (colorBpp + depthBpp);
+  const halfResBytes = 3 * bw * bh * colorBpp;
+  return Number(((sceneBytes + halfResBytes) / (1024 * 1024)).toFixed(2));
+}

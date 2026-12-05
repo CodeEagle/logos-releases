@@ -357,7 +357,7 @@ export class ChunkedWorldStreamer {
     this.sharedWaterSliceGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12);
     this.sharedWaterSliceGeo.rotateX(-Math.PI / 2);
     this._tmpDummy = new THREE.Object3D();
-    this.maxResidentChunks = this.isMobile ? 12 : 18;
+    this.maxResidentChunks = this.isMobile ? 8 : 12;
     this.frameSeq = 0;
 
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
@@ -451,11 +451,20 @@ export class ChunkedWorldStreamer {
         return true;
       });
     }
-    if (entry.fireflies?.points?.geometry) {
-      entry.fireflies.points.geometry.dispose();
+    if (entry.fireflies?.points) {
+      entry.fireflies.points.geometry?.dispose?.();
+      entry.fireflies.points.material?.dispose?.();
     }
     for (const ww of entry.warmWindows) {
-      ww.geometry?.dispose?.();
+      if (ww.isPoints || ww.isMesh) {
+        ww.geometry?.dispose?.();
+      } else if (typeof ww.traverse === "function") {
+        ww.traverse((child) => {
+          if (child.isPoints && child.geometry) {
+            child.geometry.dispose();
+          }
+        });
+      }
     }
     entry.group.traverse((n) => {
       if (n.isInstancedMesh) {

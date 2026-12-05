@@ -334,6 +334,7 @@ jobs:
 
           run_gate "wasm:safari-stack-gate" node --stack-size=176 "../ci-repo/scripts/verify-safari-stack.mjs" build/web build/pocket
           run_gate "web:virtual-stick-gate" node "../ci-repo/scripts/verify-virtual-stick.mjs"
+          run_gate "web:rendering-static-gate" node "../ci-repo/scripts/verify-rendering-static.mjs"
 
           mkdir -p "../stage-meta/three-pkg"
           (cd "../stage-meta/three-pkg" && npm pack three@0.170.0 --quiet && tar -xzf three-0.170.0.tgz)
@@ -394,6 +395,8 @@ jobs:
             "logos-audio.js",
             "scene3d-engine.js",
             "scene3d-post.js",
+            "scene3d-diorama-post.js",
+            "scene3d-batch.js",
             "scene3d-combat-stage.js",
             "scene3d-actors.js",
             "scene3d-materials.js",
@@ -485,6 +488,7 @@ jobs:
               "build:web",
               "wasm:safari-stack-gate",
               "web:virtual-stick-gate",
+              "web:rendering-static-gate",
               "webgl2:nano-banana2-1to1-visual-regression",
             ],
             artifact_sizes: sizes,
@@ -567,9 +571,12 @@ jobs:
 
           mkdir -p "$STAGE/release-assets"
           cp "$STAGE/visual-regression/logos_visual_regression_sheet.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/logos_diorama_tiltshift_sheet.png" "$STAGE/release-assets/"
           cp "$STAGE/visual-regression/01_canal_hearth_render.png" "$STAGE/release-assets/"
           cp "$STAGE/visual-regression/02_plaza_guild_render.png" "$STAGE/release-assets/"
           cp "$STAGE/visual-regression/03_camp_dusk_render.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/05_diorama_canal_tiltshift.png" "$STAGE/release-assets/"
+          cp "$STAGE/visual-regression/07_diorama_plaza_tiltshift.png" "$STAGE/release-assets/"
           cp "$STAGE/visual-regression/visual_regression_report.json" "$STAGE/release-assets/"
           cp "$STAGE/web-playable/index.html" "$STAGE/web-playable/404.html"
           touch "$STAGE/web-playable/.nojekyll"
@@ -609,19 +616,25 @@ jobs:
             wall_boot_ms: vis.wall_boot_ms,
             scene_triangles: vis.scene_triangles,
             scene_draw_calls: vis.scene_draw_calls,
+            geometries: vis.geometries,
+            textures: vis.textures,
+            est_rt_vram_mb: vis.est_rt_vram_mb,
+            focal_micro_grad: vis.focal_micro_grad,
+            focal_to_edge_ratio: vis.focal_to_edge_ratio,
+            tilt_edge_mad: vis.tilt_edge_mad,
           };
           writeFileSync(`${stage}/ci-report.json`, JSON.stringify(report, null, 2));
           const shortSha = String(report.source_sha || "").slice(0, 7);
           const notes = [
-            "## 🎨 浏览器免下载即开畅玩 (Nano Banana 2 场景 1:1 建模还原 · 第一性原理 PBR/AgX 光学版 V6.2)",
+            "## 🎨 浏览器免下载即开畅玩 (Nano Banana 2 场景 1:1 建模还原 · 超写实移轴微缩景观 PBR/AgX 光学版)",
             "",
             `- **在线畅玩入口 (支持 PWA 添加至主屏全屏运行)**：[${report.pages_url}](${report.pages_url})`,
-            `- **V6.2 Nano Banana 2 三大主视觉 1:1 真 3D 还原、极速并发首屏与无头 WebGL2 视觉回归门禁**：遵循 \`IMAGE_TO_3D_MODELING_SOP.md\` 零 2D 底图真 3D 规范，精雕雾桥拱券契石 + 28 根宝瓶石栏 + 6 盏黄铜桥灯、4 株迎风垂柳 + 临水胡桃木钓台 + 220 枚水下鹅卵石浅滩 + 双尺度 Voronoi \`d2 - d1\` 阳光焦散碧水、八角板岩镶边广场 + 双层莲瓣雕花涌泉 + 6 座鲜花石坛 + 5 箍木篷四轮商队 + 北岸五级礼仪石阶与多尖塔王城主堡、观星高台原木长凳围火 + 内透暖灯双帆布帐篷 + 4 尊青金发光符文参天巨石；升级 \`MeshStandardMaterial\` 五类粗糙度分级 + 双角三平面微凹凸颗粒 + AgX 保色色调映射；根除硬边裂纹黑线、24m 区块接缝线、地面 Z-fighting 闪线与阴影斜斑马线；\`t=0\` 并发预加载唤醒星盘与 Three.js 引擎（无头 WebGL2 实测 18 区 \`dRGB=${vis.overall_18zone_rgb_dist}\`、\`+30°\` 视差 \`MAD=${vis.parallax_yaw30_mad}\`、三角面 \`${vis.scene_triangles}\`、Draw Calls \`${vis.scene_draw_calls}\`）。`,
+            `- **超写实微缩沙盘渲染与 8 重无头 WebGL2 门禁 (Gates G1–G8)**：集成静态材质合批、低显存 \`renderScale\` + Depth Contact AO + EASU 抗锯齿 + 焦平面 RCAS 锐化 + 混合深度/Scheimpflug 移轴散景及 AgX 保色色调映射；无头 WebGL2 实测 18 区 \`overall_18zone_rgb_dist=${vis.overall_18zone_rgb_dist}\`、\`scene_draw_calls=${vis.scene_draw_calls}\`、\`est_rt_vram_mb=${vis.est_rt_vram_mb} MB\`、\`focal_to_edge_ratio=${vis.focal_to_edge_ratio}x\`、\`+30°\` 视差 \`MAD=${vis.parallax_yaw30_mad}\`、三角面 \`${vis.scene_triangles}\`。`,
             "- **V6.0 剑与魔法完整世界观四幕主线与真实异界生活（垂钓·烹饪·起居）**：贯通神言圣剑四幕主线（最高永久 `+28%` 剑威）、三座 3D 翡翠运河垂钓木栈、三座 3D 篝火铁釜暖灶（6 道外语魔法料理）与归家安寝昼夜起居。",
             "",
             "## 📦 验收产物",
             "",
-            "- **`logos_visual_regression_sheet.png` & `visual_regression_report.json`**：GitHub Actions 无头 Chromium WebGL2 实测渲染三视角 50/50 竖直对半切分验收图与 6 重门禁定量报告。",
+            "- **`logos_visual_regression_sheet.png` & `logos_diorama_tiltshift_sheet.png` & `visual_regression_report.json`**：GitHub Actions 无头 Chromium WebGL2 实测渲染三视角 50/50 对半切分大图、移轴微缩 (`f/1.8`) vs 全焦参考 (`f/11`) 对比大图与 G1–G8 定量门禁报告。",
             `- **\`logos-web-playable-${shortSha}.zip\`**：含自托管 Three.js WebGL2 引擎、${report.artifact_sizes.models3d_glb_count} 枚 \`.glb\` 3D 资产与 WebAssembly 字节码的完整离线可玩包。`,
             `- **\`logos-pocket-guest-${shortSha}.zip\`**：编译后的 \`app.qjbc\`（${report.artifact_sizes.app_qjbc_bytes} B）与 \`app.pak\`（${report.artifact_sizes.app_pak_bytes} B）。`,
             "",

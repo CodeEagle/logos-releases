@@ -9,6 +9,7 @@
  */
 
 import { createMergedStaticClone } from "./scene3d-actors.js";
+import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { createPitchedRoofGeo } from "./scene3d-materials.js";
 
 export const FORGE_POS = { x: -43.8, y: 0.92, z: 36.8, periodSec: 1.45 };
@@ -133,6 +134,7 @@ function buildWaterwheelMesh(THREE, radius, woodMaterial, ironMat) {
     pad.rotation.z = ang;
     wheel.add(pad);
   }
+  mergeStaticSubtreeByMaterial(THREE, wheel);
   return wheel;
 }
 
@@ -180,6 +182,7 @@ export function createLivelyTownDetails({
 
   const hammerPivot = new THREE.Group();
   hammerPivot.position.set(0.98, 1.16, 0.28);
+  hammerPivot.userData = { dynamicNode: true };
   const hammerShaft = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.07), woodMaterial);
   hammerShaft.position.set(-0.24, 0, 0);
   const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), ironMat);
@@ -190,6 +193,8 @@ export function createLivelyTownDetails({
   forgeLight.position.set(0.1, 1.55, 0.1);
   forgeGroup.add(hearthBase, coalBed, anvilBase, anvilHorn, hotBlade, hammerPivot);
   if (!isMobile) forgeGroup.add(forgeLight);
+  mergeStaticSubtreeByMaterial(THREE, forgeGroup);
+  forgeGroup.userData = { dynamicNode: true };
 
   const sparkCount = isMobile ? 36 : 64;
   const sparkPos = new Float32Array(sparkCount * 3);
@@ -233,26 +238,31 @@ export function createLivelyTownDetails({
   // =========================================================================
   const canalWheel = buildWaterwheelMesh(THREE, MAIN_WATERMILL_POS.radius, woodMaterial, ironMat);
   canalWheel.position.set(MAIN_WATERMILL_POS.x, MAIN_WATERMILL_POS.y, MAIN_WATERMILL_POS.z);
+  canalWheel.userData = { dynamicNode: true };
   root.add(canalWheel);
 
   const lumberWheel = buildWaterwheelMesh(THREE, LUMBER_WHEEL_POS.radius, woodMaterial, ironMat);
   lumberWheel.position.set(LUMBER_WHEEL_POS.x + 1.8, LUMBER_WHEEL_POS.y, LUMBER_WHEEL_POS.z);
   lumberWheel.rotation.y = Math.PI * 0.35;
+  lumberWheel.userData = { dynamicNode: true };
   root.add(lumberWheel);
 
   const windmillHub = new THREE.Group();
   windmillHub.position.set(-22.4, 4.35, 40.45);
   const sailGeo = new THREE.BoxGeometry(0.36, 2.75, 0.06);
+  const sparGeo = new THREE.BoxGeometry(0.09, 3.1, 0.09);
   for (let i = 0; i < 4; i += 1) {
     const arm = new THREE.Group();
     arm.rotation.z = (i * Math.PI) / 2;
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 3.1, 0.09), woodMaterial);
+    const spar = new THREE.Mesh(sparGeo, woodMaterial);
     spar.position.y = 1.55;
     const sail = new THREE.Mesh(sailGeo, parchmentMat);
     sail.position.set(0.16, 1.72, 0.04);
     arm.add(spar, sail);
     windmillHub.add(arm);
   }
+  mergeStaticSubtreeByMaterial(THREE, windmillHub);
+  windmillHub.userData = { dynamicNode: true };
   root.add(windmillHub);
 
   const foamCount = isMobile ? 24 : 44;
@@ -296,13 +306,15 @@ export function createLivelyTownDetails({
   canopyArch.position.set(0, 1.24, -0.15);
   canopyArch.castShadow = !isMobile;
 
+  const ribGeo = new THREE.TorusGeometry(1.04, 0.036, 6, 18, Math.PI);
   for (let r = 0; r < 5; r += 1) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.036, 6, 18, Math.PI), woodMaterial);
+    const rib = new THREE.Mesh(ribGeo, woodMaterial);
     rib.position.set(0, 1.24, -1.25 + r * 0.55);
     caravanGroup.add(rib);
   }
+  const shaftGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.45, 7);
   for (const sx of [-0.42, 0.42]) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.45, 7), woodMaterial);
+    const shaft = new THREE.Mesh(shaftGeo, woodMaterial);
     shaft.rotation.x = Math.PI / 2 + 0.14;
     shaft.position.set(sx, 0.56, 2.08);
     caravanGroup.add(shaft);
@@ -331,11 +343,14 @@ export function createLivelyTownDetails({
     wg.position.set(wx, 0.46, wz);
     const tire = new THREE.Mesh(wheelGeo, ironMat);
     tire.rotation.y = Math.PI / 2;
+    wg.add(tire);
     for (let sp = 0; sp < 4; sp += 1) {
       const spoke = new THREE.Mesh(wheelSpokeGeo, woodMaterial);
       spoke.rotation.x = (sp * Math.PI) / 4;
       wg.add(spoke);
     }
+    mergeStaticSubtreeByMaterial(THREE, wg);
+    wg.userData = { dynamicNode: true };
     wagonWheels.push(wg);
     caravanGroup.add(wg);
   }
@@ -354,6 +369,7 @@ export function createLivelyTownDetails({
   caravanRestHalo.rotation.x = -Math.PI / 2;
   caravanRestHalo.position.y = 0.06;
   caravanRestHalo.visible = false;
+  caravanRestHalo.userData = { dynamicNode: true };
 
   const wagonHitProxy = new THREE.Mesh(
     new THREE.BoxGeometry(2.35, 2.35, 3.35),
@@ -366,6 +382,8 @@ export function createLivelyTownDetails({
     clickableTargets.push(wagonHitProxy);
   }
   caravanGroup.add(wagonBed, sideRailL, sideRailR, canopyArch, caravanStripe, caravanLantern, caravanRestHalo, wagonHitProxy);
+  mergeStaticSubtreeByMaterial(THREE, caravanGroup);
+  caravanGroup.userData = { dynamicNode: true };
 
   // =========================================================================
   // 4. 十座街区半开放挑檐敞轩内景
@@ -382,6 +400,14 @@ export function createLivelyTownDetails({
   const tableGeo = new THREE.BoxGeometry(1.35, 0.62, 0.68);
   const roofGeo = createPitchedRoofGeo(THREE, 3.95, 0.92, 2.86);
   const valenceGeo = new THREE.BoxGeometry(3.65, 0.22, 0.06);
+  const scrollGeo = new THREE.BoxGeometry(0.76, 0.04, 0.44);
+  const hourglassGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.28, 8);
+  const posterGeo = new THREE.BoxGeometry(0.42, 0.54, 0.03);
+  const boltGeo = new THREE.BoxGeometry(0.42, 1.18, 0.06);
+  const barGeo = new THREE.BoxGeometry(1.65, 0.72, 0.62);
+  const kettleGeo = new THREE.SphereGeometry(0.22, 10, 8);
+  const rackBarGeo = new THREE.BoxGeometry(2.4, 0.08, 0.08);
+  const plaqueGeo = new THREE.BoxGeometry(0.28, 0.22, 0.04);
   const sharedEaveGlowMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: 0xffe29a,
@@ -438,14 +464,14 @@ export function createLivelyTownDetails({
     if (spec.theme === "gate" || spec.theme === "books" || spec.theme === "bounty" || spec.theme === "war_map") {
       const desk = new THREE.Mesh(tableGeo, woodMaterial);
       desk.position.set(-0.35, 0.38, -0.15);
-      const scroll = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.44), parchmentMat);
+      const scroll = new THREE.Mesh(scrollGeo, parchmentMat);
       scroll.position.set(-0.35, 0.72, -0.15);
-      const hourglass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 8), brassMat);
+      const hourglass = new THREE.Mesh(hourglassGeo, brassMat);
       hourglass.position.set(0.12, 0.84, -0.2);
       g.add(desk, scroll, hourglass);
       if (spec.theme === "bounty") {
         for (let b = 0; b < 3; b += 1) {
-          const poster = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.54, 0.03), parchmentMat);
+          const poster = new THREE.Mesh(posterGeo, parchmentMat);
           poster.position.set(-0.8 + b * 0.62, 1.18, -0.94);
           g.add(poster);
         }
@@ -456,18 +482,16 @@ export function createLivelyTownDetails({
       g.add(counter);
       const mats = [crimsonClothMat, goldClothMat, jadeClothMat];
       for (let s = 0; s < 3; s += 1) {
-        const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.18, 0.06), mats[s]);
+        const bolt = new THREE.Mesh(boltGeo, mats[s]);
         bolt.position.set(-0.95 + s * 0.56, 1.32, -0.62);
+        bolt.userData = { dynamicNode: true };
         emaCards.push(bolt);
         g.add(bolt);
       }
     } else if (spec.theme === "tea_bar" || spec.theme === "herbs") {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.72, 0.62), woodMaterial);
+      const bar = new THREE.Mesh(barGeo, woodMaterial);
       bar.position.set(-0.25, 0.42, 0.05);
-      const kettle = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 10, 8),
-        spec.theme === "tea_bar" ? brassMat : jadeClothMat,
-      );
+      const kettle = new THREE.Mesh(kettleGeo, spec.theme === "tea_bar" ? brassMat : jadeClothMat);
       kettle.position.set(-0.25, 0.94, 0.05);
       g.add(bar, kettle);
       for (let w = 0; w < 3; w += 1) {
@@ -485,12 +509,13 @@ export function createLivelyTownDetails({
         g.add(wisp);
       }
     } else if (spec.theme === "ema") {
-      const rackBar = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.08), woodMaterial);
+      const rackBar = new THREE.Mesh(rackBarGeo, woodMaterial);
       rackBar.position.set(0, 1.48, -0.35);
       g.add(rackBar);
       for (let e = 0; e < 5; e += 1) {
-        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.04), parchmentMat);
+        const plaque = new THREE.Mesh(plaqueGeo, parchmentMat);
         plaque.position.set(-0.88 + e * 0.44, 1.28, -0.35);
+        plaque.userData = { dynamicNode: true };
         emaCards.push(plaque);
         g.add(plaque);
       }
@@ -499,11 +524,15 @@ export function createLivelyTownDetails({
       pedestal.position.set(0, 0.41, 0);
       armillaryOuter = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 8, 24), brassMat);
       armillaryOuter.position.set(0, 1.22, 0);
+      armillaryOuter.userData = { dynamicNode: true };
       armillaryInner = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.038, 8, 20), brassMat);
       armillaryInner.position.set(0, 1.22, 0);
+      armillaryInner.userData = { dynamicNode: true };
       g.add(pedestal, armillaryOuter, armillaryInner);
     }
 
+    mergeStaticSubtreeByMaterial(THREE, g);
+    g.userData = { dynamicNode: true };
     root.add(g);
     eaveEntries.push({ group: g, x: spec.x, z: spec.z, glb: spec.glb, extraGlb: spec.extraGlb, eaveGlow });
   }

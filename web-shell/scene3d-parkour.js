@@ -9,6 +9,7 @@
  */
 
 import { createMergedStaticClone } from "./scene3d-actors.js";
+import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 
 const PARKOUR_STEP_MESH_SPECS = [
   // 1. 水井广场 · 涌泉书廊登檐线
@@ -130,6 +131,7 @@ export function createParkourAndSecretChests({
     }
 
     if (topWalkMesh && Array.isArray(walkableMeshes)) {
+      topWalkMesh.userData = { ...topWalkMesh.userData, walkableGround: true };
       walkableMeshes.push(topWalkMesh);
     }
 
@@ -143,6 +145,7 @@ export function createParkourAndSecretChests({
     const ring = new THREE.Mesh(stepRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = s.topY + 0.025;
+    ring.userData = { dynamicNode: true };
     g.add(ring);
     stepRings.push({ mesh: ring, mat: ringMat, phase: i * 0.65 });
     glbMountTargets.push({ group: g, visual: s.visual, topY: s.topY });
@@ -155,6 +158,8 @@ export function createParkourAndSecretChests({
   const proxyMat = new THREE.MeshBasicMaterial();
   const haloGeo = new THREE.RingGeometry(0.58, 0.86, 28);
   const beamGeo = new THREE.CylinderGeometry(0.22, 0.48, 3.6, 14, 1, true);
+  const plinthGeo = new THREE.BoxGeometry(1.16, 0.12, 0.88);
+  const fallbackChestGeo = new THREE.BoxGeometry(0.76, 0.52, 0.54);
 
   for (let idx = 0; idx < ROOFTOP_SECRET_CHESTS.length; idx += 1) {
     const spec = ROOFTOP_SECRET_CHESTS[idx];
@@ -162,18 +167,13 @@ export function createParkourAndSecretChests({
     g.position.set(spec.x, spec.y, spec.z);
     g.rotation.y = spec.yaw;
 
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(1.16, 0.12, 0.88),
-      brassMat,
-    );
+    const plinth = new THREE.Mesh(plinthGeo, brassMat);
     plinth.position.y = 0.06;
     g.add(plinth);
 
-    const fallbackChest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.52, 0.54),
-      brassMat,
-    );
+    const fallbackChest = new THREE.Mesh(fallbackChestGeo, brassMat);
     fallbackChest.position.y = 0.36;
+    fallbackChest.userData = { dynamicNode: true };
     g.add(fallbackChest);
 
     const haloMat = new THREE.MeshBasicMaterial({
@@ -186,6 +186,7 @@ export function createParkourAndSecretChests({
     const halo = new THREE.Mesh(haloGeo, haloMat);
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = 0.14;
+    halo.userData = { dynamicNode: true };
 
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfde047,
@@ -197,6 +198,7 @@ export function createParkourAndSecretChests({
     });
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.y = 1.9;
+    beam.userData = { dynamicNode: true };
 
     const glowSpriteMat = new THREE.SpriteMaterial({
       map: glowTex,
@@ -262,26 +264,40 @@ export function createParkourAndSecretChests({
   const bobberRedMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xef4444 }));
   const lineMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.72 });
   const rippleGeo = new THREE.RingGeometry(0.18, 0.34, 24);
+  const pierDeckGeo = new THREE.BoxGeometry(2.1, 0.14, 2.35);
+  const pierPostGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.85, 8);
+  const rodGeo = new THREE.CylinderGeometry(0.022, 0.048, 2.85, 7);
+  const bobberBallGeo = new THREE.SphereGeometry(0.11, 10, 10);
+  const bobberTipGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.24, 6);
+  const pierHitGeo = new THREE.CylinderGeometry(1.35, 1.35, 2.2, 10);
+  const bobberHitGeo = new THREE.CylinderGeometry(0.95, 0.95, 1.4, 8);
+  const sharedPierGlowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+  });
   const fishBucketMounts = [];
 
   for (let fIdx = 0; fIdx < CANAL_FISHING_PIERS.length; fIdx += 1) {
     const fp = CANAL_FISHING_PIERS[fIdx];
     const pierGroup = new THREE.Group();
     const deckZ = fp.standZ + fp.dirZ * 0.95;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 2.35), woodMaterial);
+    const deck = new THREE.Mesh(pierDeckGeo, woodMaterial);
     deck.position.set(fp.standX, 0.16, deckZ);
     deck.receiveShadow = true;
+    deck.userData = { walkableGround: true };
     pierGroup.add(deck);
     if (Array.isArray(walkableMeshes)) walkableMeshes.push(deck);
 
-    const postGeo = new THREE.CylinderGeometry(0.09, 0.1, 0.85, 8);
     for (const sx of [-0.88, 0.88]) {
-      const p = new THREE.Mesh(postGeo, crateTrimMat);
+      const p = new THREE.Mesh(pierPostGeo, crateTrimMat);
       p.position.set(fp.standX + sx, -0.05, fp.standZ + fp.dirZ * 1.85);
       pierGroup.add(p);
     }
 
-    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.048, 2.85, 7), bambooMat);
+    const rod = new THREE.Mesh(rodGeo, bambooMat);
     rod.position.set(fp.standX + 0.38, 1.05, fp.standZ + fp.dirZ * 1.38);
     rod.rotation.x = fp.dirZ * 0.92;
     pierGroup.add(rod);
@@ -294,8 +310,9 @@ export function createParkourAndSecretChests({
 
     const bobberGroup = new THREE.Group();
     bobberGroup.position.set(fp.bobberX, -0.16, fp.bobberZ);
-    const bobberBall = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bobberRedMat);
-    const bobberTip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 6), brassMat);
+    bobberGroup.userData = { dynamicNode: true };
+    const bobberBall = new THREE.Mesh(bobberBallGeo, bobberRedMat);
+    const bobberTip = new THREE.Mesh(bobberTipGeo, brassMat);
     bobberTip.position.y = 0.14;
     bobberGroup.add(bobberBall, bobberTip);
     pierGroup.add(bobberGroup);
@@ -310,29 +327,22 @@ export function createParkourAndSecretChests({
     const ripple = new THREE.Mesh(rippleGeo, rippleMat);
     ripple.rotation.x = -Math.PI / 2;
     ripple.position.set(fp.bobberX, -0.21, fp.bobberZ);
+    ripple.userData = { dynamicNode: true };
     pierGroup.add(ripple);
 
-    const pierGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: 0x38bdf8,
-        transparent: true,
-        opacity: 0.72,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
+    const pierGlow = new THREE.Sprite(sharedPierGlowMat);
     pierGlow.position.set(fp.standX + 0.38, 1.35, fp.standZ + fp.dirZ * 0.95);
     pierGlow.scale.setScalar(1.35);
     pierGroup.add(pierGlow);
 
-    const pierHit = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 2.2, 10), proxyMat);
+    const pierHit = new THREE.Mesh(pierHitGeo, proxyMat);
     pierHit.position.set(fp.standX, 1.0, deckZ);
     pierHit.layers.set(1);
     pierHit.userData = { fishingSpotId: fp.id };
     clickableTargets.push(pierHit);
     pierGroup.add(pierHit);
 
-    const bobberHit = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.4, 8), proxyMat);
+    const bobberHit = new THREE.Mesh(bobberHitGeo, proxyMat);
     bobberHit.position.set(fp.bobberX, 0.2, fp.bobberZ);
     bobberHit.layers.set(1);
     bobberHit.userData = { fishingSpotId: fp.id };
@@ -348,6 +358,13 @@ export function createParkourAndSecretChests({
   const hearthVisuals = [];
   const ironMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x1e293b }));
   const brothMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+  const hearthRockGeo = new THREE.DodecahedronGeometry(0.18, 0);
+  const hearthLogGeo = new THREE.CylinderGeometry(0.07, 0.08, 1.05, 7);
+  const hearthPoleGeo = new THREE.CylinderGeometry(0.03, 0.038, 1.78, 6);
+  const hearthPotGeo = new THREE.SphereGeometry(0.38, 12, 10, 0, Math.PI * 2, Math.PI * 0.28, Math.PI * 0.72);
+  const hearthBrothGeo = new THREE.CircleGeometry(0.33, 14);
+  const hearthFlameGeo = new THREE.ConeGeometry(0.28, 0.56, 9);
+  const hearthHitGeo = new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10);
 
   for (let hIdx = 0; hIdx < HEARTH_COOKING_STATIONS.length; hIdx += 1) {
     const hs = HEARTH_COOKING_STATIONS[hIdx];
@@ -356,12 +373,12 @@ export function createParkourAndSecretChests({
 
     for (let s = 0; s < 8; s += 1) {
       const ang = (s / 8) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), stoneMaterial);
+      const rock = new THREE.Mesh(hearthRockGeo, stoneMaterial);
       rock.position.set(Math.cos(ang) * 0.66, 0.1, Math.sin(ang) * 0.66);
       hg.add(rock);
     }
     for (let l = 0; l < 3; l += 1) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 1.05, 7), crateTrimMat);
+      const log = new THREE.Mesh(hearthLogGeo, crateTrimMat);
       log.position.y = 0.12;
       log.rotation.z = Math.PI / 2;
       log.rotation.y = (l / 3) * Math.PI;
@@ -369,15 +386,15 @@ export function createParkourAndSecretChests({
     }
     for (let t = 0; t < 3; t += 1) {
       const ang = (t / 3) * Math.PI * 2 + 0.3;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 1.78, 6), ironMat);
+      const pole = new THREE.Mesh(hearthPoleGeo, ironMat);
       pole.position.set(Math.cos(ang) * 0.38, 0.82, Math.sin(ang) * 0.38);
       pole.rotation.z = Math.cos(ang) * 0.28;
       pole.rotation.x = -Math.sin(ang) * 0.28;
       hg.add(pole);
     }
-    const pot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10, 0, Math.PI * 2, Math.PI * 0.28, Math.PI * 0.72), ironMat);
+    const pot = new THREE.Mesh(hearthPotGeo, ironMat);
     pot.position.y = 0.74;
-    const broth = new THREE.Mesh(new THREE.CircleGeometry(0.33, 14), brothMat);
+    const broth = new THREE.Mesh(hearthBrothGeo, brothMat);
     broth.rotation.x = -Math.PI / 2;
     broth.position.y = 0.82;
     hg.add(pot, broth);
@@ -388,8 +405,9 @@ export function createParkourAndSecretChests({
       opacity: 0.88,
       blending: THREE.AdditiveBlending,
     });
-    const flameCone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 9), flameMat);
+    const flameCone = new THREE.Mesh(hearthFlameGeo, flameMat);
     flameCone.position.y = 0.34;
+    flameCone.userData = { dynamicNode: true };
     hg.add(flameCone);
 
     const fireGlowMat = new THREE.SpriteMaterial({
@@ -413,7 +431,7 @@ export function createParkourAndSecretChests({
       return { sprite: sp, mat: sm, offset: pIdx * 0.33 };
     });
 
-    const hearthHit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10), proxyMat);
+    const hearthHit = new THREE.Mesh(hearthHitGeo, proxyMat);
     hearthHit.position.y = 0.95;
     hearthHit.layers.set(1);
     hearthHit.userData = { cookingSpotId: hs.id };
@@ -423,6 +441,7 @@ export function createParkourAndSecretChests({
     hearthVisuals.push({ flameCone, fireGlow, fireGlowMat, steamPuffs, phase: hIdx * 1.4 });
     root.add(hg);
   }
+  mergeStaticSubtreeByMaterial(THREE, root);
 
   // 异步挂载真实 GLB 描金宝箱与木箱酒桶装饰
   void (async () => {
@@ -693,20 +712,24 @@ export function buildHorizonVistaAndTerraces({
   root.add(aqBoxInst);
 
   const canalExtMat = new THREE.MeshBasicMaterial({ color: 0x158694, transparent: true, opacity: 0.88 });
+  const extWaterGeo = new THREE.PlaneGeometry(46.0, 8.5);
   for (const extX of [-94.0, 94.0]) {
-    const extWater = new THREE.Mesh(new THREE.PlaneGeometry(46.0, 8.5), canalExtMat);
+    const extWater = new THREE.Mesh(extWaterGeo, canalExtMat);
     extWater.rotation.x = -Math.PI / 2;
     extWater.position.set(extX, -0.23, 0);
     root.add(extWater);
   }
+  const skiffHullGeo = new THREE.BoxGeometry(3.2, 0.34, 1.1);
+  const skiffSailGeo = new THREE.ConeGeometry(0.92, 2.85, 3);
   for (const [baseX, dir, phase] of [
     [82.5, 1, 0.6],
     [-83.5, -1, 2.4],
   ]) {
     const skiff = new THREE.Group();
     skiff.position.set(baseX, -0.12, dir * 1.1);
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.34, 1.1), woodMaterial);
-    const sail = new THREE.Mesh(new THREE.ConeGeometry(0.92, 2.85, 3), sailClothMat);
+    skiff.userData = { dynamicNode: true };
+    const hull = new THREE.Mesh(skiffHullGeo, woodMaterial);
+    const sail = new THREE.Mesh(skiffSailGeo, sailClothMat);
     sail.position.set(0.1, 1.52, 0);
     sail.scale.set(1.18, 1, 0.24);
     skiff.add(hull, sail);

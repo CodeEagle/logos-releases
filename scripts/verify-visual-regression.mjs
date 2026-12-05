@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 言灵大陆 · GitHub Actions 无头 Chromium WebGL2 3D 场景 1:1 视觉回归与极速首屏实测门禁
+ * 言灵大陆 · GitHub Actions 无头 Chromium WebGL2 3D 场景 1:1 视觉回归与移轴微缩光学门禁
  * (`scripts/verify-visual-regression.mjs`)
  */
 
@@ -86,6 +86,7 @@ try {
   const bootMetrics = await page.evaluate(() => window.__logosVisualProbe.getMetrics());
 
   const viewTelemetry = {};
+  const perfProbeTelemetry = {};
   const plates = profile.nano_banana2_master_plates;
 
   for (let i = 0; i < plates.length; i += 1) {
@@ -95,6 +96,7 @@ try {
         ? { x: 4.8, y: 0, z: 19.6, yaw: -2.55, moving: false, isSilkTeaStop: false }
         : null;
 
+    // 18 区光度/色度基线使用 aperture: "f11" 平直全焦，避免移轴散景干扰分区色度基线
     const snapMeta = await page.evaluate(
       async ({ cam, opt, caravan }) => {
         return await window.__logosVisualProbe.captureMasterView({
@@ -105,6 +107,9 @@ try {
           hour: opt.hour,
           weather: opt.weather,
           uTime: opt.uTime,
+          aperture: "f11",
+          tiltShiftStrength: 0.0,
+          warmupFrames: 2,
           caravanOverride: caravan,
           cleanFrame: true,
         });
@@ -117,9 +122,14 @@ try {
     saveDataUrlPng(snapMeta.dataUrl, join(outDir, fileName));
     const { dataUrl: _unused, ...cleanMeta } = snapMeta;
     viewTelemetry[p.id] = { ...cleanMeta, file: fileName };
+
+    if (p.id === "view_01_canal_hearth") {
+      const perfV1 = await page.evaluate(() => window.__logosVisualProbe.runPerfProbe?.(10) || null);
+      if (perfV1) perfProbeTelemetry.view_01_canal_hearth = perfV1;
+    }
   }
 
-  // 第 4 张：主视角 01 绕目标点水平环绕 +30° 视差验证帧（证明零 2D 贴片、真 3D 体积视差）
+  // 第 4 张：主视角 01 绕目标点水平环绕 +30° 视差验证帧（同样使用 f11 全焦）
   const p0 = plates[0];
   const dx = p0.camera.eye[0] - p0.camera.lookAt[0];
   const dz = p0.camera.eye[2] - p0.camera.lookAt[2];
@@ -139,6 +149,9 @@ try {
         hour: opt.hour,
         weather: opt.weather,
         uTime: opt.uTime,
+        aperture: "f11",
+        tiltShiftStrength: 0.0,
+        warmupFrames: 2,
         cleanFrame: true,
       });
     },
@@ -146,15 +159,75 @@ try {
   );
   saveDataUrlPng(yawSnap.dataUrl, join(outDir, "04_canal_parallax_yaw30.png"));
 
+  // 第 5~7 张：移轴微缩景观对比矩阵（diorama_tiltshift_plates）
+  const dioramaPlates = profile.diorama_tiltshift_plates || [];
+  for (let i = 0; i < dioramaPlates.length; i += 1) {
+    const dp = dioramaPlates[i];
+    const snapMeta = await page.evaluate(
+      async ({ cam, opt }) => {
+        return await window.__logosVisualProbe.captureMasterView({
+          eye: cam.eye,
+          lookAt: cam.lookAt,
+          fov: cam.fov,
+          artStyle: opt.artStyle,
+          hour: opt.hour,
+          weather: opt.weather,
+          uTime: opt.uTime,
+          aperture: opt.aperture,
+          warmupFrames: 2,
+          cleanFrame: true,
+        });
+      },
+      { cam: dp.camera, opt: dp.optics },
+    );
+    const fallbackName = `${String(i + 5).padStart(2, "0")}_${dp.id}.png`;
+    const fileName = dp.outputFile || fallbackName;
+    saveDataUrlPng(snapMeta.dataUrl, join(outDir, fileName));
+    const { dataUrl: _unused, ...cleanMeta } = snapMeta;
+    viewTelemetry[dp.id] = { ...cleanMeta, file: fileName, aperture: dp.optics.aperture };
+
+    if (dp.id === "diorama_canal_f18") {
+      const preMem = await page.evaluate(() => window.__logosVisualProbe.getMetrics().memory || null);
+      const perfDiorama = await page.evaluate(() => window.__logosVisualProbe.runPerfProbe?.(10) || null);
+      const postMem = await page.evaluate(() => window.__logosVisualProbe.getMetrics().memory || null);
+      if (perfDiorama) {
+        perfProbeTelemetry.diorama_canal_f18 = {
+          ...perfDiorama,
+          cycleMemDelta:
+            preMem && postMem
+              ? {
+                  geometries: (postMem.geometries ?? 0) - (preMem.geometries ?? 0),
+                  textures: (postMem.textures ?? 0) - (preMem.textures ?? 0),
+                }
+              : null,
+        };
+      }
+    }
+  }
+
+  const postCycleMetrics = await page.evaluate(() => window.__logosVisualProbe.getMetrics());
+  const preMem = bootMetrics?.memory || {};
+  const postMem = postCycleMetrics?.memory || {};
+  const memoryLeakDelta = {
+    geometries: (postMem.geometries ?? 0) - (preMem.geometries ?? 0),
+    textures: (postMem.textures ?? 0) - (preMem.textures ?? 0),
+  };
+
   const telemetryPayload = {
     capturedAt: new Date().toISOString(),
     wallBootMs,
     pageErrors,
     bootMetrics,
+    postCycleMetrics,
+    memoryLeakDelta,
+    perfProbe: perfProbeTelemetry,
     views: viewTelemetry,
   };
   writeFileSync(join(outDir, "probe_telemetry.json"), JSON.stringify(telemetryPayload, null, 2));
-  console.log(`[visual-regression] Captured 5 WebGL2 frames via direct framebuffer readback (wallBootMs=${wallBootMs}ms)`);
+  const totalFrames = 2 + plates.length + dioramaPlates.length;
+  console.log(
+    `[visual-regression] Captured ${totalFrames} WebGL2 frames via direct framebuffer readback (wallBootMs=${wallBootMs}ms)`,
+  );
 
   if (pageErrors.length > 0) {
     console.error("[visual-regression] Uncaught page/console errors:", pageErrors);
