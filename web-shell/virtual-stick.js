@@ -175,7 +175,8 @@ export function createVirtualStickController(stageWrap) {
 
   function updateKnobFromClient(clientX, clientY) {
     const rect = pad.getBoundingClientRect();
-    const maxR = Math.max(24, Math.min(MAX_RADIUS, pad.clientWidth * 0.34));
+    const padSpan = Number(rect.width || pad.clientWidth || 98);
+    const maxR = Math.max(24, Math.min(MAX_RADIUS, padSpan * 0.34));
     const cx = rect.left + rect.width * 0.5;
     const cy = rect.top + rect.height * 0.5;
     const dx = clientX - cx;
