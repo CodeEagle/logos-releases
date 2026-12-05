@@ -253,7 +253,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   });
 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
-  const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, glowTex, walkableMeshes });
+  const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, clickableTargets, glowTex, walkableMeshes });
   const mysteryAltars = createParkourAndSecretChests({
     THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
   });
@@ -582,7 +582,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const focusX = visualProbeOverride ? visualProbeOverride.lookAt[0] : townPlayerTargetPos.x;
     const focusZ = visualProbeOverride ? visualProbeOverride.lookAt[2] : townPlayerTargetPos.z;
     const livelySnap = !isCombat
-      ? livelyDetails.update(nowSec, rawDt, focusX, focusZ, atmosphereBlender.windowGlow, isEco)
+      ? livelyDetails.update(nowSec, rawDt, focusX, focusZ, atmosphereBlender.windowGlow, isEco, !visualProbeOverride && Boolean(latestSnapshot?.town?.canalIceWalk))
       : null;
 
     if (!visualProbeOverride) {

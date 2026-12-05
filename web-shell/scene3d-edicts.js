@@ -11,7 +11,7 @@
  * 3. **🗿 异界回响铭碑 (`echoBeacons`)**：在玩家铭刻真言的精确 `(x, z)` 坐标升起切角发光青金符文石碑。
  */
 
-export function createLogosEdictVisuals({ THREE, parentGroup, glowTex, walkableMeshes = [] }) {
+export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets = [], glowTex, walkableMeshes = [] }) {
   const root = new THREE.Group();
   parentGroup.add(root);
 
@@ -124,6 +124,36 @@ export function createLogosEdictVisuals({ THREE, parentGroup, glowTex, walkableM
     beaconPool.push({ group: bg, glyph });
   }
 
+  // 4. V7.1 河心寒渊晶冰窟 (x = 6.0, z = 0.0)：凝霜封河时浮现发光凿冰窟与红金浮漂，支持点选触发凿冰垂钓
+  const iceHoleGroup = new THREE.Group();
+  iceHoleGroup.position.set(6.0, -0.02, 0.0);
+  iceHoleGroup.visible = false;
+  const holeRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.95, 0.14, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe }),
+  );
+  holeRim.rotation.x = Math.PI / 2;
+  const holePool = new THREE.Mesh(
+    new THREE.CircleGeometry(0.88, 24),
+    new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.92 }),
+  );
+  holePool.rotation.x = -Math.PI / 2;
+  const iceBobber = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.22, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+  );
+  iceBobber.position.y = 0.28;
+  const iceHoleHit = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.35, 1.35, 1.4, 12),
+    new THREE.MeshBasicMaterial(),
+  );
+  iceHoleHit.position.y = 0.5;
+  iceHoleHit.layers.set(1);
+  iceHoleHit.userData = { fishingSpotId: "ice_hole_central" };
+  clickableTargets.push(iceHoleHit);
+  iceHoleGroup.add(holePool, holeRim, iceBobber, iceHoleHit);
+  root.add(iceHoleGroup);
+
   let currentAura = "none";
   let canalIceEnabled = false;
   let diagnosticClean = false;
@@ -140,8 +170,10 @@ export function createLogosEdictVisuals({ THREE, parentGroup, glowTex, walkableM
       if (!town) return;
       canalIceEnabled = Boolean(town.canalIceWalk);
       currentAura = town.activeEdictAura || "none";
-      iceBridgeInst.visible = canalIceEnabled && !diagnosticClean;
-      iceRimInst.visible = canalIceEnabled && !diagnosticClean;
+      const showIce = canalIceEnabled && !diagnosticClean;
+      iceBridgeInst.visible = showIce;
+      iceRimInst.visible = showIce;
+      iceHoleGroup.visible = showIce;
 
       const palette = AURA_COLORS[currentAura];
       auraGroup.visible = Boolean(palette) && !diagnosticClean;
@@ -168,6 +200,7 @@ export function createLogosEdictVisuals({ THREE, parentGroup, glowTex, walkableM
         auraGroup.visible = false;
         iceBridgeInst.visible = false;
         iceRimInst.visible = false;
+        iceHoleGroup.visible = false;
         for (const s of beaconPool) s.group.visible = false;
       }
     },
@@ -187,6 +220,8 @@ export function createLogosEdictVisuals({ THREE, parentGroup, glowTex, walkableM
       }
       if (iceBridgeInst.visible) {
         iceMat.opacity = 0.66 + Math.sin(nowSec * 2.2) * 0.08;
+        iceBobber.position.y = 0.28 + Math.sin(nowSec * 3.8) * 0.09;
+        iceBobber.rotation.y = nowSec * 2.1;
       }
       for (let i = 0; i < beaconPool.length; i += 1) {
         const slot = beaconPool[i];

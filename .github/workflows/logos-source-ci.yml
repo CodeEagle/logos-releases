@@ -560,7 +560,7 @@ jobs:
           STAGE="$RUNNER_TEMP/stage-bundle"
           SHORT_SHA="${SOURCE_SHA:0:7}"
           RELEASE_TAG="v1.0.${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
-          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — Nano Banana 2 主视觉 1:1 真 3D 还原、极速并发首屏与无杂线 PBR/AgX 光学版 V6.2"
+          RELEASE_TITLE="言灵大陆：异乡旅人 ${RELEASE_TAG} — 清透三渲二定稿与言灵律令·生态共鸣版 V7.1（凿冰寒渊垂钓·赤焰随身炙烤·冰河捷径黑市）"
 
           node --stack-size=176 "ci-repo/scripts/verify-safari-stack.mjs" "$STAGE/web-playable" "$STAGE/web-playable"
           NODE_PATH="${GITHUB_WORKSPACE}/ci-repo/node_modules" node "ci-repo/scripts/verify-visual-regression.mjs" "$STAGE/web-playable" "$STAGE/visual-regression"

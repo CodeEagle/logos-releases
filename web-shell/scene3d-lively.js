@@ -34,21 +34,31 @@ const CARAVAN_NODES = [
 ];
 
 const CARAVAN_SPEED = 3.4;
-const CARAVAN_SEGMENTS = (() => {
+const ICE_SHORTCUT_NODES = [
+  { x: 14.0, z: 0.0, districtId: "ice_canal_bazaar", pauseSec: 12.5 },
+  { x: 28.0, z: 0.0, districtId: "east_market", pauseSec: 0 },
+  { x: -16.0, z: 0.0, districtId: "tavern", pauseSec: 3.0 },
+  { x: 0.0, z: 0.0, districtId: "well_plaza", pauseSec: 0 },
+];
+
+function buildWebSegments(nodes, speed) {
   const list = [];
   let t = 0;
-  for (let i = 0; i < CARAVAN_NODES.length; i += 1) {
-    const a = CARAVAN_NODES[i];
-    const b = CARAVAN_NODES[(i + 1) % CARAVAN_NODES.length];
+  for (let i = 0; i < nodes.length; i += 1) {
+    const a = nodes[i];
+    const b = nodes[(i + 1) % nodes.length];
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
-    const travelSec = dist / CARAVAN_SPEED;
+    const travelSec = dist / speed;
     const totalSec = a.pauseSec + travelSec;
     list.push({ a, b, travelSec, pauseSec: a.pauseSec, startSec: t, totalSec });
     t += totalSec;
   }
   return list;
-})();
+}
+const CARAVAN_SEGMENTS = buildWebSegments(CARAVAN_NODES, CARAVAN_SPEED);
+const ICE_SHORTCUT_SEGMENTS = buildWebSegments(ICE_SHORTCUT_NODES, 4.2);
 const CARAVAN_TOTAL_SEC = CARAVAN_SEGMENTS.reduce((s, seg) => s + seg.totalSec, 0);
+const ICE_SHORTCUT_TOTAL_SEC = ICE_SHORTCUT_SEGMENTS.reduce((s, seg) => s + seg.totalSec, 0);
 
 function bridgeDeckHeight(x, z) {
   if (Math.abs(z) >= 4.2) return 0;
@@ -58,10 +68,12 @@ function bridgeDeckHeight(x, z) {
   return 0;
 }
 
-export function sampleWebCaravanPose(timeSec) {
-  const loopT = ((timeSec % CARAVAN_TOTAL_SEC) + CARAVAN_TOTAL_SEC) % CARAVAN_TOTAL_SEC;
-  let seg = CARAVAN_SEGMENTS[0];
-  for (const s of CARAVAN_SEGMENTS) {
+export function sampleWebCaravanPose(timeSec, canalIceWalk = false) {
+  const segs = canalIceWalk ? ICE_SHORTCUT_SEGMENTS : CARAVAN_SEGMENTS;
+  const totalSec = canalIceWalk ? ICE_SHORTCUT_TOTAL_SEC : CARAVAN_TOTAL_SEC;
+  const loopT = ((timeSec % totalSec) + totalSec) % totalSec;
+  let seg = segs[0];
+  for (const s of segs) {
     if (loopT >= s.startSec && loopT < s.startSec + s.totalSec) {
       seg = s;
       break;
@@ -74,13 +86,15 @@ export function sampleWebCaravanPose(timeSec) {
   const dz = seg.b.z - seg.a.z;
   const x = seg.a.x + dx * u;
   const z = seg.a.z + dz * u;
-  const y = bridgeDeckHeight(x, z);
+  const y = canalIceWalk ? 0 : bridgeDeckHeight(x, z);
   const isSilkTeaStop =
     !moving &&
+    seg.pauseSec > 0 &&
     (seg.a.districtId === "well_plaza" ||
       seg.a.districtId === "east_market" ||
-      seg.a.districtId === "tavern");
-  return { x, y, z, yaw: Math.atan2(dx, dz), moving, isSilkTeaStop };
+      seg.a.districtId === "tavern" ||
+      seg.a.districtId === "ice_canal_bazaar");
+  return { x, y, z, yaw: Math.atan2(dx, dz), moving, isSilkTeaStop, isIceBazaar: seg.a.districtId === "ice_canal_bazaar" };
 }
 
 const EAVE_SPECS = [
@@ -547,7 +561,7 @@ export function createLivelyTownDetails({
     setCaravanOverride(pose = null) {
       caravanOverridePose = pose;
     },
-    update(nowSec, dt, playerX, playerZ, windowGlow = 0, isEco = false) {
+    update(nowSec, dt, playerX, playerZ, windowGlow = 0, isEco = false, canalIceWalk = false) {
       // 1. 铁匠挥锤与飞溅火星（玩家在 52m 视野内时更新粒子）
       const dForgeSq = (playerX - FORGE_POS.x) ** 2 + (playerZ - FORGE_POS.z) ** 2;
       let forgeStruckThisFrame = false;
@@ -614,8 +628,8 @@ export function createLivelyTownDetails({
         foamPoints.visible = false;
       }
 
-      // 3. 巡逻商队四轮篷车移动、车轮转动与驻车丝茶奇遇鎏金光环
-      const caravan = caravanOverridePose || sampleWebCaravanPose(nowSec);
+      // 3. 巡逻商队四轮篷车移动、冰河捷径与河心黑市发光法阵
+      const caravan = caravanOverridePose || sampleWebCaravanPose(nowSec, canalIceWalk);
       caravanGroup.position.set(caravan.x, caravan.y || 0, caravan.z);
       caravanGroup.rotation.y = caravan.yaw;
       if (caravan.moving) {
@@ -626,9 +640,10 @@ export function createLivelyTownDetails({
       } else if (caravan.isSilkTeaStop) {
         const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.4);
         caravanRestHalo.visible = true;
+        caravanRestHaloMat.color.setHex(caravan.isIceBazaar ? 0x38bdf8 : 0xfde047);
         caravanRestHalo.rotation.z = nowSec * 0.9;
-        caravanRestHalo.scale.setScalar(0.95 + pulse * 0.1);
-        caravanRestHaloMat.opacity = 0.48 + pulse * 0.36;
+        caravanRestHalo.scale.setScalar(0.95 + pulse * 0.12);
+        caravanRestHaloMat.opacity = 0.52 + pulse * 0.38;
       } else {
         caravanRestHalo.visible = false;
       }
