@@ -231,11 +231,11 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   const pavingCanvas = document.createElement("canvas");
   pavingCanvas.width = pavingCanvas.height = S;
   const pctx = pavingCanvas.getContext("2d");
-  pctx.fillStyle = "#484f36";
+  pctx.fillStyle = "#666852";
   pctx.fillRect(0, 0, S, S);
 
   for (let m = 0; m < 80; m += 1) {
-    pctx.fillStyle = m % 2 === 0 ? "rgba(64, 82, 44, 0.40)" : "rgba(58, 50, 40, 0.38)";
+    pctx.fillStyle = m % 2 === 0 ? "rgba(86, 100, 62, 0.34)" : "rgba(78, 70, 56, 0.32)";
     pctx.beginPath();
     pctx.arc(rnd() * S, rnd() * S, 8 + rnd() * 18, 0, Math.PI * 2);
     pctx.fill();
@@ -246,11 +246,11 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   const pCellH = S / pRows;
   const pCellW = S / pCols;
   const stonePalette = [
-    [186, 174, 148],
-    [172, 160, 136],
-    [196, 184, 158],
-    [160, 150, 128],
-    [179, 168, 142],
+    [200, 188, 162],
+    [186, 174, 150],
+    [210, 198, 172],
+    [174, 164, 142],
+    [193, 182, 156],
   ];
   for (let r = 0; r < pRows; r += 1) {
     const shift = (r % 2) * (pCellW * 0.48);
@@ -261,19 +261,19 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
       const h = pCellH - 6.5 + (rnd() - 0.5) * 3.0;
       const baseRgb = stonePalette[Math.floor(rnd() * stonePalette.length)];
       const jitter = Math.floor((rnd() - 0.5) * 18);
-      const rr = Math.max(120, Math.min(226, baseRgb[0] + jitter));
-      const gg = Math.max(112, Math.min(216, baseRgb[1] + jitter));
-      const bb = Math.max(96, Math.min(190, baseRgb[2] + jitter));
+      const rr = Math.max(134, Math.min(232, baseRgb[0] + jitter));
+      const gg = Math.max(126, Math.min(232, baseRgb[1] + jitter));
+      const bb = Math.max(110, Math.min(212, baseRgb[2] + jitter));
       for (const ox of [0, S, -S]) {
         for (const oy of [0, S, -S]) {
           if (x + ox + w < 0 || x + ox > S || y + oy + h < 0 || y + oy > S) continue;
-          pctx.fillStyle = "rgba(34, 32, 24, 0.58)";
+          pctx.fillStyle = "rgba(44, 42, 32, 0.50)";
           roundRectFill(pctx, x + ox + 3.5, y + oy + 4.2, w, h, 7);
           pctx.fillStyle = `rgb(${rr}, ${gg}, ${bb})`;
           roundRectFill(pctx, x + ox + 2.5, y + oy + 2.5, w, h, 7);
-          pctx.fillStyle = "rgba(232, 222, 198, 0.22)";
+          pctx.fillStyle = "rgba(238, 228, 204, 0.24)";
           pctx.fillRect(x + ox + 5.5, y + oy + 3.5, Math.max(4, w - 6), 2);
-          pctx.fillStyle = "rgba(112, 102, 82, 0.22)";
+          pctx.fillStyle = "rgba(128, 118, 96, 0.20)";
           roundRectFill(pctx, x + ox + 6, y + oy + 7, w * 0.55, h * 0.46, 5);
         }
       }

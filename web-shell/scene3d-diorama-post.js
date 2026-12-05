@@ -119,7 +119,7 @@ const BOKEH_FRAG = `
       float depthDelta = abs(linDepth - uFocusDepth) / max(uFocusDepth * 0.95, 14.0);
       absDepthTerm = uHasDepthTex * 0.52 * clamp(depthDelta, 0.0, 0.40) * smoothstep(0.08, 0.22, absTilt);
     }
-    float coc = smoothstep(uTiltBand * 0.5, uTiltBand, absTilt + absDepthTerm);
+    float coc = smoothstep(uTiltBand * 0.62, uTiltBand, absTilt + absDepthTerm);
 
     if (coc <= 0.01) {
       gl_FragColor = vec4(texture2D(uSceneTex, vUv).rgb, 0.0);
@@ -221,7 +221,7 @@ const COMPOSITE_FRAG = `
     float edgeContrast = max(max(abs(ln - lc), abs(ls - lc)), max(abs(le - lc), abs(lw - lc)));
     vec2 aaDir = gx > gy ? vec2(0.0, uInternalTexel.y * 0.42) : vec2(uInternalTexel.x * 0.42, 0.0);
     vec3 aaCol = 0.5 * (texture2D(uSceneTex, vUv + aaDir).rgb + texture2D(uSceneTex, vUv - aaDir).rgb);
-    float aaBlend = smoothstep(0.07, 0.28, edgeContrast) * 0.30;
+    float aaBlend = smoothstep(0.14, 0.36, edgeContrast) * 0.22;
     vec3 sharpBase = mix(c, aaCol, aaBlend);
 
     vec4 aoBloom = texture2D(uAoBloomTex, vUv);
@@ -239,9 +239,9 @@ const COMPOSITE_FRAG = `
       vec3 maxN = max(c, max(max(n, s), max(e, w))) * aoMask;
       vec3 avgN = (n + s + e + w) * 0.25 * aoMask;
       vec3 span = maxN - minN;
-      vec3 damp = 1.0 / (1.0 + span * 1.35);
+      vec3 damp = 1.0 / (1.0 + span * 0.85);
       vec3 detail = sceneCol - avgN;
-      sceneCol = clamp(sceneCol + detail * rcasW * damp, minN * 0.96, maxN * 1.04);
+      sceneCol = clamp(sceneCol + detail * rcasW * damp, minN * 0.91, maxN * 1.09);
     }
 
     vec3 hdr = sceneCol + aoBloom.rgb * uBloomStrength;
@@ -315,6 +315,7 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
   let aoBloomRtA = null;
   let aoBloomRtB = null;
   let bokehRt = null;
+  let bokehRtInitialized = false;
 
   const fallbackDepthTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   fallbackDepthTex.needsUpdate = true;
@@ -555,11 +556,12 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
         fsQuad.material = bokehMat;
         renderer.setRenderTarget(bokehRt);
         renderer.render(fsScene, fsCam);
+        bokehRtInitialized = true;
       }
 
       compositeMat.uniforms.uSceneTex.value = sceneRt.texture;
       compositeMat.uniforms.uAoBloomTex.value = aoBloomRtA.texture;
-      compositeMat.uniforms.uBokehTex.value = bokehRt.texture;
+      compositeMat.uniforms.uBokehTex.value = bokehRtInitialized ? bokehRt.texture : sceneRt.texture;
       compositeMat.uniforms.uBloomStrength.value = bloomStrength;
       compositeMat.uniforms.uExposure.value = exposure;
       compositeMat.uniforms.uVignette.value = vignette;
@@ -603,6 +605,7 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
       aoBloomRtA = null;
       aoBloomRtB = null;
       bokehRt = null;
+      bokehRtInitialized = false;
     },
   };
 }

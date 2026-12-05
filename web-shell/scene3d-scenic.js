@@ -123,7 +123,7 @@ export function createScenicMasterpieces({
     const vaultGeo = new THREE.CylinderGeometry(3.65, 3.65, 9.15, 20, 1, true, 0, Math.PI);
     const vault = new THREE.Mesh(vaultGeo, mossyStoneMat);
     vault.rotation.z = Math.PI / 2;
-    vault.scale.set(1, 0.34, 1);
+    vault.scale.set(0.34, 1, 1);
     vault.position.set(0, -0.52, 0);
     brGroup.add(vault);
 

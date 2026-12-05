@@ -408,7 +408,7 @@ export function createVisualProbeApi(deps) {
       deps.setQualityHigh();
       const eye = cfg.eye || [-6.8, 5.8, 12.6];
       const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
-      await deps.chunkStreamer.flushForPose(lookAt[0], lookAt[2], 46);
+      await deps.chunkStreamer.flushForPose(lookAt[0], lookAt[2], 36);
       await Promise.all(Array.from(deps.glbPromiseCache.values()));
       const probe = {
         eye,

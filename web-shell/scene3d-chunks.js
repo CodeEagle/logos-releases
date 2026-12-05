@@ -357,7 +357,7 @@ export class ChunkedWorldStreamer {
     this.sharedWaterSliceGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12);
     this.sharedWaterSliceGeo.rotateX(-Math.PI / 2);
     this._tmpDummy = new THREE.Object3D();
-    this.maxResidentChunks = this.isMobile ? 8 : 12;
+    this.maxResidentChunks = this.isMobile ? 8 : 14;
     this.frameSeq = 0;
 
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
@@ -704,15 +704,16 @@ export class ChunkedWorldStreamer {
           glbPath.includes("watermill") ||
           glbPath.includes("south_gate");
         const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
+        const castBldgShadow = !this.isMobile && !glbPath.includes("grain_field") && !glbPath.includes("chest_gold");
         if (needsCustomNodes || isPrimaryClickable) {
           let inst;
           if (needsCustomNodes) {
             inst = proto.clone(true);
-            this.matPool.applyToObjectTree(inst, { castShadow: !this.isMobile, receiveShadow: !this.isMobile });
+            this.matPool.applyToObjectTree(inst, { castShadow: castBldgShadow, receiveShadow: !this.isMobile });
             this._configureSpecialSubmeshes(inst, glbPath);
           } else {
             inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
-              castShadow: !this.isMobile,
+              castShadow: castBldgShadow,
               receiveShadow: !this.isMobile,
             });
           }
@@ -738,7 +739,8 @@ export class ChunkedWorldStreamer {
         }
       });
       for (const [bGlb, bTransforms] of batchedBuildings) {
-        addInstancedProto(this.THREE, entry.group, loadedMap.get(bGlb), bTransforms, this.matPool, !this.isMobile);
+        const castBldgShadow = !this.isMobile && !bGlb.includes("grain_field") && !bGlb.includes("chest_gold");
+        addInstancedProto(this.THREE, entry.group, loadedMap.get(bGlb), bTransforms, this.matPool, castBldgShadow);
       }
 
       for (const [propGlb, transforms] of propEntries) {
@@ -795,7 +797,7 @@ export class ChunkedWorldStreamer {
     }
   }
 
-  async flushForPose(px, pz, radius = 56) {
+  async flushForPose(px, pz, radius = 36) {
     this.syncActiveWindow(null, px, pz, radius);
     while (this.buildQueue.length > 0) {
       const ent = this.buildQueue.shift();
@@ -804,8 +806,9 @@ export class ChunkedWorldStreamer {
     }
     for (const ent of this.chunks.values()) {
       const d = distToChunkBox(px, pz, ent.cx, ent.cz);
-      ent.targetActive = d <= radius * 1.45;
+      ent.targetActive = d <= radius;
       if (ent.targetActive) {
+        ent.lastUsedFrame = ++this.frameSeq;
         if (!ent.built) this._buildChunkBaseGeometry(ent);
         this._mountChunk(ent);
         ent.fade = 1;
@@ -813,6 +816,8 @@ export class ChunkedWorldStreamer {
         if (ent.spec && !ent.glbPopulated && !ent.glbLoading) {
           this._ensureChunkGlbAssets(ent, true);
         }
+      } else {
+        this._unmountChunk(ent);
       }
     }
     const waits = [];
@@ -820,6 +825,7 @@ export class ChunkedWorldStreamer {
       if (ent.glbPromise) waits.push(ent.glbPromise);
     }
     await Promise.all(waits);
+    this._evictLruChunks();
   }
 
   step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0, rainIntensity = 0, skyUniforms = null) {

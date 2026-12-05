@@ -42,13 +42,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
   const maxNativeDpr = isMobile ? Math.min(1.75, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
 
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: false,
-    preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture),
-    powerPreference: "high-performance",
-  });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture), powerPreference: "high-performance" });
   renderer.setPixelRatio(maxNativeDpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping || THREE.ACESFilmicToneMapping;
@@ -94,12 +88,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   sunLight.castShadow = !isMobile;
   const shadowRes = isSoftwareGl ? 1024 : (isMobile ? 1024 : 1536);
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
-  sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 90;
-  sunLight.shadow.camera.left = -22;
-  sunLight.shadow.camera.right = 22;
-  sunLight.shadow.camera.top = 22;
-  sunLight.shadow.camera.bottom = -22;
+  Object.assign(sunLight.shadow.camera, { near: 2, far: 90, left: -22, right: 22, top: 22, bottom: -22 });
   sunLight.shadow.bias = -0.0005;
   sunLight.shadow.normalBias = 0.032;
   scene.add(sunLight);
@@ -109,33 +98,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   combatGroup.visible = false;
   scene.add(townGroup, combatGroup);
 
-  const woodMaterial = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ map: walnutTex }), { userData: { matClass: "wood" } }),
-  );
-  const bankMaterial = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }), {
-      normalMap: cobbleTex.meadowNormalMap,
-      userData: { matClass: "foliage", roughness: 0.92 },
-    }),
-  );
+  const woodMaterial = matPool.getStylizedMaterial(Object.assign(new THREE.MeshBasicMaterial({ map: walnutTex }), { userData: { matClass: "wood" } }));
+  const bankMaterial = matPool.getStylizedMaterial(Object.assign(new THREE.MeshBasicMaterial({ map: cobbleTex.meadowMap }), { normalMap: cobbleTex.meadowNormalMap, userData: { matClass: "foliage", roughness: 0.92 } }));
   const pavingMaterial = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff }), {
-      userData: {
-        matClass: "stone",
-        worldMap: cobbleTex.pavingMap,
-        worldNormalMap: cobbleTex.pavingNormalMap,
-        worldUvScale: 0.34,
-        polygonOffsetFactor: -1,
-      },
-    }),
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0xffffff }), { userData: { matClass: "stone", worldMap: cobbleTex.pavingMap, worldNormalMap: cobbleTex.pavingNormalMap, worldUvScale: 0.34, polygonOffsetFactor: -1 } }),
     { polygonOffsetFactor: -1 },
   );
-  const stoneMaterial = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ color: 0xeae2d2, map: archTex.ashlarStoneMap }), {
-      normalMap: archTex.ashlarStoneNormal,
-      userData: { matClass: "stone" },
-    }),
-  );
+  const stoneMaterial = matPool.getStylizedMaterial(Object.assign(new THREE.MeshBasicMaterial({ color: 0xeae2d2, map: archTex.ashlarStoneMap }), { normalMap: archTex.ashlarStoneNormal, userData: { matClass: "stone" } }));
 
   const clickableTargets = [];
   const walkableMeshes = [];
@@ -146,13 +115,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   bridgeWarmLight.position.set(0, 3.4, 0);
   townGroup.add(bridgeWarmLight);
 
-  const lanternSpriteMat = new THREE.SpriteMaterial({
-    map: glowTex,
-    color: 0xffe8a3,
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.AdditiveBlending,
-  });
+  const lanternSpriteMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffe8a3, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending });
 
   const playerFlowHalo = new THREE.Mesh(
     new THREE.RingGeometry(0.45, 0.68, 28),
@@ -193,18 +156,69 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let npcPackStarted = false;
   let shadersPrewarmed = false;
 
+  const glbTexDedupCache = new Map();
+  let dedupCtx = null;
+  const fingerprintTex = (tex) => {
+    const img = tex?.image;
+    const w = img?.width || img?.naturalWidth || 0;
+    const h = img?.height || img?.naturalHeight || 0;
+    if (!img || w <= 0 || h <= 0) return null;
+    try {
+      if (!dedupCtx) {
+        const c = document.createElement("canvas");
+        c.width = 8;
+        c.height = 8;
+        dedupCtx = c.getContext("2d", { willReadFrequently: true });
+      }
+      if (!dedupCtx) return null;
+      dedupCtx.clearRect(0, 0, 8, 8);
+      dedupCtx.drawImage(img, 0, 0, 8, 8);
+      const data = dedupCtx.getImageData(0, 0, 8, 8).data;
+      let hash = 0x811c9dc5;
+      for (let i = 0; i < data.length; i += 1) {
+        hash ^= data[i];
+        hash = Math.imul(hash, 0x01000193);
+      }
+      return `${tex.colorSpace || ""}:${w}x${h}:${(hash >>> 0).toString(16)}`;
+    } catch {
+      return null;
+    }
+  };
+  const dedupGlbTextures = (root) => {
+    if (!root?.traverse) return;
+    const kept = new Set();
+    const toDispose = new Set();
+    const slots = ["map", "emissiveMap", "normalMap"];
+    root.traverse((node) => {
+      if (!node?.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const s of slots) {
+          const tex = m[s];
+          if (!tex) continue;
+          const key = fingerprintTex(tex);
+          if (!key) { kept.add(tex); continue; }
+          const cached = glbTexDedupCache.get(key);
+          if (cached && cached !== tex) { m[s] = cached; kept.add(cached); toDispose.add(tex); }
+          else {
+            if (!cached) { tex.anisotropy = Math.min(8, maxAniso); glbTexDedupCache.set(key, tex); }
+            kept.add(tex);
+          }
+        }
+      }
+    });
+    for (const t of toDispose) { if (!kept.has(t)) t.dispose?.(); }
+  };
+
   const loadGlbCached = (relPath) => {
     if (glbPromiseCache.has(relPath)) return glbPromiseCache.get(relPath);
     const p = new Promise((resolve) => {
-      loader.load(
-        `./models3d/${relPath}?v=${rev}`,
-        (gltf) => {
-          loadedGlbCount += 1;
-          resolve(gltf);
-        },
-        undefined,
-        () => resolve(null),
-      );
+      loader.load(`./models3d/${relPath}?v=${rev}`, (gltf) => {
+        loadedGlbCount += 1;
+        dedupGlbTextures(gltf?.scene);
+        resolve(gltf);
+      }, undefined, () => resolve(null));
     });
     glbPromiseCache.set(relPath, p);
     return p;
@@ -226,34 +240,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     pulseVfx.trigger(px, pz, colorHex);
   }
 
-  const townscape = createTownscapeInfrastructure({
-    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile,
-  });
-  const scenicMasterpieces = createScenicMasterpieces({
-    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile,
-  });
-  const livelyDetails = createLivelyTownDetails({
-    THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile,
-  });
-  const chunkStreamer = new ChunkedWorldStreamer({
-    THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,
-    glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile,
-  });
+  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile });
+  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile });
+  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
+  const chunkStreamer = new ChunkedWorldStreamer({ THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial, glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
-
-  const combatStage = createCombatStageController({
-    THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex,
-    loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile,
-  });
-
+  const combatStage = createCombatStageController({ THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex, loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile });
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, clickableTargets, glowTex, walkableMeshes });
-  const mysteryAltars = createParkourAndSecretChests({
-    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
-  });
-  const atmosphereRefs = {
-    skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat,
-  };
+  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  const atmosphereRefs = { skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat };
 
   let townPlayerActor = null;
   const townPlayerTargetPos = new THREE.Vector3(0, 0, 9.5);
@@ -299,9 +295,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     if (shieldG?.scene) weaponProtos.set("shield", shieldG.scene);
 
     if (charProtos.has("knight") && !townPlayerActor) {
-      townPlayerActor = new RiggedActorInstance(
-        THREE, SkeletonUtils, charProtos.get("knight"), clipsByName, 0.82, matPool, true,
-      );
+      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("knight"), clipsByName, 0.82, matPool, true);
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
       townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
       townPlayerActor.play("Idle_A", 0.05);
@@ -767,8 +761,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       tiltShiftStrength,
       focusDepth,
       tiltBand: ap === "f1.8" ? 0.25 : 0.31,
-      aoStrength: currentArtStyle === "miniature_pbr" ? 0.68 : 0.58,
-      sharpness: currentArtStyle === "miniature_pbr" ? 0.46 : 0.42,
+      aoStrength: ap === "f11" ? 0.36 : (currentArtStyle === "miniature_pbr" ? 0.50 : 0.44),
+      sharpness: currentArtStyle === "miniature_pbr" ? 0.64 : 0.58,
     });
     measuredDrawCalls = renderer.info.render.calls;
     if (!firstFrameRendered) {
@@ -913,19 +907,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         if (snapshot?.combat && snapshot.stageMode === "combat") combatStage.sync(snapshot.combat);
       }
 
-      let moveX = 0;
-      let moveZ = 0;
-      if (keysDown.has("a") || keysDown.has("arrowleft")) moveX -= 1;
-      if (keysDown.has("d") || keysDown.has("arrowright")) moveX += 1;
-      if (keysDown.has("w") || keysDown.has("arrowup")) moveZ -= 1;
-      if (keysDown.has("s") || keysDown.has("arrowdown")) moveZ += 1;
-
-      const styleTag =
-        currentArtStyle === "watercolor"
-          ? "青空流式3D"
-          : currentArtStyle === "twilight_anime"
-            ? "暮色流式3D"
-            : "微缩流式3D";
+      const moveX = (keysDown.has("d") || keysDown.has("arrowright") ? 1 : 0) - (keysDown.has("a") || keysDown.has("arrowleft") ? 1 : 0);
+      const moveZ = (keysDown.has("s") || keysDown.has("arrowdown") ? 1 : 0) - (keysDown.has("w") || keysDown.has("arrowup") ? 1 : 0);
+      const styleTag = currentArtStyle === "watercolor" ? "青空流式3D" : currentArtStyle === "twilight_anime" ? "暮色流式3D" : "微缩流式3D";
 
       const out = {
         moveX, moveZ, sprint: keysDown.has("shift"), jump: Boolean(pendingInput.jump),

@@ -176,7 +176,7 @@ def build_comparison_sheet(out_dir: Path, pairs: list[tuple[str, Path, Path]]) -
 
     draw.text(
         (pad, 14),
-        "Logos: Wayfarer — Master Target vs Live WebGL2 3D Render (f/11) vs 50/50 Split Parity",
+        "Logos: Wayfarer - Master Target vs Live WebGL2 3D Render (f/11) vs 50/50 Split Parity",
         fill=(254, 243, 199),
     )
 
@@ -237,7 +237,7 @@ def build_diorama_sheet(out_dir: Path, summary: dict) -> Path:
     status_col = (110, 231, 183) if summary["status"] == "passed" else (252, 165, 165)
     draw.text(
         (pad, 12),
-        f"Logos: Wayfarer — Hyper-Real Diorama Tilt-Shift & EASU+RCAS+ContactAO Acceptance [{status_tag}]",
+        f"Logos: Wayfarer - Hyper-Real Diorama Tilt-Shift & EASU+RCAS+ContactAO Acceptance [{status_tag}]",
         fill=status_col,
     )
     draw.text(
