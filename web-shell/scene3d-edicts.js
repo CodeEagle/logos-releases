@@ -1,13 +1,16 @@
 /**
- * 言灵大陆 · V7.0–V7.3「言灵律令·万象改写」、「异界回响铭碑」与「3D 随肩言灵灵宠」实景特效模块 (`web-shell/scene3d-edicts.js`)
+ * 言灵大陆 · V7.0–V7.4「言灵律令·万象改写」、「异界回响铭碑」、「3D 随肩灵宠声呐」与「野外言灵奇遇晶簇」实景特效模块
+ * (`web-shell/scene3d-edicts.js`)
  *
- * 1. **❄️ 凝霜踏波律 (`canalIceWalk`)**：在翡翠运河河面 (`z ∈ [-3.9, +3.9]`) 实时凝结 32 枚半透明六角晶冰浮桥，
- *    并在河心 `(6.0, 0.0)` 浮现可点击的发光寒渊冰钓窟；
+ * 1. **❄️ 凝霜踏波律 (`canalIceWalk`)**：32 枚六角晶冰浮桥横铺翡翠运河 + 河心 `(6.0, 0.0)` 发光凿冰垂钓窟；
  * 2. **主角世界律令光环 (`activeEdictAura`)**：寒晶护盾 / 疾风螺旋 / 金色磁阵 / 红莲剑气；
- * 3. **🗿 异界回响铭碑 (`echoBeacons`)**：在玩家铭刻真言的精确 `(x, z)` 坐标升起切角发光青金符文石碑；
- * 4. **🦊 3D 随肩言灵灵宠 (`createSpiritFamiliarRig` / `activeSpiritPet`)**：
- *    - `pet_whisper_fox`（琥珀风语灵狐）、`pet_frost_owl`（寒晶雪鸮灵偶）、`pet_astral_drake`（星辉幼龙灵魄）
- *    - 环绕旅人右肩轻盈振翼盘旋，在视觉回归纯净采样 (`diagnosticClean`) 模式下自动隐藏以保证建筑基准 100% 纯净。
+ * 3. **🗿 异界回响铭碑 (`echoBeacons`)**：切角发光青金符文石碑；
+ * 4. **🦊 3D 随肩言灵灵宠与主动寻宝声呐 (`createSpiritFamiliarRig` / `spiritSonar`)**：
+ *    - 琥珀风语灵狐 / 寒晶雪鸮灵偶 / 星辉幼龙灵魄环绕右肩振翼盘旋；
+ *    - V7.4 新增 3D 声呐脉冲波纹 (`sonarWaveRing`) + 星芒指北针 (`sonarPointer`)，且灵宠自动朝最近秘宝方位转头倾耳、近距加速振翼；
+ * 5. **🌟 六大野外言灵奇遇微晶簇 (`serendipityPool` / `serendipitySpots`)**：
+ *    - 在柳湾、古井日晷、东市香料摊、王城石阶、圣堂风铃廊与观星台升起双生旋转星晶簇；
+ *    - 视觉回归纯净采样 (`setDiagnosticCleanMode(true)`) 下自动隐藏全部动态装饰，确保基准像素 100% 稳定。
  */
 
 const SPIRIT_PET_THEMES = {
@@ -103,29 +106,69 @@ export function createSpiritFamiliarRig(THREE, glowTex) {
     group.add(glowSprite);
   }
 
+  // V7.4 地面声呐扩散脉冲环与秘宝方向星芒指针
+  const sonarRoot = new THREE.Group();
+  sonarRoot.visible = false;
+  const sonarMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sonarWaveRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.82, 28), sonarMat);
+  sonarWaveRing.rotation.x = -Math.PI / 2;
+  sonarWaveRing.position.y = 0.09;
+
+  const pointerGeo = new THREE.ConeGeometry(0.16, 0.38, 4);
+  pointerGeo.rotateX(Math.PI / 2);
+  const sonarPointer = new THREE.Mesh(pointerGeo, sonarMat);
+  sonarPointer.position.set(0, 0.14, 1.32);
+  const sonarPivot = new THREE.Group();
+  sonarPivot.add(sonarPointer);
+  sonarRoot.add(sonarWaveRing, sonarPivot);
+
   let currentPetId = null;
+  let activeSonar = null;
+  let baseEarTilt = 0.3;
 
   return {
     group,
-    syncPet(petId, cleanMode = false) {
+    sonarRoot,
+    syncPet(petId, cleanMode = false, sonar = null) {
       const theme = petId ? SPIRIT_PET_THEMES[petId] : null;
+      activeSonar = !cleanMode && sonar && sonar.active ? sonar : null;
+      sonarRoot.visible = Boolean(activeSonar && theme && !cleanMode);
       if (!theme || cleanMode) {
         group.visible = false;
+        sonarRoot.visible = false;
         currentPetId = null;
         return;
       }
       group.visible = true;
       if (currentPetId !== petId) {
         currentPetId = petId;
+        baseEarTilt = theme.earTilt;
         coreMat.color.setHex(theme.coreHex);
         accentMat.color.setHex(theme.accentHex);
         ringMat.color.setHex(theme.accentHex);
+        sonarMat.color.setHex(theme.coreHex);
         if (glowSprite) glowSprite.material.color.setHex(theme.coreHex);
         leftWingPivot.scale.setScalar(theme.wingScale);
         rightWingPivot.scale.setScalar(theme.wingScale);
         leftEar.rotation.z = theme.earTilt;
         rightEar.rotation.z = -theme.earTilt;
         tail.scale.setScalar(theme.tailScale);
+      }
+      if (activeSonar) {
+        sonarMat.color.setHex(
+          activeSonar.urgency === "hot"
+            ? 0xfde047
+            : activeSonar.urgency === "warm"
+              ? theme.accentHex
+              : theme.coreHex,
+        );
       }
     },
     update(nowSec, anchorX, anchorY, anchorZ, facingYaw = 0) {
@@ -135,17 +178,35 @@ export function createSpiritFamiliarRig(THREE, glowTex) {
       const rightZ = -Math.sin(facingYaw) * 0.56 + Math.sin(bobAngle) * 0.09;
       const backX = -Math.sin(facingYaw) * 0.18;
       const backZ = -Math.cos(facingYaw) * 0.18;
+      const footY = Math.max(0, anchorY);
       group.position.set(
         anchorX + rightX + backX,
-        Math.max(0, anchorY) + 1.48 + Math.sin(nowSec * 3.4) * 0.11,
+        footY + 1.48 + Math.sin(nowSec * 3.4) * 0.11,
         anchorZ + rightZ + backZ,
       );
-      group.rotation.y = facingYaw + Math.sin(nowSec * 1.9) * 0.24;
-      const flap = Math.sin(nowSec * 9.2) * 0.44;
+
+      // 声呐激活时，灵宠朝最近秘宝方位灵敏转头倾耳，并根据距离热度加快振翼频率
+      const lookYaw = activeSonar ? activeSonar.bearingYaw : facingYaw;
+      group.rotation.y = lookYaw + Math.sin(nowSec * 2.2) * 0.18;
+      const flapSpeed =
+        activeSonar?.urgency === "hot" ? 13.8 : activeSonar?.urgency === "warm" ? 10.8 : 8.8;
+      const flap = Math.sin(nowSec * flapSpeed) * 0.46;
       leftWingPivot.rotation.z = flap;
       rightWingPivot.rotation.z = -flap;
+      const earPerk = activeSonar?.urgency === "hot" ? Math.sin(nowSec * 12) * 0.12 : 0;
+      leftEar.rotation.z = baseEarTilt + earPerk;
+      rightEar.rotation.z = -(baseEarTilt + earPerk);
       tail.rotation.y = Math.sin(nowSec * 5.4) * 0.28;
       halo.rotation.z = nowSec * 2.6;
+
+      if (sonarRoot.visible && activeSonar) {
+        sonarRoot.position.set(anchorX, footY, anchorZ);
+        sonarPivot.rotation.y = activeSonar.bearingYaw;
+        const cycle = (nowSec * (activeSonar.pulseHz || 1.2)) % 1;
+        sonarWaveRing.scale.setScalar(0.85 + cycle * 2.25);
+        sonarMat.opacity = Math.max(0.08, (1 - cycle) * 0.72);
+        sonarPointer.position.z = 1.24 + Math.sin(nowSec * 5.2) * 0.12;
+      }
     },
   };
 }
@@ -179,13 +240,11 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
   walkableMeshes.push(iceBridgeInst);
 
   const dummy = new THREE.Object3D();
-  const iceBaseCoords = [];
   for (let i = 0; i < iceCount; i += 1) {
     const col = Math.floor(i / 2);
     const row = i % 2;
     const ix = -36.0 + col * 4.8 + (row === 1 ? 2.4 : 0);
     const iz = row === 0 ? -1.85 : 1.85;
-    iceBaseCoords.push([ix, iz]);
     dummy.position.set(ix, -0.14, iz);
     dummy.rotation.set(0, Math.PI / 6, 0);
     dummy.scale.set(1, 1, 1);
@@ -293,13 +352,42 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
   iceHoleGroup.add(holePool, holeRim, iceBobber, iceHoleHit);
   root.add(iceHoleGroup);
 
-  // 5. V7.3 3D 随肩言灵灵宠（琥珀风语灵狐 / 寒晶雪鸮灵偶 / 星辉幼龙灵魄）
+  // 5. V7.3–V7.4 3D 随肩言灵灵宠与地面主动寻宝声呐
   const spiritFamiliar = createSpiritFamiliarRig(THREE, glowTex);
-  root.add(spiritFamiliar.group);
+  root.add(spiritFamiliar.group, spiritFamiliar.sonarRoot);
+
+  // 6. V7.4 六大野外言灵奇遇微晶簇池（未破译时流金紫晶浮动，破译后静谧翠印）
+  const serendipityPool = [];
+  const serUnsealedMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 });
+  const serClearedMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.45 });
+  const serRingMat = new THREE.MeshBasicMaterial({
+    color: 0xc084fc,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.65,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 6; i += 1) {
+    const sg = new THREE.Group();
+    sg.visible = false;
+    const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), serUnsealedMat);
+    prism.position.y = 0.92;
+    const subGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), serUnsealedMat);
+    subGem.position.set(0.22, 0.72, 0);
+    const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 20), serRingMat);
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = 0.05;
+    sg.add(prism, subGem, groundRing);
+    root.add(sg);
+    serendipityPool.push({ group: sg, prism, subGem, groundRing });
+  }
 
   let currentAura = "none";
   let canalIceEnabled = false;
   let activePetId = null;
+  let latestSonar = null;
+  let latestSerendipitySpots = [];
   let heroYaw = Math.PI;
   let diagnosticClean = false;
 
@@ -310,12 +398,30 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
     blazing_blade: [0xf97316, 0xfde047],
   };
 
+  function syncSerendipityMeshes() {
+    for (let i = 0; i < serendipityPool.length; i += 1) {
+      const sp = latestSerendipitySpots[i];
+      const slot = serendipityPool[i];
+      if (sp && !diagnosticClean) {
+        slot.group.visible = true;
+        slot.group.position.set(sp.x, 0, sp.z);
+        slot.prism.material = sp.cleared ? serClearedMat : serUnsealedMat;
+        slot.subGem.visible = !sp.cleared;
+        slot.groundRing.visible = !sp.cleared;
+      } else {
+        slot.group.visible = false;
+      }
+    }
+  }
+
   return {
     sync(town) {
       if (!town) return;
       canalIceEnabled = Boolean(town.canalIceWalk);
       currentAura = town.activeEdictAura || "none";
       activePetId = town.activeSpiritPet || null;
+      latestSonar = town.spiritSonar || null;
+      latestSerendipitySpots = Array.isArray(town.serendipitySpots) ? town.serendipitySpots : [];
       if (typeof town.playerYaw === "number") heroYaw = town.playerYaw;
 
       const showIce = canalIceEnabled && !diagnosticClean;
@@ -330,7 +436,8 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         shardMat.color.setHex(palette[1]);
       }
 
-      spiritFamiliar.syncPet(activePetId, diagnosticClean);
+      spiritFamiliar.syncPet(activePetId, diagnosticClean, latestSonar);
+      syncSerendipityMeshes();
 
       const beacons = Array.isArray(town.echoBeacons) ? town.echoBeacons : [];
       for (let i = 0; i < beaconPool.length; i += 1) {
@@ -351,10 +458,12 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         iceBridgeInst.visible = false;
         iceRimInst.visible = false;
         iceHoleGroup.visible = false;
-        spiritFamiliar.syncPet(null, true);
+        spiritFamiliar.syncPet(null, true, null);
         for (const s of beaconPool) s.group.visible = false;
+        for (const sp of serendipityPool) sp.group.visible = false;
       } else {
-        spiritFamiliar.syncPet(activePetId, false);
+        spiritFamiliar.syncPet(activePetId, false, latestSonar);
+        syncSerendipityMeshes();
       }
     },
     update(nowSec, heroPos) {
@@ -384,6 +493,14 @@ export function createLogosEdictVisuals({ THREE, parentGroup, clickableTargets =
         if (!slot.group.visible) continue;
         slot.glyph.rotation.y = nowSec * 1.8 + i;
         slot.glyph.position.y = 1.82 + Math.sin(nowSec * 2.6 + i) * 0.08;
+      }
+      for (let i = 0; i < serendipityPool.length; i += 1) {
+        const slot = serendipityPool[i];
+        if (!slot.group.visible) continue;
+        slot.prism.rotation.y = nowSec * 1.9 + i;
+        slot.prism.position.y = 0.92 + Math.sin(nowSec * 2.8 + i) * 0.1;
+        slot.subGem.rotation.y = -nowSec * 2.7;
+        slot.groundRing.rotation.z = nowSec * 1.4;
       }
     },
   };
