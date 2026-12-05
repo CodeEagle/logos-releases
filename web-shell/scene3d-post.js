@@ -410,7 +410,10 @@ export function createVisualProbeApi(deps) {
       const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
       const flushR = cfg.flushRadius ?? (Math.abs(lookAt[2]) < 6 && Math.abs(eye[2]) > 20 ? 32 : 28);
       await deps.chunkStreamer.flushForPose(lookAt[0], lookAt[2], flushR);
-      await Promise.all(Array.from(deps.glbPromiseCache.values()));
+      await Promise.all([
+        ...Array.from(deps.glbPromiseCache.values()),
+        deps.waitForPbrTexturesReady ? deps.waitForPbrTexturesReady() : Promise.resolve(),
+      ]);
       const probe = {
         eye,
         lookAt,

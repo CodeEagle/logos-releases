@@ -144,11 +144,14 @@ export class StylizedMaterialPool {
     const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
     const colKey = phys.color.getHexString();
     const emKey = srcMat.emissive ? srcMat.emissive.getHexString() : "000000";
-    const key = `${mapKey}_${wnKey}_${colKey}_${emKey}_${phys.cls}_${srcMat.transparent ? "t" : "o"}_${windSway ? "w" : "s"}_${polyOffset}`;
+    const alphaKey = Math.round((srcMat.alphaTest || 0) * 100);
+    const sideKey = srcMat.side === THREE.DoubleSide ? "ds" : "fs";
+    const key = `${mapKey}_${wnKey}_${colKey}_${emKey}_${phys.cls}_${srcMat.transparent ? "t" : "o"}_${alphaKey}_${sideKey}_${windSway ? "w" : "s"}_${polyOffset}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
-    const { THREE, uniforms } = this;
+    const { uniforms } = this;
+    const isCutout = (srcMat.alphaTest || 0) > 0.05;
     if (srcMat.map && this.maxAnisotropy > 1) {
       srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);
     }
@@ -160,8 +163,8 @@ export class StylizedMaterialPool {
       color: phys.color,
       map: worldMap ? null : srcMat.map || null,
       normalMap: worldNormalMap ? null : srcMat.normalMap || null,
-      roughness: opts?.roughness ?? srcMat.userData?.roughness ?? phys.roughness,
-      metalness: opts?.metalness ?? srcMat.userData?.metalness ?? phys.metalness,
+      roughness: isCutout ? 0.78 : (opts?.roughness ?? srcMat.userData?.roughness ?? (srcMat.roughness != null && srcMat.roughness < 0.35 ? srcMat.roughness : phys.roughness)),
+      metalness: opts?.metalness ?? srcMat.userData?.metalness ?? (typeof srcMat.metalness === "number" && srcMat.metalness > 0.15 ? srcMat.metalness : phys.metalness),
       envMapIntensity: phys.envMapIntensity,
       emissive: srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
       emissiveIntensity: srcMat.emissiveIntensity ?? 1.0,
@@ -426,6 +429,9 @@ export function createSkyAndClouds(THREE) {
     uHorizon: { value: new THREE.Color(0xf9eed2) },
     uSunDir: { value: new THREE.Vector3(-0.48, 0.56, 0.46).normalize() },
     uSunGlow: { value: new THREE.Color(0xfff8e6) },
+    uCloudTop: { value: new THREE.Color(0xfffdf7) },
+    uCloudShade: { value: new THREE.Color(0xb8cfe8) },
+    uTime: { value: 0 },
   };
 
   const skyMat = new THREE.ShaderMaterial({
@@ -445,7 +451,37 @@ export function createSkyAndClouds(THREE) {
       uniform vec3 uHorizon;
       uniform vec3 uSunDir;
       uniform vec3 uSunGlow;
+      uniform vec3 uCloudTop;
+      uniform vec3 uCloudShade;
+      uniform float uTime;
       varying vec3 vWorldDir;
+
+      float skyHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      float skyNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), u.x),
+          mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float skyFbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.52;
+        for (int i = 0; i < 4; i++) {
+          v += a * skyNoise(p);
+          p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.04;
+          a *= 0.5;
+        }
+        return v;
+      }
+
       void main() {
         vec3 dir = normalize(vWorldDir);
         float elev = clamp(dir.y, 0.0, 1.0);
@@ -453,6 +489,17 @@ export function createSkyAndClouds(THREE) {
         col = mix(col, uZenith, smoothstep(0.065, 0.26, elev));
         float sunDot = max(dot(dir, uSunDir), 0.0);
         col += uSunGlow * (pow(sunDot, 36.0) * 0.34 + pow(sunDot, 6.0) * 0.08);
+
+        if (dir.y > 0.03) {
+          vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.42 + vec2(uTime * 0.012, -uTime * 0.006);
+          float baseN = skyFbm(cloudUv);
+          float detailN = skyFbm(cloudUv * 2.3 + vec2(4.2, -2.7));
+          float cloudMask = smoothstep(0.49, 0.78, baseN * 0.78 + detailN * 0.26);
+          float horizonFade = smoothstep(0.035, 0.19, dir.y) * smoothstep(0.92, 0.25, dir.y);
+          float litShade = clamp(smoothstep(0.32, 0.72, baseN) * 0.65 + pow(sunDot, 3.0) * 0.45, 0.0, 1.0);
+          vec3 cloudCol = mix(uCloudShade, uCloudTop * (1.0 + pow(sunDot, 12.0) * 0.14), litShade);
+          col = mix(col, cloudCol, cloudMask * horizonFade * 0.82);
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -461,78 +508,16 @@ export function createSkyAndClouds(THREE) {
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(235, 28, 18), skyMat);
   skyDome.frustumCulled = false;
 
-  const puffCount = 56;
-  const puffGeo = new THREE.IcosahedronGeometry(1, 2);
-  const puffUniforms = {
-    uCloudTop: { value: new THREE.Color(0xfffdf7) },
-    uCloudShade: { value: new THREE.Color(0xb8cfe8) },
-  };
-  const puffMat = new THREE.ShaderMaterial({
-    uniforms: puffUniforms,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `
-      varying float vUp;
-      varying float vRim;
-      void main() {
-        vec3 wn = normalize(mat3(modelMatrix * instanceMatrix) * normal);
-        vUp = clamp(wn.y * 0.5 + 0.5, 0.0, 1.0);
-        vec4 mvPos = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        vec3 vDir = normalize(-mvPos.xyz);
-        vec3 vNorm = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-        vRim = pow(clamp(1.0 - abs(dot(vNorm, vDir)), 0.0, 1.0), 2.0);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uCloudTop;
-      uniform vec3 uCloudShade;
-      varying float vUp;
-      varying float vRim;
-      void main() {
-        float softBand = smoothstep(0.26, 0.74, vUp);
-        vec3 c = mix(uCloudShade, uCloudTop, softBand);
-        c = mix(c, uCloudTop * 1.04, vRim * 0.35);
-        gl_FragColor = vec4(c, 0.90);
-      }
-    `,
-  });
-
-  const clouds = new THREE.InstancedMesh(puffGeo, puffMat, puffCount);
-  clouds.frustumCulled = false;
-  const dummy = new THREE.Object3D();
-  const clusters = 8;
-  let idx = 0;
-  for (let c = 0; c < clusters; c += 1) {
-    const baseAngle = (c / clusters) * Math.PI * 2 + 0.38;
-    const radius = 138 + (c % 3) * 11;
-    const baseY = 34.0 + (c % 3) * 5.2;
-    for (let p = 0; p < 7 && idx < puffCount; p += 1) {
-      const ang = baseAngle + (p - 3.0) * 0.042;
-      const py = baseY + (p === 3 ? 4.4 : p === 2 || p === 4 ? 2.4 : p === 1 || p === 5 ? 0.8 : -0.7);
-      const sx = 10.4 - Math.abs(p - 3.0) * 1.15;
-      const sy = 5.2 + (p === 3 ? 2.5 : 0.7);
-      dummy.position.set(Math.cos(ang) * radius, py, Math.sin(ang) * radius);
-      dummy.scale.set(sx, sy, sx * 0.76);
-      dummy.lookAt(0, py, 0);
-      dummy.updateMatrix();
-      clouds.setMatrixAt(idx, dummy.matrix);
-      idx += 1;
-    }
-  }
-  clouds.instanceMatrix.needsUpdate = true;
-
   const group = new THREE.Group();
-  group.add(skyDome, clouds);
+  group.add(skyDome);
 
   return {
     group,
-    clouds,
+    clouds: skyDome,
     skyUniforms,
-    puffUniforms,
+    puffUniforms: skyUniforms,
     spinClouds(_artStyle, nowSec) {
-      clouds.rotation.y = nowSec * 0.006;
-      clouds.visible = true;
+      skyUniforms.uTime.value = nowSec;
     },
   };
 }
@@ -583,27 +568,26 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
         return fract(sin(p) * 43758.5453);
       }
 
-      float voronoiCausticEdge(vec2 x, float timeShift) {
-        vec2 n = floor(x);
-        vec2 f = fract(x);
-        float d1 = 8.0;
-        float d2 = 8.0;
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(float(i), float(j));
-            vec2 o = hash22(n + g);
-            o = 0.5 + 0.38 * sin(timeShift + 6.2831 * o);
-            vec2 r = g + o - f;
-            float d = length(r);
-            if (d < d1) {
-              d2 = d1;
-              d1 = d;
-            } else if (d < d2) {
-              d2 = d;
-            }
-          }
-        }
-        return exp(-max(0.0, d2 - d1) * 9.2);
+      float waterHash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+
+      float waterNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(waterHash(i), waterHash(i + vec2(1.0, 0.0)), u.x),
+          mix(waterHash(i + vec2(0.0, 1.0)), waterHash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float organicCaustic(vec2 x, float timeShift) {
+        float w1 = waterNoise(x * 1.15 + vec2(timeShift * 0.28, -timeShift * 0.19));
+        float w2 = waterNoise(mat2(0.8, 0.6, -0.6, 0.8) * x * 1.75 - vec2(timeShift * 0.22, timeShift * 0.26));
+        float ridge = 1.0 - abs(w1 - w2) * 2.2;
+        return pow(clamp(ridge, 0.0, 1.0), 3.6);
       }
 
       float pebbleRelief(vec2 xz) {
@@ -622,45 +606,42 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
         float shallowFactor = smoothstep(0.32, 0.98, bankDist);
         float depthMeters = mix(2.15, 0.22, shallowFactor);
 
-        // 多分量细微波面法线与真实 Schlick 菲涅尔反射
-        float wx1 = cos(vWPos.x * 1.65 - uTime * 1.95 + sin(vWPos.z * 1.4)) * 0.055;
-        float wz1 = sin(vWPos.z * 2.05 + uTime * 1.55 + cos(vWPos.x * 1.2)) * 0.052;
-        float wx2 = cos(vWPos.x * 3.8 + vWPos.z * 2.9 + uTime * 2.6) * 0.026;
-        vec3 wNorm = normalize(vec3(wx1 + wx2, 1.0, wz1 - wx2 * 0.7));
+        // 有机多频自然波纹法线与真实 Schlick 菲涅尔反射
+        vec2 flowA = vWPos.xz * 1.15 + vec2(-uTime * 0.28, uTime * 0.12);
+        vec2 flowB = vWPos.xz * 2.35 + vec2(uTime * 0.21, uTime * 0.24);
+        float wx1 = (waterNoise(flowA) - 0.5) * 0.14 + (waterNoise(flowB) - 0.5) * 0.09;
+        float wz1 = (waterNoise(flowA + vec2(3.1, 7.4)) - 0.5) * 0.14 + (waterNoise(flowB - vec2(5.2, 1.8)) - 0.5) * 0.09;
+        vec3 wNorm = normalize(vec3(wx1, 1.0, wz1));
         vec3 viewDir = normalize(vViewVec);
-        float fresnel = 0.03 + 0.97 * pow(clamp(1.0 - max(dot(wNorm, viewDir), 0.0), 0.0, 1.0), 4.2);
+        float fresnel = 0.04 + 0.96 * pow(clamp(1.0 - max(dot(wNorm, viewDir), 0.0), 0.0, 1.0), 4.0);
 
-        // 浅滩河床鹅卵石底色 + 双尺度 Voronoi 水下金色阳光焦散网
-        vec2 refractXz = vWPos.xz + wNorm.xz * (0.24 * depthMeters);
+        vec2 refractXz = vWPos.xz + wNorm.xz * (0.28 * depthMeters);
         float peb = pebbleRelief(refractXz);
         float pebFine = pebbleRelief(refractXz * 1.9 + vec2(3.7, 1.9));
-        vec3 pebbleAlbedo = mix(vec3(0.32, 0.34, 0.24), vec3(0.68, 0.62, 0.48), peb * 0.68 + pebFine * 0.32);
+        vec3 pebbleAlbedo = mix(vec3(0.28, 0.32, 0.22), vec3(0.62, 0.58, 0.44), peb * 0.65 + pebFine * 0.35);
 
-        float caustA = voronoiCausticEdge(refractXz * 1.28 + vec2(uTime * 0.16, -uTime * 0.11), uTime * 0.95);
-        float caustB = voronoiCausticEdge(refractXz * 2.15 - vec2(uTime * 0.12, uTime * 0.14), uTime * 1.25);
-        float caustics = clamp(caustA * 0.68 + caustB * 0.52, 0.0, 1.25) * (1.0 - uRainIntensity * 0.65);
+        float caustics = (organicCaustic(refractXz * 0.95, uTime) * 0.65 + organicCaustic(refractXz * 1.65 + vec2(2.3, -1.7), uTime * 1.2) * 0.45) * (1.0 - uRainIntensity * 0.65);
 
-        // 石拱桥洞下水体自然投阴遮蔽
-        float underBridgeShadow = (1.0 - smoothstep(3.6, 5.4, abs(vWPos.x))) * 0.52;
-        caustics *= (1.0 - underBridgeShadow * 0.75);
+        float underBridgeShadow = (1.0 - smoothstep(3.8, 5.8, abs(vWPos.x))) * 0.56;
+        caustics *= (1.0 - underBridgeShadow * 0.80);
 
         vec3 beerOneWay = exp(-depthMeters * vec3(2.05, 0.32, 0.42));
         vec3 beerRoundTrip = beerOneWay * beerOneWay;
-        vec3 bedLit = pebbleAlbedo * beerRoundTrip + vec3(0.45, 0.98, 0.78) * (caustics * (0.30 + 0.62 * shallowFactor));
+        vec3 bedLit = pebbleAlbedo * beerRoundTrip + vec3(0.42, 0.96, 0.78) * (caustics * (0.34 + 0.66 * shallowFactor));
         vec3 volumeWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.68);
-        vec3 subSurface = volumeWater * (vec3(1.0) - beerRoundTrip * 0.55) + bedLit * (0.36 + 0.58 * shallowFactor);
-        subSurface *= (1.0 - underBridgeShadow * 0.44);
+        vec3 subSurface = volumeWater * (vec3(1.0) - beerRoundTrip * 0.55) + bedLit * (0.38 + 0.62 * shallowFactor);
+        subSurface *= (1.0 - underBridgeShadow * 0.46);
 
-        vec3 skyRefl = mix(uSkyHorizon * 0.85, uSkyZenith, clamp(viewDir.y * 0.85 + 0.35, 0.0, 1.0));
-        vec3 col = mix(subSurface, skyRefl, clamp(fresnel * 0.28, 0.0, 0.32));
+        vec3 skyRefl = mix(uSkyHorizon * 0.88, uSkyZenith, clamp(viewDir.y * 0.85 + 0.32, 0.0, 1.0));
+        vec3 col = mix(subSurface, skyRefl, clamp(fresnel * 0.42, 0.0, 0.46));
 
         vec3 sunDir = normalize(vec3(-0.46, 0.64, 0.48));
         vec3 halfDir = normalize(sunDir + viewDir);
-        float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 112.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
+        float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 140.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
         float crestSparkle = pow(max(0.0, sin(vWPos.x * 2.9 - uTime * 2.4) * cos(vWPos.z * 3.1 + uTime * 1.8)), 10.0) * (1.0 - uRainIntensity * 0.75) * (1.0 - underBridgeShadow);
-        col += vec3(0.92, 0.98, 0.88) * (specGlint * 0.95 + crestSparkle * 0.18);
+        col += vec3(0.95, 0.99, 0.90) * (specGlint * 1.15 + crestSparkle * 0.16);
 
-        float shoreFoam = smoothstep(0.90, 0.99, bankDist + sin(vWPos.x * 2.6 + uTime * 2.2) * 0.025) * 0.42;
+        float shoreFoam = smoothstep(0.92, 0.995, bankDist + sin(vWPos.x * 2.6 + uTime * 2.2) * 0.02) * 0.28;
         float rainRing = 0.0;
         if (uRainIntensity > 0.01) {
           for (int layer = 0; layer < 2; layer++) {

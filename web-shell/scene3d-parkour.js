@@ -12,9 +12,9 @@ import { createMergedStaticClone } from "./scene3d-actors.js";
 import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 
 const PARKOUR_STEP_MESH_SPECS = [
-  // 1. 水井广场 · 涌泉书廊登檐线
-  { cx: -1.6, cz: 17.8, kind: "disc", radius: 0.96, halfW: 0, halfD: 0, topY: 1.18, visual: "stone_plinth" },
-  { cx: 2.2, cz: 17.1, kind: "box", radius: 0, halfW: 0.94, halfD: 0.94, topY: 1.84, visual: "crate" },
+  // 1. 水井广场 · 涌泉书廊登檐线（移至广场西侧围廊前，还中央广场开阔泉庭构图）
+  { cx: -9.2, cz: 21.4, kind: "disc", radius: 0.96, halfW: 0, halfD: 0, topY: 1.18, visual: "stone_plinth" },
+  { cx: -9.8, cz: 17.6, kind: "box", radius: 0, halfW: 0.94, halfD: 0.94, topY: 1.84, visual: "crate" },
   // 2. 越海东市集 · 丝果货垛跃顶线
   { cx: 30.0, cz: 17.4, kind: "box", radius: 0, halfW: 0.96, halfD: 0.96, topY: 1.26, visual: "crate" },
   { cx: 27.2, cz: 20.9, kind: "box", radius: 0, halfW: 0.98, halfD: 0.92, topY: 1.88, visual: "timber_beam" },
@@ -140,7 +140,7 @@ export function createParkourAndSecretChests({
       color: 0xfde047,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.20,
       blending: THREE.AdditiveBlending,
     });
     const ring = new THREE.Mesh(stepRingGeo, ringMat);
@@ -358,13 +358,6 @@ export function createParkourAndSecretChests({
 
   // V6.0 建造 3 座篝火铁釜与铜釜暖灶烹饪台（青石火塘圈、交叉柴薪、跃动火焰、三脚黑铁炖锅、袅袅炊烟与 Layer-1 点击代理）
   const hearthVisuals = [];
-  const ironMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x1e293b }));
-  const brothMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-  const hearthRockGeo = new THREE.DodecahedronGeometry(0.18, 0);
-  const hearthLogGeo = new THREE.CylinderGeometry(0.07, 0.08, 1.05, 7);
-  const hearthPoleGeo = new THREE.CylinderGeometry(0.03, 0.038, 1.78, 6);
-  const hearthPotGeo = new THREE.SphereGeometry(0.38, 12, 10, 0, Math.PI * 2, Math.PI * 0.28, Math.PI * 0.72);
-  const hearthBrothGeo = new THREE.CircleGeometry(0.33, 14);
   const hearthFlameGeo = new THREE.ConeGeometry(0.28, 0.56, 9);
   const hearthHitGeo = new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10);
 
@@ -372,34 +365,6 @@ export function createParkourAndSecretChests({
     const hs = HEARTH_COOKING_STATIONS[hIdx];
     const hg = new THREE.Group();
     hg.position.set(hs.x, 0, hs.z);
-
-    for (let s = 0; s < 8; s += 1) {
-      const ang = (s / 8) * Math.PI * 2;
-      const rock = new THREE.Mesh(hearthRockGeo, stoneMaterial);
-      rock.position.set(Math.cos(ang) * 0.66, 0.1, Math.sin(ang) * 0.66);
-      hg.add(rock);
-    }
-    for (let l = 0; l < 3; l += 1) {
-      const log = new THREE.Mesh(hearthLogGeo, crateTrimMat);
-      log.position.y = 0.12;
-      log.rotation.z = Math.PI / 2;
-      log.rotation.y = (l / 3) * Math.PI;
-      hg.add(log);
-    }
-    for (let t = 0; t < 3; t += 1) {
-      const ang = (t / 3) * Math.PI * 2 + 0.3;
-      const pole = new THREE.Mesh(hearthPoleGeo, ironMat);
-      pole.position.set(Math.cos(ang) * 0.38, 0.82, Math.sin(ang) * 0.38);
-      pole.rotation.z = Math.cos(ang) * 0.28;
-      pole.rotation.x = -Math.sin(ang) * 0.28;
-      hg.add(pole);
-    }
-    const pot = new THREE.Mesh(hearthPotGeo, ironMat);
-    pot.position.y = 0.74;
-    const broth = new THREE.Mesh(hearthBrothGeo, brothMat);
-    broth.rotation.x = -Math.PI / 2;
-    broth.position.y = 0.82;
-    hg.add(pot, broth);
 
     const flameMat = new THREE.MeshBasicMaterial({
       color: 0xf97316,
@@ -452,13 +417,22 @@ export function createParkourAndSecretChests({
 
   // 异步挂载真实 GLB 描金宝箱与木箱酒桶装饰
   void (async () => {
-    const [chestG, crateG, barrelG] = await Promise.all([
+    const [chestG, crateG, barrelG, hearthG] = await Promise.all([
       loadGlbCached("world/chest_gold.glb"),
       loadGlbCached("world/crate_open.glb"),
       loadGlbCached("world/barrel.glb"),
+      loadGlbCached("world/campfire_cauldron_hero.glb"),
     ]);
     const staticAsyncGroup = new THREE.Group();
     root.add(staticAsyncGroup);
+    if (hearthG?.scene) {
+      for (const hs of HEARTH_COOKING_STATIONS) {
+        const hearth = createMergedStaticClone(THREE, hearthG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
+        hearth.position.set(hs.x, 0, hs.z);
+        hearth.rotation.y = hs.x * 0.37;
+        staticAsyncGroup.add(hearth);
+      }
+    }
     if (barrelG?.scene) {
       for (const bm of fishBucketMounts) {
         const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
@@ -544,8 +518,8 @@ export function createParkourAndSecretChests({
     update(nowSec, dt, windowGlow = 0) {
       for (const sr of stepRings) {
         const p = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + sr.phase);
-        sr.mat.opacity = 0.34 + p * 0.44;
-        sr.mesh.scale.setScalar(0.92 + p * 0.14);
+        sr.mat.opacity = 0.14 + p * 0.18;
+        sr.mesh.scale.setScalar(0.94 + p * 0.10);
       }
 
       for (const ent of chestsById.values()) {
@@ -567,7 +541,7 @@ export function createParkourAndSecretChests({
         fv.bobberGroup.position.y = -0.16 + dip;
         const rp = (nowSec * 0.65 + fv.phase * 0.2) % 1;
         fv.ripple.scale.setScalar(0.75 + rp * 2.1);
-        fv.rippleMat.opacity = (1 - rp) * 0.68;
+        fv.rippleMat.opacity = (1 - rp) * 0.36;
       }
 
       for (const hv of hearthVisuals) {
@@ -644,16 +618,17 @@ export function buildHorizonVistaAndTerraces({
   plinthInst.instanceMatrix.needsUpdate = true;
   root.add(plinthInst);
 
-  const radialSegs = isMobile ? 72 : 96;
-  const rings = 9;
+  const radialSegs = isMobile ? 96 : 128;
+  const rings = 14;
   const mtnVerts = [];
   const mtnColors = [];
   const mtnIndices = [];
   const tmpCol = new THREE.Color();
-  const valleyGrass = new THREE.Color(0x527d58);
-  const rockyMid = new THREE.Color(0x4b7485);
-  const mistPeak = new THREE.Color(0x88aebf);
-  const snowCapCol = new THREE.Color(0xe6f0f5);
+  const valleyGrass = new THREE.Color(0x4c7450);
+  const alpineSlope = new THREE.Color(0x526b68);
+  const rockyMid = new THREE.Color(0x647882);
+  const mistPeak = new THREE.Color(0x9eb4c0);
+  const snowCapCol = new THREE.Color(0xedf4f8);
 
   for (let rIdx = 0; rIdx <= rings; rIdx += 1) {
     const rv = rIdx / rings;
@@ -662,18 +637,21 @@ export function buildHorizonVistaAndTerraces({
     for (let aIdx = 0; aIdx <= radialSegs; aIdx += 1) {
       const a = (aIdx / radialSegs) * Math.PI * 2;
       const southPass = Math.exp(-Math.pow(Math.atan2(Math.sin(a - Math.PI * 0.5), Math.cos(a - Math.PI * 0.5)) / 0.36, 2));
-      const northLift = 1.0 + Math.max(0, -Math.sin(a)) * 0.42;
+      const northLift = 1.0 + Math.max(0, -Math.sin(a)) * 0.48;
       const n1 = Math.sin(a * 5.0 + 0.4) * 0.5 + 0.5;
       const n2 = 1.0 - Math.abs(Math.sin(a * 11.0 + rv * 2.1 + 1.3));
       const n3 = 1.0 - Math.abs(Math.cos(a * 19.0 - rv * 3.4));
-      const roughH = (4.5 + n1 * 7.8 + n2 * 6.4 + n3 * 3.2) * northLift;
+      const n4 = Math.sin(a * 29.0 + rv * 5.2) * 0.5 + 0.5;
+      const ridged = Math.pow(Math.max(0, n2 * 0.65 + n3 * 0.35), 1.35);
+      const roughH = (4.2 + n1 * 7.6 + ridged * 8.4 + n4 * 2.2) * northLift;
       const y = -1.6 + roughH * ridgeEnv * (1.0 - southPass * 0.58);
       mtnVerts.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
 
-      const normH = Math.max(0, Math.min(1, (y + 1.2) / 22.0));
-      if (normH < 0.34) tmpCol.copy(valleyGrass).lerp(rockyMid, normH / 0.34);
-      else if (normH < 0.70) tmpCol.copy(rockyMid).lerp(mistPeak, (normH - 0.34) / 0.36);
-      else tmpCol.copy(mistPeak).lerp(snowCapCol, (normH - 0.70) / 0.30);
+      const normH = Math.max(0, Math.min(1, (y + 1.2) / 23.0 + (n4 - 0.5) * 0.08));
+      if (normH < 0.28) tmpCol.copy(valleyGrass).lerp(alpineSlope, normH / 0.28);
+      else if (normH < 0.52) tmpCol.copy(alpineSlope).lerp(rockyMid, (normH - 0.28) / 0.24);
+      else if (normH < 0.76) tmpCol.copy(rockyMid).lerp(mistPeak, (normH - 0.52) / 0.24);
+      else tmpCol.copy(mistPeak).lerp(snowCapCol, (normH - 0.76) / 0.24);
       mtnColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
     }
   }
@@ -703,23 +681,26 @@ export function buildHorizonVistaAndTerraces({
   root.add(alpineMesh);
 
   const spans = 9;
-  const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, spans + 4);
+  const distantStoneMat = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0x9aa9b2 }), { userData: { matClass: "stone" } }),
+  );
+  const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), distantStoneMat, spans + 4);
   aqBoxInst.castShadow = false;
   for (let s = 0; s <= spans; s += 1) {
-    dummy.position.set(-86 + s * 6.2, 8.2, -88.5 - s * 0.65);
+    dummy.position.set(-86 + s * 6.2, 5.4, -88.5 - s * 0.65);
     dummy.rotation.set(0, -0.12, 0);
-    dummy.scale.set(1.45, 17.5, 1.95);
+    dummy.scale.set(0.95, 11.8, 1.25);
     dummy.updateMatrix();
     aqBoxInst.setMatrixAt(s, dummy.matrix);
   }
-  dummy.position.set(-58.0, 17.2, -91.5);
+  dummy.position.set(-58.0, 11.4, -91.5);
   dummy.rotation.set(0, -0.12, 0);
-  dummy.scale.set(56.5, 1.65, 2.35);
+  dummy.scale.set(56.5, 1.15, 1.55);
   dummy.updateMatrix();
   aqBoxInst.setMatrixAt(spans + 1, dummy.matrix);
   [
-    [74.5, 10.2, -92.5, 3.6, 21.5],
-    [-92.5, 9.2, -58.5, 3.4, 19.2],
+    [74.5, 6.8, -92.5, 2.4, 14.5],
+    [-92.5, 6.2, -58.5, 2.2, 13.0],
   ].forEach(([tx, ty, tz, tw, th], idx) => {
     dummy.position.set(tx, ty, tz);
     dummy.rotation.set(0, 0.35, 0);

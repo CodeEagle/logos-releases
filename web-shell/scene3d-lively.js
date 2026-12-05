@@ -8,7 +8,7 @@
  * 4. **十座街区半开放挑檐敞轩内景 (`createTenDistrictEaveInteriors`)**：十座街区各具风物的挑檐木构敞轩、室内暖光灯笼、GLB 实物陈设与茶烟/药雾/浑天仪动态细节。
  */
 
-import { createMergedStaticClone } from "./scene3d-actors.js";
+import { addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
 import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { createPitchedRoofGeo } from "./scene3d-materials.js";
 
@@ -291,39 +291,6 @@ export function createLivelyTownDetails({
   const caravanGroup = new THREE.Group();
   root.add(caravanGroup);
 
-  const wagonBed = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.24, 3.05), woodMaterial);
-  wagonBed.position.y = 0.68;
-  wagonBed.castShadow = !isMobile;
-  const sideRailL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.46, 2.95), woodMaterial);
-  sideRailL.position.set(-0.88, 1.0, 0);
-  const sideRailR = sideRailL.clone();
-  sideRailR.position.x = 0.88;
-  const canopyArch = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.02, 1.02, 2.52, 16, 1, false, 0, Math.PI),
-    parchmentMat,
-  );
-  canopyArch.rotation.z = Math.PI / 2;
-  canopyArch.rotation.y = Math.PI / 2;
-  canopyArch.position.set(0, 1.24, -0.15);
-  canopyArch.castShadow = !isMobile;
-
-  const ribGeo = new THREE.TorusGeometry(1.04, 0.036, 6, 18, Math.PI);
-  for (let r = 0; r < 5; r += 1) {
-    const rib = new THREE.Mesh(ribGeo, woodMaterial);
-    rib.position.set(0, 1.24, -1.25 + r * 0.55);
-    caravanGroup.add(rib);
-  }
-  const shaftGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.45, 7);
-  for (const sx of [-0.42, 0.42]) {
-    const shaft = new THREE.Mesh(shaftGeo, woodMaterial);
-    shaft.rotation.x = Math.PI / 2 + 0.14;
-    shaft.position.set(sx, 0.56, 2.08);
-    caravanGroup.add(shaft);
-  }
-
-  const caravanStripe = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.14, 2.48), goldClothMat);
-  caravanStripe.position.set(0, 1.26, -0.15);
-
   const caravanLantern = new THREE.Sprite(
     new THREE.SpriteMaterial({
       map: glowTex,
@@ -337,24 +304,6 @@ export function createLivelyTownDetails({
   caravanLantern.scale.setScalar(1.12);
 
   const wagonWheels = [];
-  const wheelGeo = new THREE.TorusGeometry(0.45, 0.075, 8, 20);
-  const wheelSpokeGeo = new THREE.BoxGeometry(0.055, 0.88, 0.055);
-  for (const [wx, wz] of [[-0.98, 0.96], [0.98, 0.96], [-0.98, -0.96], [0.98, -0.96]]) {
-    const wg = new THREE.Group();
-    wg.position.set(wx, 0.46, wz);
-    const tire = new THREE.Mesh(wheelGeo, ironMat);
-    tire.rotation.y = Math.PI / 2;
-    wg.add(tire);
-    for (let sp = 0; sp < 4; sp += 1) {
-      const spoke = new THREE.Mesh(wheelSpokeGeo, woodMaterial);
-      spoke.rotation.x = (sp * Math.PI) / 4;
-      wg.add(spoke);
-    }
-    mergeStaticSubtreeByMaterial(THREE, wg);
-    wg.userData = { dynamicNode: true };
-    wagonWheels.push(wg);
-    caravanGroup.add(wg);
-  }
   let caravanOverridePose = null;
   const caravanRestHaloMat = new THREE.MeshBasicMaterial({
     color: 0xfde047,
@@ -382,9 +331,7 @@ export function createLivelyTownDetails({
   if (Array.isArray(clickableTargets)) {
     clickableTargets.push(wagonHitProxy);
   }
-  caravanGroup.add(wagonBed, sideRailL, sideRailR, canopyArch, caravanStripe, caravanLantern, caravanRestHalo, wagonHitProxy);
-  wagonBed.receiveShadow = sideRailL.receiveShadow = sideRailR.receiveShadow = canopyArch.receiveShadow = caravanStripe.receiveShadow = !isMobile;
-  mergeStaticSubtreeByMaterial(THREE, caravanGroup);
+  caravanGroup.add(caravanLantern, caravanRestHalo, wagonHitProxy);
   caravanGroup.userData = { dynamicNode: true };
 
   // =========================================================================
@@ -557,7 +504,7 @@ export function createLivelyTownDetails({
     const [
       barrelG, crateOpenG, sackG, chestG, rackG, benchG, lampG, tentG, torchG,
       tableStudyG, chairWoodG, kegTavernG, stoolWoodG, cargoStackG, shelfCandlesG,
-      candleClusterG, crestSwordG, bannerCrimsonG, bannerAzureG,
+      candleClusterG, crestSwordG, bannerCrimsonG, bannerAzureG, wagonG,
     ] = await Promise.all([
       loadGlbCached("world/barrel.glb"),
       loadGlbCached("world/crate_open.glb"),
@@ -578,30 +525,20 @@ export function createLivelyTownDetails({
       loadGlbCached("world/crest_sword_shield.glb"),
       loadGlbCached("world/banner_crimson.glb"),
       loadGlbCached("world/banner_azure.glb"),
+      loadGlbCached("world/merchant_wagon_hero.glb"),
     ]);
 
+    if (wagonG?.scene) {
+      const wg = createMergedStaticClone(THREE, wagonG.scene, matPool, { castShadow: !isMobile });
+      wg.rotation.y = Math.PI;
+      wg.receiveShadow = !isMobile;
+      caravanGroup.add(wg);
+    }
     if (barrelG?.scene) {
-      const b = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false });
-      b.scale.setScalar(0.85);
-      b.position.set(-0.38, 0.8, 0.55);
-      caravanGroup.add(b);
-
       const quench = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false });
       quench.scale.setScalar(0.95);
       quench.position.set(1.22, 0.08, -0.22);
       forgeGroup.add(quench);
-    }
-    if (crateOpenG?.scene) {
-      const c = createMergedStaticClone(THREE, crateOpenG.scene, matPool, { castShadow: false });
-      c.scale.setScalar(0.82);
-      c.position.set(0.36, 0.8, 0.42);
-      caravanGroup.add(c);
-    }
-    if (chestG?.scene) {
-      const ch = createMergedStaticClone(THREE, chestG.scene, matPool, { castShadow: false });
-      ch.scale.setScalar(0.72);
-      ch.position.set(0, 0.8, -0.55);
-      caravanGroup.add(ch);
     }
 
     const glbMap = {
@@ -823,85 +760,30 @@ const URBAN_STALLS = [
   [-22.8, 18.4, 0.45], [-29.4, 13.8, 0.15],
 ];
 
-/** V10.0 真实二/三层半木构琢石城邦街区、条纹帆布市集摊位与南北城墙女墙垛口 */
+/** Route B 真实半木构琢石联排屋 GLB 街区、条纹帆布市集摊位与南北城墙女墙垛口 */
 export function buildRealisticUrbanQuarter({
-  THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile = false,
+  THREE, root, dummy, matPool, loadGlbCached, awningStripeMat, woodMaterial, isMobile = false,
 }) {
-  const gfInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stoneMaterial, URBAN_TOWNHOUSES.length);
-  const ufInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), tudorUpperMat, URBAN_TOWNHOUSES.length);
-  const chimInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.54, 1.85, 0.54), stoneMaterial, URBAN_TOWNHOUSES.length);
-  gfInst.castShadow = gfInst.receiveShadow = !isMobile;
-  ufInst.castShadow = ufInst.receiveShadow = !isMobile;
-
-  const slateList = [];
-  const terraList = [];
-  const awningList = [];
-  URBAN_TOWNHOUSES.forEach((b, idx) => {
-    dummy.position.set(b.x, b.h1 * 0.5, b.z);
-    dummy.rotation.set(0, b.yaw, 0);
-    dummy.scale.set(b.w, b.h1, b.d);
-    dummy.updateMatrix();
-    gfInst.setMatrixAt(idx, dummy.matrix);
-
-    dummy.position.set(b.x, b.h1 + b.h2 * 0.5, b.z);
-    dummy.scale.set(b.w + 0.24, b.h2, b.d + 0.22);
-    dummy.updateMatrix();
-    ufInst.setMatrixAt(idx, dummy.matrix);
-
-    const cosY = Math.cos(b.yaw);
-    const sinY = Math.sin(b.yaw);
-    dummy.position.set(b.x + cosY * (b.w * 0.28) - sinY * (b.d * 0.22), b.h1 + b.h2 + 1.05, b.z - sinY * (b.w * 0.28) - cosY * (b.d * 0.22));
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    chimInst.setMatrixAt(idx, dummy.matrix);
-
-    if (b.slate) slateList.push(b);
-    else terraList.push(b);
-    if (b.awning) awningList.push(b);
-  });
-  gfInst.instanceMatrix.needsUpdate = ufInst.instanceMatrix.needsUpdate = chimInst.instanceMatrix.needsUpdate = true;
-  root.add(gfInst, ufInst, chimInst);
-
-  const unitRoofGeo = createPitchedRoofGeo(THREE, 1.0, 1.0, 1.0);
-  if (slateList.length > 0) {
-    const sRoofInst = new THREE.InstancedMesh(unitRoofGeo, slateRoofMat, slateList.length);
-    sRoofInst.castShadow = !isMobile;
-    slateList.forEach((b, idx) => {
-      dummy.position.set(b.x, b.h1 + b.h2, b.z);
-      dummy.rotation.set(0, b.yaw, 0);
-      dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
-      dummy.updateMatrix();
-      sRoofInst.setMatrixAt(idx, dummy.matrix);
-    });
-    sRoofInst.instanceMatrix.needsUpdate = true;
-    root.add(sRoofInst);
-  }
-  if (terraList.length > 0) {
-    const tRoofInst = new THREE.InstancedMesh(unitRoofGeo, terraRoofMat, terraList.length);
-    tRoofInst.castShadow = !isMobile;
-    terraList.forEach((b, idx) => {
-      dummy.position.set(b.x, b.h1 + b.h2, b.z);
-      dummy.rotation.set(0, b.yaw, 0);
-      dummy.scale.set(b.w + 0.58, 1.68, b.d + 0.54);
-      dummy.updateMatrix();
-      tRoofInst.setMatrixAt(idx, dummy.matrix);
-    });
-    tRoofInst.instanceMatrix.needsUpdate = true;
-    root.add(tRoofInst);
-  }
-  if (awningList.length > 0) {
-    const awnInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.1, 1.05), awningStripeMat, awningList.length);
-    awningList.forEach((b, idx) => {
-      const dirX = Math.sin(b.yaw);
-      const dirZ = Math.cos(b.yaw);
-      dummy.position.set(b.x + dirX * (b.d * 0.5 + 0.45), 1.65, b.z + dirZ * (b.d * 0.5 + 0.45));
-      dummy.rotation.set(0.32, b.yaw, 0);
-      dummy.scale.set(b.w * 0.72, 1, 1);
-      dummy.updateMatrix();
-      awnInst.setMatrixAt(idx, dummy.matrix);
-    });
-    awnInst.instanceMatrix.needsUpdate = true;
-    root.add(awnInst);
+  if (loadGlbCached && matPool) {
+    const slateTransforms = [];
+    const terraTransforms = [];
+    for (const b of URBAN_TOWNHOUSES) {
+      const xform = [b.x, 0, b.z, b.w / 4.8, b.yaw, (b.h1 + b.h2) / 4.0, b.d / 3.8];
+      if (b.slate) slateTransforms.push(xform);
+      else terraTransforms.push(xform);
+    }
+    void (async () => {
+      const [houseSlateG, houseTerraG] = await Promise.all([
+        loadGlbCached("world/townhouse_tudor_slate.glb"),
+        loadGlbCached("world/townhouse_tudor_terra.glb"),
+      ]);
+      if (houseSlateG?.scene && slateTransforms.length > 0) {
+        addInstancedProto(THREE, root, houseSlateG.scene, slateTransforms, matPool, !isMobile);
+      }
+      if (houseTerraG?.scene && terraTransforms.length > 0) {
+        addInstancedProto(THREE, root, houseTerraG.scene, terraTransforms, matPool, !isMobile);
+      }
+    })();
   }
 
   const stallCounterInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.15, 0.76, 0.88), woodMaterial, URBAN_STALLS.length);

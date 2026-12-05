@@ -10,6 +10,7 @@ import {
   bakeSkyPmremEnvironment, createArchitecturalTextures, createArenaRuneTexture,
   createCobblestoneTextures, createContactShadowTexture, createSoftGlowTexture,
   createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
+  waitForPbrTexturesReady,
 } from "./scene3d-materials.js";
 import { createParkourAndSecretChests } from "./scene3d-parkour.js";
 import {
@@ -242,7 +243,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
 
   const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile });
-  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile });
+  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
   const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
   const chunkStreamer = new ChunkedWorldStreamer({ THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial, glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
@@ -845,7 +846,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   window.__logosVisualProbe = createVisualProbeApi({
     canvas, renderer, chunkStreamer, glbPromiseCache, livelyDetails, atmosphereBlender,
     applyAtmosphereAndStyle, resize, renderFrameNow, playerFlowHalo, walkTargetRing,
-    spiritOrbs, edictVisuals, townNpcActors,
+    spiritOrbs, edictVisuals, townNpcActors, waitForPbrTexturesReady,
     getTownPlayerActor: () => townPlayerActor,
     getCoreReady: () => coreHeroReady,
     getFirstFrameRendered: () => firstFrameRendered,

@@ -7,6 +7,30 @@
  * 3. 新增 `createDetailMicroNormalMap` 无缝矿物微凹凸贴图与含暖阳散射的 `bakeSkyPmremEnvironment`，消除塑料高光。
  */
 
+const pbrTexturePromises = [];
+
+function upgradeTextureFromUrl(tex, relUrl, isSRGB = true) {
+  if (!tex || typeof Image === "undefined") return tex;
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      tex.image = img;
+      tex.colorSpace = isSRGB ? tex.colorSpace : "";
+      tex.needsUpdate = true;
+      resolve(true);
+    };
+    img.onerror = () => resolve(false);
+    img.src = relUrl;
+  });
+  pbrTexturePromises.push(p);
+  return tex;
+}
+
+export function waitForPbrTexturesReady() {
+  return Promise.all(pbrTexturePromises);
+}
+
 export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   const S = 256;
   const c = document.createElement("canvas");
@@ -47,7 +71,7 @@ export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = anisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return upgradeTextureFromUrl(tex, "./textures/wood_diff.jpg", true);
 }
 
 export function buildSeamlessNormalAndWetnessMap(THREE, size, heightFn, wetFn, strength = 2.4, anisotropy = 8) {
@@ -339,6 +363,11 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   meadowNormalMap.repeat.set(4, 4);
 
   const detailNormalMap = createDetailMicroNormalMap(THREE, anisotropy);
+
+  upgradeTextureFromUrl(meadowMap, "./textures/meadow_diff.jpg", true);
+  upgradeTextureFromUrl(meadowNormalMap, "./textures/meadow_nor.jpg", false);
+  upgradeTextureFromUrl(pavingMap, "./textures/cobble_diff.jpg", true);
+  upgradeTextureFromUrl(pavingNormalMap, "./textures/cobble_nor.jpg", false);
 
   return { meadowMap, classicMap, pavingMap, pavingNormalMap, meadowNormalMap, detailNormalMap };
 }
@@ -843,6 +872,13 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
   actx.fillStyle = "rgba(42, 24, 14, 0.16)";
   for (let y = 0; y < 128; y += 8) actx.fillRect(0, y, 128, 1.5);
   const awningStripeMap = mkCanvasTex(awnCvs, 2, 1);
+
+  upgradeTextureFromUrl(ashlarStoneMap, "./textures/stone_diff.jpg", true);
+  upgradeTextureFromUrl(ashlarStoneNormal, "./textures/stone_nor.jpg", false);
+  upgradeTextureFromUrl(slateRoofMap, "./textures/slate_diff.jpg", true);
+  upgradeTextureFromUrl(terracottaRoofMap, "./textures/terra_diff.jpg", true);
+  upgradeTextureFromUrl(roofShingleNormal, "./textures/slate_nor.jpg", false);
+  upgradeTextureFromUrl(tudorFacadeMap, "./textures/plaster_diff.jpg", true);
 
   return {
     ashlarStoneMap,

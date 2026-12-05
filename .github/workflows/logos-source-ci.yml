@@ -419,6 +419,7 @@ jobs:
           for (const iconFile of ["icon-512.png", "icon-192.png", "apple-touch-icon.png"]) {
             cpSync(`../ci-repo/web-shell/${iconFile}`, `${webStage}/${iconFile}`);
           }
+          cpSync("../ci-repo/web-shell/textures", `${webStage}/textures`, { recursive: true });
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/build`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/examples`, { recursive: true });

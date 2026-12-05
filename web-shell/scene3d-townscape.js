@@ -8,7 +8,7 @@
  * 3. 外圈缓坡草丘 (`r = 72m~86m`) 与双层苍翠覆雪群山环 (`r = 112m~158m`) 包裹辽阔山谷。
  */
 
-import { addInstancedProto } from "./scene3d-actors.js";
+import { addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
 import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { buildRealisticUrbanQuarter } from "./scene3d-lively.js";
 import { buildHorizonVistaAndTerraces } from "./scene3d-parkour.js";
@@ -384,11 +384,10 @@ export function createTownscapeInfrastructure({
     const navBridgeInst = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 0.16, 8.8),
       pavingMaterial,
-      3,
+      2,
     );
     navBridgeInst.userData = { walkableGround: true };
     [
-      [0, 0.52, 0, 8.8],
       [28.0, 0.24, 0, 4.6],
       [-32.0, 0.24, 0, 4.6],
     ].forEach(([bx, by, bz, bw], idx) => {
@@ -401,6 +400,15 @@ export function createTownscapeInfrastructure({
     navBridgeInst.instanceMatrix.needsUpdate = true;
     walkableMeshes.push(navBridgeInst);
     root.add(navBridgeInst);
+
+    const centerBridgeCollider = new THREE.Mesh(
+      new THREE.BoxGeometry(8.6, 0.14, 9.2),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    centerBridgeCollider.position.set(0, 0.52, 0);
+    centerBridgeCollider.userData = { walkableGround: true, keepUnmerged: true };
+    walkableMeshes.push(centerBridgeCollider);
+    root.add(centerBridgeCollider);
 
     // 东西木廊桥两侧护栏（中央雾桥由 scene3d-scenic.js 精雕拱背宝瓶石栏呈现）
     const railSpecs = [
@@ -422,15 +430,7 @@ export function createTownscapeInfrastructure({
 
     const pierDeckGeo = new THREE.BoxGeometry(3.2, 0.2, 2.6);
     const pilingGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.95, 7);
-    const boatHullGeo = new THREE.BoxGeometry(2.85, 0.3, 1.05);
-    const boatProwGeo = new THREE.ConeGeometry(0.52, 0.82, 4);
-    const boatOarGeo = new THREE.BoxGeometry(2.15, 0.06, 0.12);
-    const boatCanopyGeo = new THREE.CylinderGeometry(0.52, 0.52, 1.45, 8, 1, false, 0, Math.PI);
-    const boatLanternGeo = new THREE.SphereGeometry(0.14, 6, 6);
-    for (const [pierX, boatX, boatZ, canopyMat, phase] of [
-      [39.5, 42.2, 2.25, awningAmberMat, 0.4],
-      [-14.6, -11.8, 2.35, crimsonMat, 2.3],
-    ]) {
+    for (const pierX of [39.5, -14.6]) {
       const pier = new THREE.Mesh(pierDeckGeo, woodMaterial);
       pier.position.set(pierX, 0.14, 3.35);
       for (const [pxOff, pzOff] of [[-1.35, -1.05], [1.35, -1.05], [-1.35, 1.05], [1.35, 1.05]]) {
@@ -439,31 +439,6 @@ export function createTownscapeInfrastructure({
         root.add(piling);
       }
       root.add(pier);
-
-      const boat = new THREE.Group();
-      boat.position.set(boatX, -0.14, boatZ);
-      boat.userData = { dynamicNode: true };
-      boat.add(new THREE.Mesh(boatHullGeo, woodMaterial));
-      const prow = new THREE.Mesh(boatProwGeo, woodMaterial);
-      prow.rotation.z = -Math.PI / 2;
-      prow.rotation.y = Math.PI / 4;
-      prow.position.set(1.72, 0.04, 0);
-      const stern = prow.clone();
-      stern.rotation.z = Math.PI / 2;
-      stern.position.set(-1.72, 0.04, 0);
-      const oar = new THREE.Mesh(boatOarGeo, woodMaterial);
-      oar.position.set(-0.15, 0.22, 0.48);
-      oar.rotation.y = 0.18;
-      boat.add(prow, stern, oar);
-      const canopy = new THREE.Mesh(boatCanopyGeo, canopyMat);
-      canopy.rotation.z = Math.PI / 2;
-      canopy.position.set(-0.1, 0.24, 0);
-      boat.add(canopy);
-      const boatLantern = new THREE.Mesh(boatLanternGeo, nightLampBulbMat);
-      boatLantern.position.set(1.45, 0.4, 0);
-      boat.add(boatLantern);
-      root.add(boat);
-      animatedBoats.push({ group: boat, baseY: -0.14, phase });
     }
   }
 
@@ -671,7 +646,7 @@ export function createTownscapeInfrastructure({
     if (!loadGlbCached) return;
     void (async () => {
       const [
-        stoneBridgeG,
+        skiffG,
         timberBridgeG,
         lampG,
         benchG,
@@ -680,7 +655,7 @@ export function createTownscapeInfrastructure({
         mtnGltf,
         hillGltf,
       ] = await Promise.all([
-        loadGlbCached("world/bridge_stone.glb"),
+        loadGlbCached("world/canal_skiff_hero.glb"),
         loadGlbCached("world/bridge_timber.glb"),
         loadGlbCached("world/town_lamp.glb"),
         loadGlbCached("world/town_bench.glb"),
@@ -692,15 +667,15 @@ export function createTownscapeInfrastructure({
 
       const bridgeGlbGroup = new THREE.Group();
       root.add(bridgeGlbGroup);
-      if (stoneBridgeG?.scene) {
-        addInstancedProto(
-          THREE,
-          bridgeGlbGroup,
-          stoneBridgeG.scene,
-          [[0, 0.08, 0, 7.6, 0, 2.15, 4.55]],
-          matPool,
-          !isMobile,
-        );
+      if (skiffG?.scene) {
+        for (const [boatX, boatZ, phase] of [[42.2, 2.25, 0.4], [-11.8, 2.35, 2.3]]) {
+          const skiff = createMergedStaticClone(THREE, skiffG.scene, matPool, { castShadow: !isMobile });
+          skiff.position.set(boatX, -0.06, boatZ);
+          skiff.rotation.y = Math.PI * 0.5;
+          skiff.userData = { dynamicNode: true, keepUnmerged: true };
+          root.add(skiff);
+          animatedBoats.push({ group: skiff, baseY: -0.06, phase });
+        }
       }
       if (timberBridgeG?.scene) {
         addInstancedProto(
@@ -805,7 +780,7 @@ export function createTownscapeInfrastructure({
     THREE, root, dummy, matPool, meadowHillMat, stoneMaterial, woodMaterial, sailClothMat, distantSkiffs, isMobile,
   });
   buildRealisticUrbanQuarter({
-    THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile,
+    THREE, root, dummy, matPool, loadGlbCached, awningStripeMat, woodMaterial, isMobile,
   });
   root.traverse((n) => {
     if (n.isMesh && !n.userData?.dynamicNode && !n.userData?.keepUnmerged && !n.material?.transparent && !n.material?.vertexColors && n.layers?.mask === 1) {

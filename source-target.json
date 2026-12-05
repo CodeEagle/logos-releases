@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "e8dd0fc50f3e7f98643cfd497b6023a1d083648c",
-  "note": "Hyper-Real Diorama Rendering: static material batching (scene3d-batch.js), 4-pass EASU/RCAS/DepthAO/TiltShift Bokeh (scene3d-diorama-post.js), PBR micro-surface contrast & 8-gate CI visual verification",
-  "updated_at": "2026-12-05T14:15:00.000Z"
+  "source_sha": "d4795c5fca44832958568f586f009cfb36d3afc1",
+  "note": "Route B Photorealistic PBR Overhaul: CC0 Poly Haven photogrammetry scans + 512px PBR textures + Blender-sculpted hero GLBs + volumetric FBM sky & organic canal caustics",
+  "updated_at": "2026-12-06T00:30:00.000Z"
 }
