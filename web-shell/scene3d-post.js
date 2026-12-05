@@ -404,6 +404,7 @@ export function createVisualProbeApi(deps) {
       return comp.toDataURL("image/png");
     },
     async captureMasterView(cfg = {}) {
+      deps.releaseWorldGate?.();
       deps.setPauseAutoLoop(true);
       deps.setQualityHigh();
       const eye = cfg.eye || [-6.8, 5.8, 12.6];
@@ -414,6 +415,8 @@ export function createVisualProbeApi(deps) {
         ...Array.from(deps.glbPromiseCache.values()),
         deps.waitForPbrTexturesReady ? deps.waitForPbrTexturesReady() : Promise.resolve(),
       ]);
+      await new Promise((r) => setTimeout(r, 35));
+      deps.flushStaticHeroBatch?.();
       const probe = {
         eye,
         lookAt,

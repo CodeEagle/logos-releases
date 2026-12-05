@@ -49,41 +49,28 @@ export function waitForPbrTexturesReady() {
   return Promise.all(pbrTexturePromises);
 }
 
+function createNeutralNormalDataTex(THREE, size, anisotropy = 8) {
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 128;
+    data[i + 1] = 128;
+    data[i + 2] = 255;
+    data[i + 3] = 128;
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = anisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function createWalnutWoodTexture(THREE, anisotropy = 8) {
-  const S = 256;
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext("2d");
-  ctx.scale(2, 2);
-
-  const plankCount = 6;
-  const plankH = S / plankCount;
-  const tones = ["#634129", "#573720", "#6e492f", "#51331d", "#68442b", "#5c3b24"];
-  let seed = 9137;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-
-  for (let p = 0; p < plankCount; p += 1) {
-    const y0 = Math.round(p * plankH);
-    const h = Math.round(plankH);
-    ctx.fillStyle = tones[p % tones.length];
-    ctx.fillRect(0, y0, S, h);
-
-    for (let f = 0; f < 18; f += 1) {
-      const fy = y0 + 2 + rnd() * (h - 4);
-      const fh = 1 + rnd() * 2.2;
-      ctx.fillStyle = f % 2 === 0 ? "rgba(34, 19, 10, 0.16)" : "rgba(156, 112, 74, 0.13)";
-      ctx.fillRect(0, fy, S, fh);
-    }
-
-    ctx.fillStyle = "rgba(28, 16, 9, 0.42)";
-    ctx.fillRect(0, y0, S, 1.5);
-    const buttX = Math.round(((p * 97 + 44) % (S - 32)) + 16);
-    ctx.fillRect(buttX, y0, 1.5, h);
-  }
+  ctx.fillStyle = "#5c3b24";
+  ctx.fillRect(0, 0, 512, 512);
 
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
@@ -336,50 +323,8 @@ export function createCobblestoneTextures(THREE, anisotropy = 8) {
   pavingMap.anisotropy = anisotropy;
   pavingMap.colorSpace = THREE.SRGBColorSpace;
 
-  const TAU = Math.PI * 2;
-  const pavingNormalMap = buildSeamlessNormalAndWetnessMap(
-    THREE,
-    128,
-    (u, v) => {
-      const rowF = v * pRows;
-      const rIdx = Math.floor(rowF);
-      const fy = rowF - rIdx;
-      const shift = (rIdx % 2) * 0.48;
-      const colF = u * pCols - shift;
-      const cIdx = Math.floor(colF);
-      const fx = colF - cIdx;
-      const edgeX = Math.min(fx, 1 - fx);
-      const edgeY = Math.min(fy, 1 - fy);
-      const corner = Math.min(edgeX, edgeY);
-      const bevel = Math.min(1, Math.max(0, (corner - 0.04) / 0.11));
-      const smoothBevel = bevel * bevel * (3 - 2 * bevel);
-      const cellHash = Math.sin((cIdx * 19.7 + rIdx * 47.3) * 1.3) * 0.5 + 0.5;
-      const chisel =
-        Math.sin(u * TAU * 14 + cellHash * 4.0) * Math.cos(v * TAU * 14 - cellHash * 3.0) * 0.048;
-      return 0.1 + smoothBevel * (0.8 + cellHash * 0.08) + chisel * smoothBevel;
-    },
-    (u, v, h) => {
-      const puddleWave = Math.sin(u * TAU * 2 + 0.7) * Math.cos(v * TAU * 2 - 0.4) * 0.5 + 0.5;
-      const seamWet = 1.0 - Math.min(1, Math.max(0, (h - 0.14) / 0.52));
-      return Math.min(1, Math.max(0.1, seamWet * 0.75 + puddleWave * 0.3));
-    },
-    2.65,
-    anisotropy,
-  );
-
-  const meadowNormalMap = buildSeamlessNormalAndWetnessMap(
-    THREE,
-    64,
-    (u, v) => {
-      const tuftA = Math.sin(u * TAU * 6) * Math.cos(v * TAU * 6) * 0.22;
-      const tuftB = Math.sin((u + v) * TAU * 11) * 0.12;
-      const mound = Math.sin(u * TAU * 2) * Math.sin(v * TAU * 2) * 0.28;
-      return 0.5 + mound + tuftA + tuftB;
-    },
-    (_u, _v, h) => Math.min(0.82, Math.max(0.12, (1 - h) * 0.52 + 0.14)),
-    1.45,
-    anisotropy,
-  );
+  const pavingNormalMap = createNeutralNormalDataTex(THREE, 128, anisotropy);
+  const meadowNormalMap = createNeutralNormalDataTex(THREE, 64, anisotropy);
   meadowNormalMap.repeat.set(4, 4);
 
   const detailNormalMap = createDetailMicroNormalMap(THREE, anisotropy);
@@ -723,165 +668,36 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
   };
 
   // 1. 琢石砌体 (Ashlar Dressed Limestone) 512×512 + 128×128 Normal
-  const S = 256;
   const stoneCvs = document.createElement("canvas");
   stoneCvs.width = stoneCvs.height = 512;
   const sctx = stoneCvs.getContext("2d");
-  sctx.scale(2, 2);
-  sctx.fillStyle = "#6c6556";
-  sctx.fillRect(0, 0, S, S);
-  const aRows = 8;
-  const aCols = 4;
-  const aH = S / aRows;
-  const aW = S / aCols;
-  for (let r = 0; r < aRows; r += 1) {
-    const shift = (r % 2) * (aW * 0.5);
-    for (let c = -1; c <= aCols; c += 1) {
-      const bx = c * aW + shift;
-      const by = r * aH;
-      const tone = 186 + Math.floor((rnd() - 0.5) * 28);
-      const warm = Math.floor((rnd() - 0.35) * 12);
-      const rCol = Math.min(228, tone + warm);
-      const gCol = Math.min(220, tone - 4 + Math.floor(warm * 0.4));
-      const bCol = Math.min(204, tone - 18);
-      for (const ox of [0, S, -S]) {
-        if (bx + ox + aW < 0 || bx + ox > S) continue;
-        sctx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
-        roundRectFill(sctx, bx + ox + 1.5, by + 1.5, aW - 3, aH - 3, 2);
-        sctx.fillStyle = "rgba(255, 250, 238, 0.14)";
-        sctx.fillRect(bx + ox + 2, by + 2, aW - 4, 2);
-        sctx.fillStyle = "rgba(42, 38, 28, 0.14)";
-        sctx.fillRect(bx + ox + 2, by + aH - 3.5, aW - 4, 2);
-      }
-    }
-  }
-  for (let i = 0; i < 65; i += 1) {
-    sctx.fillStyle = i % 3 === 0 ? "rgba(88, 104, 64, 0.14)" : "rgba(62, 56, 46, 0.12)";
-    sctx.beginPath();
-    sctx.arc(rnd() * S, rnd() * S, 2.5 + rnd() * 6.5, 0, Math.PI * 2);
-    sctx.fill();
-  }
+  sctx.fillStyle = "#b8a88e";
+  sctx.fillRect(0, 0, 512, 512);
   const ashlarStoneMap = mkCanvasTex(stoneCvs, 1, 1);
-  const TAU = Math.PI * 2;
-  const ashlarStoneNormal = buildSeamlessNormalAndWetnessMap(
-    THREE,
-    128,
-    (u, v) => {
-      const rf = v * aRows;
-      const ri = Math.floor(rf);
-      const fy = rf - ri;
-      const cf = u * aCols - (ri % 2) * 0.5;
-      const fx = cf - Math.floor(cf);
-      const edge = Math.min(Math.min(fx, 1 - fx) * 2.0, Math.min(fy, 1 - fy));
-      const bevel = Math.min(1, Math.max(0, (edge - 0.035) / 0.08));
-      const grain = Math.sin(u * TAU * 12) * Math.cos(v * TAU * 16) * 0.035;
-      return 0.15 + bevel * bevel * (3 - 2 * bevel) * 0.78 + grain;
-    },
-    (_u, _v, h) => Math.max(0.1, Math.min(0.9, 1 - h)),
-    2.1,
-    anisotropy,
-  );
+  const ashlarStoneNormal = createNeutralNormalDataTex(THREE, 128, anisotropy);
   ashlarStoneNormal.repeat.set(1, 1);
 
-  // 2. 青石板瓦屋面 (Blue-Grey Scalloped Slate Shingles) & 3. 陶土筒瓦屋面 (Terracotta Clay Tiles)
+  // 2. 青石板瓦屋面 & 3. 陶土筒瓦屋面
   const slateCvs = document.createElement("canvas");
   const terraCvs = document.createElement("canvas");
   slateCvs.width = slateCvs.height = terraCvs.width = terraCvs.height = 512;
   const lctx = slateCvs.getContext("2d");
   const tctx = terraCvs.getContext("2d");
-  lctx.scale(2, 2);
-  tctx.scale(2, 2);
-  lctx.fillStyle = "#334155";
-  lctx.fillRect(0, 0, S, S);
-  tctx.fillStyle = "#7c3222";
-  tctx.fillRect(0, 0, S, S);
-  const shRows = 10;
-  const shCols = 8;
-  const shH = S / shRows;
-  const shW = S / shCols;
-  for (let r = 0; r < shRows; r += 1) {
-    const shift = (r % 2) * (shW * 0.5);
-    for (let c = -1; c <= shCols; c += 1) {
-      const tx = c * shW + shift;
-      const ty = r * shH;
-      const dv = Math.floor((rnd() - 0.5) * 22);
-      for (const ox of [0, S, -S]) {
-        if (tx + ox + shW < 0 || tx + ox > S) continue;
-        lctx.fillStyle = `rgb(${68 + dv}, ${82 + dv}, ${98 + dv})`;
-        roundRectFill(lctx, tx + ox + 1, ty + 1, shW - 2, shH - 2.5, 3);
-        lctx.fillStyle = "rgba(18, 24, 34, 0.36)";
-        lctx.fillRect(tx + ox, ty + shH - 2.5, shW, 2.5);
-
-        tctx.fillStyle = `rgb(${164 + dv}, ${86 + Math.floor(dv * 0.6)}, ${58 + Math.floor(dv * 0.4)})`;
-        roundRectFill(tctx, tx + ox + 1.5, ty + 1, shW - 3, shH - 2.5, 5);
-        tctx.fillStyle = "rgba(74, 24, 14, 0.34)";
-        tctx.fillRect(tx + ox, ty + shH - 2.5, shW, 2.5);
-      }
-    }
-  }
+  lctx.fillStyle = "#475569";
+  lctx.fillRect(0, 0, 512, 512);
+  tctx.fillStyle = "#9a4834";
+  tctx.fillRect(0, 0, 512, 512);
   const slateRoofMap = mkCanvasTex(slateCvs, 1, 1);
   const terracottaRoofMap = mkCanvasTex(terraCvs, 1, 1);
-  const roofShingleNormal = buildSeamlessNormalAndWetnessMap(
-    THREE,
-    128,
-    (u, v) => {
-      const rf = v * shRows;
-      const ri = Math.floor(rf);
-      const fy = rf - ri;
-      const cf = u * shCols - (ri % 2) * 0.5;
-      const fx = cf - Math.floor(cf);
-      const seam = Math.min(fx, 1 - fx) > 0.05 ? 1 : 0.3;
-      return (0.25 + fy * 0.68) * seam;
-    },
-    () => 0.28,
-    2.2,
-    anisotropy,
-  );
+  const roofShingleNormal = createNeutralNormalDataTex(THREE, 128, anisotropy);
   roofShingleNormal.repeat.set(1, 1);
 
-  // 4. 半木构灰泥立面 (Tudor Half-Timbered Wall + Warm Mullioned Windows)
+  // 4. 半木构灰泥立面
   const tudorCvs = document.createElement("canvas");
   tudorCvs.width = tudorCvs.height = 512;
   const fctx = tudorCvs.getContext("2d");
-  fctx.scale(2, 2);
   fctx.fillStyle = "#e4d8be";
-  fctx.fillRect(0, 0, S, S);
-  for (let i = 0; i < 90; i += 1) {
-    fctx.fillStyle = i % 2 === 0 ? "rgba(196, 178, 144, 0.22)" : "rgba(248, 240, 222, 0.2)";
-    fctx.beginPath();
-    fctx.arc(rnd() * S, rnd() * S, 6 + rnd() * 14, 0, Math.PI * 2);
-    fctx.fill();
-  }
-  // Walnut timber framing
-  fctx.fillStyle = "#4d321e";
-  for (const x of [0, 78, 170, 246]) fctx.fillRect(x, 0, 10, S);
-  for (const y of [0, 122, 244]) fctx.fillRect(0, y, S, 12);
-  fctx.strokeStyle = "#4d321e";
-  fctx.lineWidth = 8;
-  fctx.beginPath();
-  fctx.moveTo(5, 5);
-  fctx.lineTo(83, 126);
-  fctx.moveTo(251, 5);
-  fctx.lineTo(175, 126);
-  fctx.moveTo(5, 128);
-  fctx.lineTo(83, 248);
-  fctx.moveTo(251, 128);
-  fctx.lineTo(175, 248);
-  fctx.stroke();
-  // Mullioned warm cottage window inside center bay
-  fctx.fillStyle = "#3b2414";
-  fctx.fillRect(94, 34, 68, 70);
-  fctx.fillStyle = "#f4cb77";
-  fctx.fillRect(100, 40, 56, 58);
-  fctx.fillStyle = "#3b2414";
-  fctx.fillRect(126, 40, 4, 58);
-  fctx.fillRect(100, 66, 56, 4);
-  fctx.fillRect(94, 152, 68, 72);
-  fctx.fillStyle = "#f4cb77";
-  fctx.fillRect(100, 158, 56, 60);
-  fctx.fillStyle = "#3b2414";
-  fctx.fillRect(126, 158, 4, 60);
-  fctx.fillRect(100, 186, 56, 4);
+  fctx.fillRect(0, 0, 512, 512);
   const tudorFacadeMap = mkCanvasTex(tudorCvs, 1, 1);
 
   // 5. 市集织物条纹帆布蓬 (Cream & Terracotta Striped Market Awning)

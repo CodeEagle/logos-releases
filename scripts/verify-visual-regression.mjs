@@ -77,6 +77,7 @@ try {
       const ov = document.getElementById("boot-overlay");
       return Boolean(ov && ov.classList.contains("hidden") && window.__logosVisualProbe?.isReady?.());
     },
+    undefined,
     { timeout: 45000 },
   );
   const wallBootMs = Date.now() - navStart;

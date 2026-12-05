@@ -473,8 +473,8 @@ export function createSkyAndClouds(THREE) {
 
       float skyFbm(vec2 p) {
         float v = 0.0;
-        float a = 0.52;
-        for (int i = 0; i < 4; i++) {
+        float a = 0.54;
+        for (int i = 0; i < 3; i++) {
           v += a * skyNoise(p);
           p = mat2(0.8, 0.6, -0.6, 0.8) * p * 2.04;
           a *= 0.5;
@@ -493,7 +493,7 @@ export function createSkyAndClouds(THREE) {
         if (dir.y > 0.03) {
           vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.42 + vec2(uTime * 0.012, -uTime * 0.006);
           float baseN = skyFbm(cloudUv);
-          float detailN = skyFbm(cloudUv * 2.3 + vec2(4.2, -2.7));
+          float detailN = skyNoise(cloudUv * 2.3 + vec2(4.2, -2.7));
           float cloudMask = smoothstep(0.49, 0.78, baseN * 0.78 + detailN * 0.26);
           float horizonFade = smoothstep(0.035, 0.19, dir.y) * smoothstep(0.92, 0.25, dir.y);
           float litShade = clamp(smoothstep(0.32, 0.72, baseN) * 0.65 + pow(sunDot, 3.0) * 0.45, 0.0, 1.0);
