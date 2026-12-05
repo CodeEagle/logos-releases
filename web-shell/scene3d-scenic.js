@@ -27,6 +27,7 @@ export function createScenicMasterpieces({
   archTex = null,
   glowTex,
   loadGlbCached = null,
+  registerStaticHeroGroup = null,
   isMobile = false,
 }) {
   const root = new THREE.Group();
@@ -77,6 +78,7 @@ export function createScenicMasterpieces({
   const darkTimberMat = mkMat(0x4a311e, "wood");
   const brassMetalMat = mkMat(0xd4a243, "metal");
   const wroughtIronMat = mkMat(0x283038, "metal");
+  const willowLeafMat = mkMat(0x6e9440, "foliage", { windSway: true });
   const canvasTentMat = mkMat(0xcabaa0, "wood");
   const crimsonBannerMat = mkMat(0xa6362a, "roof", { windSway: true });
   const azureBannerMat = mkMat(0x285886, "roof", { windSway: true });
@@ -564,8 +566,6 @@ export function createScenicMasterpieces({
         willowG,
         skiffG,
         hearthG,
-        houseSlateG,
-        houseTerraG,
         pineG,
       ] = await Promise.all([
         loadGlbCached("world/canal_arch_bridge_hero.glb"),
@@ -573,13 +573,10 @@ export function createScenicMasterpieces({
         loadGlbCached("world/weeping_willow_hero.glb"),
         loadGlbCached("world/canal_skiff_hero.glb"),
         loadGlbCached("world/campfire_cauldron_hero.glb"),
-        loadGlbCached("world/townhouse_tudor_slate.glb"),
-        loadGlbCached("world/townhouse_tudor_terra.glb"),
-        loadGlbCached("world/tree_forest_tall.glb"),
+        loadGlbCached("world/tree_pine.glb"),
       ]);
 
       const asyncHeroGroup = new THREE.Group();
-      root.add(asyncHeroGroup);
 
       if (bridgeG?.scene) {
         const b = createMergedStaticClone(THREE, bridgeG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
@@ -600,22 +597,21 @@ export function createScenicMasterpieces({
           asyncHeroGroup.add(h);
         }
       }
-      if (houseSlateG?.scene) {
-        const hs = createMergedStaticClone(THREE, houseSlateG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
-        hs.position.set(-8.6, 0, 7.35);
-        hs.rotation.y = -2.52;
-        hs.scale.setScalar(0.86);
-        asyncHeroGroup.add(hs);
-      }
-      if (houseTerraG?.scene) {
-        const ht = createMergedStaticClone(THREE, houseTerraG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
-        ht.position.set(6.95, 0, 8.15);
-        ht.rotation.y = -0.38;
-        ht.scale.setScalar(0.86);
-        asyncHeroGroup.add(ht);
+      if (skiffG?.scene) {
+        for (const [sx, sz, syaw] of [[-7.2, -1.95, 0.18], [4.55, -2.05, -0.32]]) {
+          const sk = createMergedStaticClone(THREE, skiffG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
+          sk.position.set(sx, -0.18, sz);
+          sk.rotation.y = Math.PI * 0.5 + syaw;
+          asyncHeroGroup.add(sk);
+        }
       }
       if (asyncHeroGroup.children.length > 0) {
-        mergeStaticSubtreeByMaterial(THREE, asyncHeroGroup, { disposeMerged: false });
+        if (registerStaticHeroGroup) {
+          registerStaticHeroGroup(asyncHeroGroup);
+        } else {
+          root.add(asyncHeroGroup);
+          mergeStaticSubtreeByMaterial(THREE, asyncHeroGroup, { disposeMerged: false });
+        }
       }
 
       if (willowG?.scene) {
@@ -624,10 +620,10 @@ export function createScenicMasterpieces({
           root,
           willowG.scene,
           [
-            [-12.6, 0, -4.75, 1.02, 0.45],
-            [-17.4, 0, -4.95, 0.94, 1.85],
-            [-12.8, 0, 4.95, 0.96, -0.55],
-            [11.4, 0, 4.95, 0.92, 2.35],
+            [-12.6, 0, -4.75, 1.12, 0.45, 0.98, 1.12],
+            [-17.4, 0, -4.95, 1.08, 1.85, 0.95, 1.08],
+            [-12.8, 0, 4.95, 1.10, -0.55, 0.96, 1.10],
+            [11.4, 0, 4.95, 1.06, 2.35, 0.94, 1.06],
           ],
           matPool,
           false,
@@ -646,19 +642,9 @@ export function createScenicMasterpieces({
             [36.6, 0, -39.8, 1.28, 0.7],
           ],
           matPool,
-          !isMobile,
+          false,
           true,
         );
-      }
-      if (skiffG?.scene) {
-        for (const [sx, sz, syaw, ph] of [[-7.2, -1.95, 0.18, 0.5], [4.55, -2.05, -0.32, 2.1]]) {
-          const sk = createMergedStaticClone(THREE, skiffG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
-          sk.position.set(sx, -0.18, sz);
-          sk.rotation.y = Math.PI * 0.5 + syaw;
-          sk.userData = { dynamicNode: true };
-          root.add(sk);
-          animatedSkiffs.push({ group: sk, baseY: -0.18, phase: ph });
-        }
       }
     })();
   }

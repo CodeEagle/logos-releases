@@ -32,8 +32,8 @@ const BENCH_COORDS = [
   [-6.8, 14.8, 0.58], [6.8, 14.8, -0.58],
   [-6.8, 21.8, 2.56], [6.8, 21.8, -2.56],
   [-3.8, 35.8, 1.57], [3.8, 35.8, -1.57],
-  [-12.4, 5.1, 3.14], [12.4, 5.1, 3.14],
-  [-12.4, -5.1, 0], [12.4, -5.1, 0],
+  [-15.4, 5.4, 3.14], [15.4, 5.4, 3.14],
+  [-15.4, -5.4, 0], [15.4, -5.4, 0],
   [-6.8, -18.6, 1.57], [6.8, -18.6, -1.57],
 ];
 
@@ -99,6 +99,7 @@ export function createTownscapeInfrastructure({
   glowTex,
   walkableMeshes,
   loadGlbCached,
+  registerStaticHeroGroup = null,
   isMobile = false,
 }) {
   const root = new THREE.Group();
@@ -217,11 +218,7 @@ export function createTownscapeInfrastructure({
     const octGeo = new THREE.CircleGeometry(1.02, 8);
     octGeo.rotateX(-Math.PI / 2);
     octGeo.rotateY(Math.PI / 8);
-    const rimGeo = new THREE.RingGeometry(0.98, 1.07, 8);
-    rimGeo.rotateX(-Math.PI / 2);
-    rimGeo.rotateY(Math.PI / 8);
     const plazaInst = new THREE.InstancedMesh(octGeo, pavingMaterial, PLAZA_DISCS.length);
-    const rimInst = new THREE.InstancedMesh(rimGeo, slateRoofMat, PLAZA_DISCS.length);
     plazaInst.receiveShadow = !isMobile;
     plazaInst.userData = { walkableGround: true };
     PLAZA_DISCS.forEach((pl, i) => {
@@ -230,18 +227,14 @@ export function createTownscapeInfrastructure({
       dummy.scale.set(pl.r, 1, pl.r);
       dummy.updateMatrix();
       plazaInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(pl.x, 0.036, pl.z);
-      dummy.updateMatrix();
-      rimInst.setMatrixAt(i, dummy.matrix);
     });
     plazaInst.instanceMatrix.needsUpdate = true;
-    rimInst.instanceMatrix.needsUpdate = true;
     walkableMeshes.push(plazaInst);
-    root.add(rimInst, plazaInst);
+    root.add(plazaInst);
 
     const compassMedallion = new THREE.Mesh(
       new THREE.RingGeometry(2.05, 2.52, 32),
-      goldTrimMat,
+      stoneMaterial,
     );
     compassMedallion.rotation.x = -Math.PI / 2;
     compassMedallion.position.set(0, 0.062, 18.0);
@@ -520,7 +513,9 @@ export function createTownscapeInfrastructure({
     root.add(yueArch);
 
     const shenGate = new THREE.Group();
-    shenGate.position.set(26.8, 0, -35.8);
+    shenGate.position.set(18.6, 0, -38.5);
+    shenGate.rotation.y = 0.35;
+    shenGate.scale.setScalar(0.82);
     const shenBaseGeo = new THREE.BoxGeometry(0.48, 0.42, 0.48);
     const shenColGeo = new THREE.CylinderGeometry(0.2, 0.22, 3.8, 8);
     for (const px of [-1.6, 1.6]) {
@@ -530,9 +525,9 @@ export function createTownscapeInfrastructure({
       col.position.set(px, 1.9, 0);
       shenGate.add(base, col);
     }
-    const jadeEave1 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.28, 0.82), jadeMat);
+    const jadeEave1 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.28, 0.82), slateRoofMat);
     jadeEave1.position.set(0, 3.85, 0);
-    const jadeEave2 = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.25, 0.65), jadeMat);
+    const jadeEave2 = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.25, 0.65), slateRoofMat);
     jadeEave2.position.set(0, 4.32, 0);
     const shenFinial = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 6), goldTrimMat);
     shenFinial.position.set(0, 4.68, 0);
@@ -652,8 +647,6 @@ export function createTownscapeInfrastructure({
         benchG,
         flowerBlueG,
         flowerGoldG,
-        mtnGltf,
-        hillGltf,
       ] = await Promise.all([
         loadGlbCached("world/canal_skiff_hero.glb"),
         loadGlbCached("world/bridge_timber.glb"),
@@ -661,20 +654,17 @@ export function createTownscapeInfrastructure({
         loadGlbCached("world/town_bench.glb"),
         loadGlbCached("world/flower_blue.glb"),
         loadGlbCached("world/flower_gold.glb"),
-        loadGlbCached("world/mountain_trees.glb"),
-        loadGlbCached("world/hills_trees.glb"),
       ]);
 
       const bridgeGlbGroup = new THREE.Group();
       root.add(bridgeGlbGroup);
+      const skiffBatchGroup = new THREE.Group();
       if (skiffG?.scene) {
-        for (const [boatX, boatZ, phase] of [[42.2, 2.25, 0.4], [-11.8, 2.35, 2.3]]) {
-          const skiff = createMergedStaticClone(THREE, skiffG.scene, matPool, { castShadow: !isMobile });
+        for (const [boatX, boatZ] of [[42.2, 2.25], [-11.8, 2.35]]) {
+          const skiff = createMergedStaticClone(THREE, skiffG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
           skiff.position.set(boatX, -0.06, boatZ);
           skiff.rotation.y = Math.PI * 0.5;
-          skiff.userData = { dynamicNode: true, keepUnmerged: true };
-          root.add(skiff);
-          animatedBoats.push({ group: skiff, baseY: -0.06, phase });
+          skiffBatchGroup.add(skiff);
         }
       }
       if (timberBridgeG?.scene) {
@@ -687,7 +677,7 @@ export function createTownscapeInfrastructure({
             [-32.0, 0.04, 0, 3.85, 0, 2.15, 4.42],
           ],
           matPool,
-          !isMobile,
+          false,
         );
       }
       mergeStaticSubtreeByMaterial(THREE, bridgeGlbGroup, { disposeMerged: false });
@@ -709,8 +699,17 @@ export function createTownscapeInfrastructure({
         root.add(fallbackPole);
       }
       if (benchG?.scene) {
-        const benchTransforms = BENCH_COORDS.map(([bx, bz, byaw]) => [bx, 0.02, bz, 4.5, byaw]);
-        addInstancedProto(THREE, root, benchG.scene, benchTransforms, matPool, false);
+        for (const [bx, bz, byaw] of BENCH_COORDS) {
+          const b = createMergedStaticClone(THREE, benchG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
+          b.scale.setScalar(4.5);
+          b.position.set(bx, 0.02, bz);
+          b.rotation.y = byaw;
+          skiffBatchGroup.add(b);
+        }
+      }
+      if (skiffBatchGroup.children.length > 0) {
+        if (registerStaticHeroGroup) registerStaticHeroGroup(skiffBatchGroup);
+        else { root.add(skiffBatchGroup); mergeStaticSubtreeByMaterial(THREE, skiffBatchGroup, { disposeMerged: false }); }
       }
       if (flowerBlueG?.scene) {
         addInstancedProto(
@@ -748,27 +747,6 @@ export function createTownscapeInfrastructure({
           true,
         );
       }
-
-      const mtnTransforms = [];
-      const hillTransforms = [];
-      const peaks = isMobile ? 16 : 22;
-      for (let i = 0; i < peaks; i += 1) {
-        const ang = (i / peaks) * Math.PI * 2 + 0.14;
-        const isSouthAxis = Math.abs(Math.cos(ang)) < 0.18 && Math.sin(ang) > 0.84;
-        const rMtn = isSouthAxis ? 98.0 : 92.5 + (i % 3) * 4.5;
-        const scMtn = isSouthAxis ? 5.2 : 6.4 + (i % 4) * 1.1;
-        mtnTransforms.push([Math.cos(ang) * rMtn, -0.65, Math.sin(ang) * rMtn, scMtn, -ang + Math.PI * 0.5]);
-        if (!isSouthAxis && i % 2 === 0) {
-          const rHill = 74.0 + (i % 3) * 3.2;
-          hillTransforms.push([Math.cos(ang + 0.12) * rHill, -0.5, Math.sin(ang + 0.12) * rHill, 5.8 + (i % 3) * 0.9, ang * 1.7]);
-        }
-      }
-      if (mtnGltf?.scene) {
-        addInstancedProto(THREE, root, mtnGltf.scene, mtnTransforms, matPool, false);
-      }
-      if (hillGltf?.scene) {
-        addInstancedProto(THREE, root, hillGltf.scene, hillTransforms, matPool, false);
-      }
     })();
   }
 
@@ -780,7 +758,7 @@ export function createTownscapeInfrastructure({
     THREE, root, dummy, matPool, meadowHillMat, stoneMaterial, woodMaterial, sailClothMat, distantSkiffs, isMobile,
   });
   buildRealisticUrbanQuarter({
-    THREE, root, dummy, matPool, loadGlbCached, awningStripeMat, woodMaterial, isMobile,
+    THREE, root, dummy, matPool, loadGlbCached, registerStaticHeroGroup, stoneMaterial, awningStripeMat, woodMaterial, isMobile,
   });
   root.traverse((n) => {
     if (n.isMesh && !n.userData?.dynamicNode && !n.userData?.keepUnmerged && !n.material?.transparent && !n.material?.vertexColors && n.layers?.mask === 1) {

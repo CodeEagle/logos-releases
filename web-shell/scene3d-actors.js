@@ -604,6 +604,7 @@ export function bakeAndGroupGeometries(THREE, proto, matPool, windSway = false) 
   const groups = [...fallbackList];
   for (const [material, geos] of buckets.entries()) {
     const mergedGeo = mergeNonIndexedGroup(THREE, geos);
+    for (const g of geos) g.dispose();
     if (mergedGeo) {
       mergedGeo.userData = { ...mergedGeo.userData, sharedGeo: true };
       groups.push({ geometry: mergedGeo, material, localMatrix: null, baked: true });

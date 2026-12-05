@@ -2,6 +2,7 @@
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
 import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
+import { buildMergedHemisphereBatch } from "./scene3d-batch.js";
 import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
 import { createLogosEdictVisuals } from "./scene3d-edicts.js";
@@ -186,43 +187,75 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       return null;
     }
   };
+  const sharedWorldDiffuseByName = {
+    stone_diff: archTex.ashlarStoneMap, wood_diff: walnutTex,
+    slate_diff: archTex.slateRoofMap, terra_diff: archTex.terracottaRoofMap,
+    plaster_diff: archTex.tudorFacadeMap, cobble_diff: cobbleTex.pavingMap,
+    meadow_diff: cobbleTex.meadowMap,
+    stone_fire_pit_diff_1k: archTex.ashlarStoneMap, rock_moss_set_01_diff_1k: archTex.ashlarStoneMap,
+    wooden_crate_01_diff_1k: walnutTex, painted_wooden_bench_diff_1k: walnutTex,
+  };
+  const sharedWorldNormalByName = {
+    stone_nor: archTex.ashlarStoneNormal, cobble_nor: cobbleTex.pavingNormalMap,
+    slate_nor: archTex.roofShingleNormal, terra_nor: archTex.roofShingleNormal,
+    meadow_nor: cobbleTex.meadowNormalMap,
+  };
   const dedupGlbTextures = (root) => {
     if (!root?.traverse) return;
     const kept = new Set();
     const toDispose = new Set();
-    const slots = ["map", "emissiveMap", "normalMap"];
+    const dropSlots = ["roughnessMap", "metalnessMap", "aoMap"];
     root.traverse((node) => {
       if (!node?.isMesh || !node.material) return;
       const mats = Array.isArray(node.material) ? node.material : [node.material];
       for (const m of mats) {
         if (!m) continue;
-        for (const s of slots) {
+        for (const ds of dropSlots) { if (m[ds]) { toDispose.add(m[ds]); m[ds] = null; } }
+        if (m.normalMap) {
+          const oldN = m.normalMap;
+          const nn = String(oldN.name || "").replace(/\.(jpg|jpeg|png|webp)$/i, "").toLowerCase();
+          const sharedN = sharedWorldNormalByName[nn];
+          if (sharedN) { m.normalMap = sharedN; kept.add(sharedN); if (sharedN !== oldN) toDispose.add(oldN); }
+          else { toDispose.add(oldN); m.normalMap = null; }
+        }
+        for (const s of ["map", "emissiveMap"]) {
           const tex = m[s];
           if (!tex) continue;
+          if (s === "map") {
+            const normName = String(tex.name || "").replace(/\.(jpg|jpeg|png|webp)$/i, "").toLowerCase();
+            const shared = sharedWorldDiffuseByName[normName];
+            if (shared && shared !== tex) { m.map = shared; kept.add(shared); toDispose.add(tex); continue; }
+          }
           const key = fingerprintTex(tex);
           if (!key) { kept.add(tex); continue; }
           const cached = glbTexDedupCache.get(key);
           if (cached && cached !== tex) { m[s] = cached; kept.add(cached); toDispose.add(tex); }
-          else {
-            if (!cached) { tex.anisotropy = Math.min(8, maxAniso); glbTexDedupCache.set(key, tex); }
-            kept.add(tex);
-          }
+          else { if (!cached) { tex.anisotropy = Math.min(8, maxAniso); glbTexDedupCache.set(key, tex); } kept.add(tex); }
         }
       }
     });
     for (const t of toDispose) { if (!kept.has(t)) t.dispose?.(); }
   };
 
+  const GLB_PATH_ALIAS = {
+    "world/tree_canopy.glb": "world/tree_oak.glb",
+    "world/tree_forest_broad.glb": "world/tree_oak.glb",
+    "world/tree_grove.glb": "world/tree_oak.glb",
+    "world/tree_forest_tall.glb": "world/tree_pine.glb",
+    "world/tree_forest_pine.glb": "world/tree_pine.glb",
+    "world/bush_green.glb": "world/bush_round.glb",
+  };
   const loadGlbCached = (relPath) => {
-    if (glbPromiseCache.has(relPath)) return glbPromiseCache.get(relPath);
+    const resolvedPath = GLB_PATH_ALIAS[relPath] || relPath;
+    if (glbPromiseCache.has(resolvedPath)) return glbPromiseCache.get(resolvedPath);
     const p = new Promise((resolve) => {
-      loader.load(`./models3d/${relPath}?v=${rev}`, (gltf) => {
+      loader.load(`./models3d/${resolvedPath}?v=${rev}`, (gltf) => {
         loadedGlbCount += 1;
         dedupGlbTextures(gltf?.scene);
         resolve(gltf);
       }, undefined, () => resolve(null));
     });
-    glbPromiseCache.set(relPath, p);
+    glbPromiseCache.set(resolvedPath, p);
     return p;
   };
 
@@ -242,15 +275,25 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     pulseVfx.trigger(px, pz, colorHex);
   }
 
-  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile });
-  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
-  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile });
+  const staticHeroSources = [];
+  const staticHeroBatchGroup = new THREE.Group();
+  townGroup.add(staticHeroBatchGroup);
+  const registerStaticHeroGroup = (srcGroup) => {
+    if (!srcGroup || srcGroup.children.length === 0) return;
+    srcGroup.updateMatrixWorld(true);
+    staticHeroSources.push(srcGroup);
+    buildMergedHemisphereBatch(THREE, staticHeroSources, staticHeroBatchGroup);
+  };
+
+  const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, registerStaticHeroGroup, isMobile });
+  const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
+  const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
   const chunkStreamer = new ChunkedWorldStreamer({ THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial, glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
   const combatStage = createCombatStageController({ THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex, loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile });
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, clickableTargets, glowTex, walkableMeshes });
-  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile });
+  const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
   const atmosphereRefs = { skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat };
 
   let townPlayerActor = null;

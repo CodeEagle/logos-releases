@@ -15,8 +15,26 @@ function upgradeTextureFromUrl(tex, relUrl, isSRGB = true) {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
-      tex.image = img;
-      tex.colorSpace = isSRGB ? tex.colorSpace : "";
+      const cur = tex.image;
+      if (cur && typeof cur.getContext === "function") {
+        const ctx = cur.getContext("2d");
+        if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(img, 0, 0, cur.width, cur.height);
+        }
+      } else if (tex.isDataTexture && cur?.data && cur.width > 0 && cur.height > 0) {
+        const tmp = document.createElement("canvas");
+        tmp.width = cur.width;
+        tmp.height = cur.height;
+        const ctx = tmp.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, cur.width, cur.height);
+          cur.data.set(ctx.getImageData(0, 0, cur.width, cur.height).data);
+        }
+      } else {
+        tex.image = img;
+        tex.colorSpace = isSRGB ? tex.colorSpace : "";
+      }
       tex.needsUpdate = true;
       resolve(true);
     };
@@ -34,9 +52,10 @@ export function waitForPbrTexturesReady() {
 export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   const S = 256;
   const c = document.createElement("canvas");
-  c.width = S;
-  c.height = S;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext("2d");
+  ctx.scale(2, 2);
 
   const plankCount = 6;
   const plankH = S / plankCount;
@@ -69,6 +88,7 @@ export function createWalnutWoodTexture(THREE, anisotropy = 8) {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 1);
   tex.anisotropy = anisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
   return upgradeTextureFromUrl(tex, "./textures/wood_diff.jpg", true);
@@ -702,11 +722,12 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
     return t;
   };
 
-  // 1. 琢石砌体 (Ashlar Dressed Limestone) 256×256 + 128×128 Normal
+  // 1. 琢石砌体 (Ashlar Dressed Limestone) 512×512 + 128×128 Normal
   const S = 256;
   const stoneCvs = document.createElement("canvas");
-  stoneCvs.width = stoneCvs.height = S;
+  stoneCvs.width = stoneCvs.height = 512;
   const sctx = stoneCvs.getContext("2d");
+  sctx.scale(2, 2);
   sctx.fillStyle = "#6c6556";
   sctx.fillRect(0, 0, S, S);
   const aRows = 8;
@@ -740,7 +761,7 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
     sctx.arc(rnd() * S, rnd() * S, 2.5 + rnd() * 6.5, 0, Math.PI * 2);
     sctx.fill();
   }
-  const ashlarStoneMap = mkCanvasTex(stoneCvs, 2, 2);
+  const ashlarStoneMap = mkCanvasTex(stoneCvs, 1, 1);
   const TAU = Math.PI * 2;
   const ashlarStoneNormal = buildSeamlessNormalAndWetnessMap(
     THREE,
@@ -760,14 +781,16 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
     2.1,
     anisotropy,
   );
-  ashlarStoneNormal.repeat.set(2, 2);
+  ashlarStoneNormal.repeat.set(1, 1);
 
   // 2. 青石板瓦屋面 (Blue-Grey Scalloped Slate Shingles) & 3. 陶土筒瓦屋面 (Terracotta Clay Tiles)
   const slateCvs = document.createElement("canvas");
   const terraCvs = document.createElement("canvas");
-  slateCvs.width = slateCvs.height = terraCvs.width = terraCvs.height = S;
+  slateCvs.width = slateCvs.height = terraCvs.width = terraCvs.height = 512;
   const lctx = slateCvs.getContext("2d");
   const tctx = terraCvs.getContext("2d");
+  lctx.scale(2, 2);
+  tctx.scale(2, 2);
   lctx.fillStyle = "#334155";
   lctx.fillRect(0, 0, S, S);
   tctx.fillStyle = "#7c3222";
@@ -796,8 +819,8 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
       }
     }
   }
-  const slateRoofMap = mkCanvasTex(slateCvs, 2, 2);
-  const terracottaRoofMap = mkCanvasTex(terraCvs, 2, 2);
+  const slateRoofMap = mkCanvasTex(slateCvs, 1, 1);
+  const terracottaRoofMap = mkCanvasTex(terraCvs, 1, 1);
   const roofShingleNormal = buildSeamlessNormalAndWetnessMap(
     THREE,
     128,
@@ -814,12 +837,13 @@ export function createArchitecturalTextures(THREE, anisotropy = 8) {
     2.2,
     anisotropy,
   );
-  roofShingleNormal.repeat.set(2, 2);
+  roofShingleNormal.repeat.set(1, 1);
 
   // 4. 半木构灰泥立面 (Tudor Half-Timbered Wall + Warm Mullioned Windows)
   const tudorCvs = document.createElement("canvas");
-  tudorCvs.width = tudorCvs.height = S;
+  tudorCvs.width = tudorCvs.height = 512;
   const fctx = tudorCvs.getContext("2d");
+  fctx.scale(2, 2);
   fctx.fillStyle = "#e4d8be";
   fctx.fillRect(0, 0, S, S);
   for (let i = 0; i < 90; i += 1) {

@@ -134,12 +134,13 @@ export class StylizedMaterialPool {
     if (Array.isArray(srcMat)) {
       return srcMat.map((m) => this.getStylizedMaterial(m, opts));
     }
+    const { THREE, uniforms } = this;
     const windSway = Boolean(opts?.windSway || srcMat.userData?.windSway);
     const polyOffset = Number(opts?.polygonOffsetFactor ?? srcMat.userData?.polygonOffsetFactor ?? 0);
     const worldMap = srcMat.userData?.worldMap || null;
     const worldNormalMap = srcMat.userData?.worldNormalMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
-    const phys = classifyPhysicalSurface(this.THREE, srcMat, windSway);
+    const phys = classifyPhysicalSurface(THREE, srcMat, windSway);
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
     const colKey = phys.color.getHexString();
@@ -150,7 +151,6 @@ export class StylizedMaterialPool {
     const hit = this.cache.get(key);
     if (hit) return hit;
 
-    const { uniforms } = this;
     const isCutout = (srcMat.alphaTest || 0) > 0.05;
     if (srcMat.map && this.maxAnisotropy > 1) {
       srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);

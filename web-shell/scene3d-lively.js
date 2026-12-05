@@ -8,7 +8,7 @@
  * 4. **十座街区半开放挑檐敞轩内景 (`createTenDistrictEaveInteriors`)**：十座街区各具风物的挑檐木构敞轩、室内暖光灯笼、GLB 实物陈设与茶烟/药雾/浑天仪动态细节。
  */
 
-import { addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
+import { createMergedStaticClone } from "./scene3d-actors.js";
 import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { createPitchedRoofGeo } from "./scene3d-materials.js";
 
@@ -148,6 +148,7 @@ export function createLivelyTownDetails({
   archTex = null,
   glowTex,
   loadGlbCached,
+  registerStaticHeroGroup = null,
   isMobile = false,
 }) {
   const root = new THREE.Group();
@@ -366,7 +367,7 @@ export function createLivelyTownDetails({
   });
 
   const eavesStaticGroup = new THREE.Group();
-  root.add(eavesStaticGroup);
+  if (!registerStaticHeroGroup) root.add(eavesStaticGroup);
 
   for (const spec of EAVE_SPECS) {
     const g = new THREE.Group();
@@ -451,7 +452,7 @@ export function createLivelyTownDetails({
       const kettle = new THREE.Mesh(kettleGeo, spec.theme === "tea_bar" ? brassMat : jadeClothMat);
       kettle.position.set(-0.25, 0.94, 0.05);
       sg.add(bar, kettle);
-      for (let w = 0; w < 3; w += 1) {
+      for (let w = 0; w < 1; w += 1) {
         const wisp = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: glowTex,
@@ -460,9 +461,9 @@ export function createLivelyTownDetails({
             opacity: 0.45,
           }),
         );
-        wisp.position.set(-0.25, 1.15 + w * 0.25, 0.05);
-        wisp.scale.setScalar(0.42);
-        steamWisps.push({ sprite: wisp, baseX: -0.25, phase: w * 2.1 + spec.x });
+        wisp.position.set(-0.25, 1.15, 0.05);
+        wisp.scale.setScalar(0.56);
+        steamWisps.push({ sprite: wisp, baseX: -0.25, phase: spec.x });
         g.add(wisp);
       }
     } else if (spec.theme === "ema") {
@@ -472,9 +473,7 @@ export function createLivelyTownDetails({
       for (let e = 0; e < 5; e += 1) {
         const plaque = new THREE.Mesh(plaqueGeo, parchmentMat);
         plaque.position.set(-0.88 + e * 0.44, 1.28, -0.35);
-        plaque.userData = { dynamicNode: true };
-        emaCards.push(plaque);
-        g.add(plaque);
+        sg.add(plaque);
       }
     } else if (spec.theme === "armillary") {
       const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.68, 10), stoneMaterial);
@@ -494,10 +493,15 @@ export function createLivelyTownDetails({
   }
   eavesStaticGroup.traverse((n) => {
     if (n.isMesh && !n.material?.transparent && n.layers?.mask === 1) {
+      n.castShadow = !isMobile;
       n.receiveShadow = !isMobile;
     }
   });
-  mergeStaticSubtreeByMaterial(THREE, eavesStaticGroup, { disposeMerged: true });
+  if (registerStaticHeroGroup) {
+    registerStaticHeroGroup(eavesStaticGroup);
+  } else {
+    mergeStaticSubtreeByMaterial(THREE, eavesStaticGroup, { disposeMerged: true });
+  }
 
   // 异步挂载真实 GLB 室内陈设与商队货物（零阻塞首屏）
   void (async () => {
@@ -563,7 +567,6 @@ export function createLivelyTownDetails({
       banner_azure: bannerAzureG,
     };
     const staticEaveGroup = new THREE.Group();
-    root.add(staticEaveGroup);
     for (const ent of eaveEntries) {
       const anchor = new THREE.Group();
       anchor.position.copy(ent.group.position);
@@ -580,7 +583,7 @@ export function createLivelyTownDetails({
       }
       const exAsset = glbMap[ent.extraGlb];
       if (exAsset?.scene) {
-        const extra = createMergedStaticClone(THREE, exAsset.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
+        const extra = createMergedStaticClone(THREE, exAsset.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         extra.scale.setScalar(ent.extraGlb === "tent" ? 0.56 : 0.84);
         extra.position.set(-1.05, 0.14, 0.46);
         anchor.add(extra);
@@ -588,7 +591,14 @@ export function createLivelyTownDetails({
       }
       if (hasProps) staticEaveGroup.add(anchor);
     }
-    mergeStaticSubtreeByMaterial(THREE, staticEaveGroup, { exclude: clickableTargets, disposeMerged: false });
+    if (staticEaveGroup.children.length > 0) {
+      if (registerStaticHeroGroup) {
+        registerStaticHeroGroup(staticEaveGroup);
+      } else {
+        root.add(staticEaveGroup);
+        mergeStaticSubtreeByMaterial(THREE, staticEaveGroup, { exclude: clickableTargets, disposeMerged: false });
+      }
+    }
   })();
 
   return {
@@ -751,6 +761,8 @@ const URBAN_TOWNHOUSES = [
   { x: -35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: false, awning: true },
   { x: 35.8, z: -13.4, yaw: 0, w: 4.8, d: 3.7, h1: 1.65, h2: 1.9, slate: true, awning: false },
   { x: -34.2, z: -28.4, yaw: 0.35, w: 4.8, d: 3.6, h1: 1.65, h2: 1.85, slate: true, awning: false },
+  { x: -13.6, z: 8.8, yaw: 0.28, w: 4.2, d: 3.4, h1: 1.5, h2: 1.65, slate: true, awning: false },
+  { x: 10.6, z: 8.8, yaw: -0.32, w: 4.2, d: 3.4, h1: 1.5, h2: 1.65, slate: false, awning: false },
 ];
 
 const URBAN_STALLS = [
@@ -762,26 +774,31 @@ const URBAN_STALLS = [
 
 /** Route B 真实半木构琢石联排屋 GLB 街区、条纹帆布市集摊位与南北城墙女墙垛口 */
 export function buildRealisticUrbanQuarter({
-  THREE, root, dummy, matPool, loadGlbCached, awningStripeMat, woodMaterial, isMobile = false,
+  THREE, root, dummy, matPool, loadGlbCached, registerStaticHeroGroup = null, stoneMaterial, awningStripeMat, woodMaterial, isMobile = false,
 }) {
   if (loadGlbCached && matPool) {
-    const slateTransforms = [];
-    const terraTransforms = [];
-    for (const b of URBAN_TOWNHOUSES) {
-      const xform = [b.x, 0, b.z, b.w / 4.8, b.yaw, (b.h1 + b.h2) / 4.0, b.d / 3.8];
-      if (b.slate) slateTransforms.push(xform);
-      else terraTransforms.push(xform);
-    }
     void (async () => {
       const [houseSlateG, houseTerraG] = await Promise.all([
         loadGlbCached("world/townhouse_tudor_slate.glb"),
         loadGlbCached("world/townhouse_tudor_terra.glb"),
       ]);
-      if (houseSlateG?.scene && slateTransforms.length > 0) {
-        addInstancedProto(THREE, root, houseSlateG.scene, slateTransforms, matPool, !isMobile);
+      const urbanHousesGroup = new THREE.Group();
+      for (const b of URBAN_TOWNHOUSES) {
+        const src = b.slate ? houseSlateG?.scene : houseTerraG?.scene;
+        if (!src) continue;
+        const house = createMergedStaticClone(THREE, src, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
+        house.position.set(b.x, 0, b.z);
+        house.rotation.y = b.yaw;
+        house.scale.set(b.w / 4.8, (b.h1 + b.h2) / 4.0, b.d / 3.8);
+        urbanHousesGroup.add(house);
       }
-      if (houseTerraG?.scene && terraTransforms.length > 0) {
-        addInstancedProto(THREE, root, houseTerraG.scene, terraTransforms, matPool, !isMobile);
+      if (urbanHousesGroup.children.length > 0) {
+        if (registerStaticHeroGroup) {
+          registerStaticHeroGroup(urbanHousesGroup);
+        } else {
+          root.add(urbanHousesGroup);
+          mergeStaticSubtreeByMaterial(THREE, urbanHousesGroup, { disposeMerged: false });
+        }
       }
     })();
   }

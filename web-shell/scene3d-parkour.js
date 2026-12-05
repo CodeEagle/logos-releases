@@ -59,6 +59,7 @@ export function createParkourAndSecretChests({
   stoneMaterial,
   glowTex,
   loadGlbCached,
+  registerStaticHeroGroup = null,
   isMobile = false,
 }) {
   const root = new THREE.Group();
@@ -70,6 +71,14 @@ export function createParkourAndSecretChests({
   const glbMountTargets = [];
 
   const stepRingGeo = new THREE.RingGeometry(0.36, 0.56, 24);
+  stepRingGeo.rotateX(-Math.PI / 2);
+  const sharedStepRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending,
+  });
+  const stepRingInst = new THREE.InstancedMesh(stepRingGeo, sharedStepRingMat, PARKOUR_STEP_MESH_SPECS.length);
+  stepRingInst.userData = { dynamicNode: true, keepUnmerged: true };
+  const instDummy = new THREE.Object3D();
+  root.add(stepRingInst);
   const unitStepBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   const unitStepCylGeo = new THREE.CylinderGeometry(1, 1, 1, 10);
   for (let i = 0; i < PARKOUR_STEP_MESH_SPECS.length; i += 1) {
@@ -136,31 +145,38 @@ export function createParkourAndSecretChests({
       walkableMeshes.push(topWalkMesh);
     }
 
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.20,
-      blending: THREE.AdditiveBlending,
-    });
-    const ring = new THREE.Mesh(stepRingGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = s.topY + 0.025;
-    ring.userData = { dynamicNode: true };
-    g.add(ring);
-    stepRings.push({ mesh: ring, mat: ringMat, phase: i * 0.65 });
+    instDummy.position.set(s.cx, s.topY + 0.025, s.cz);
+    instDummy.rotation.set(0, 0, 0);
+    instDummy.scale.setScalar(1);
+    instDummy.updateMatrix();
+    stepRingInst.setMatrixAt(i, instDummy.matrix);
     glbMountTargets.push({ group: g, visual: s.visual, topY: s.topY });
     root.add(g);
   }
+  stepRingInst.instanceMatrix.needsUpdate = true;
 
   // 5 座屋顶发光言灵秘宝箱
   const chestsById = new Map();
   const proxyGeo = new THREE.CylinderGeometry(0.92, 0.92, 1.45, 10);
   const proxyMat = new THREE.MeshBasicMaterial();
   const haloGeo = new THREE.RingGeometry(0.58, 0.86, 28);
+  haloGeo.rotateX(-Math.PI / 2);
   const beamGeo = new THREE.CylinderGeometry(0.22, 0.48, 3.6, 14, 1, true);
   const plinthGeo = new THREE.BoxGeometry(1.16, 0.12, 0.88);
   const fallbackChestGeo = new THREE.BoxGeometry(0.76, 0.52, 0.54);
+  const sharedHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending,
+  });
+  const sharedBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const chestHaloInst = new THREE.InstancedMesh(haloGeo, sharedHaloMat, ROOFTOP_SECRET_CHESTS.length);
+  const chestBeamInst = new THREE.InstancedMesh(beamGeo, sharedBeamMat, ROOFTOP_SECRET_CHESTS.length);
+  chestHaloInst.userData = { dynamicNode: true, keepUnmerged: true };
+  chestBeamInst.userData = { dynamicNode: true, keepUnmerged: true };
+  const haloGoldCol = new THREE.Color(0xfef08a);
+  const haloSolvedCol = new THREE.Color(0x34d399);
+  root.add(chestHaloInst, chestBeamInst);
 
   for (let idx = 0; idx < ROOFTOP_SECRET_CHESTS.length; idx += 1) {
     const spec = ROOFTOP_SECRET_CHESTS[idx];
@@ -176,30 +192,6 @@ export function createParkourAndSecretChests({
     fallbackChest.position.y = 0.36;
     fallbackChest.userData = { dynamicNode: true };
     g.add(fallbackChest);
-
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.82,
-      blending: THREE.AdditiveBlending,
-    });
-    const halo = new THREE.Mesh(haloGeo, haloMat);
-    halo.rotation.x = -Math.PI / 2;
-    halo.position.y = 0.14;
-    halo.userData = { dynamicNode: true };
-
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xfde047,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.y = 1.9;
-    beam.userData = { dynamicNode: true };
 
     const glowSpriteMat = new THREE.SpriteMaterial({
       map: glowTex,
@@ -218,17 +210,25 @@ export function createParkourAndSecretChests({
     hitProxy.userData = { mysteryId: spec.id };
     clickableTargets.push(hitProxy);
 
-    g.add(halo, beam, glowSprite, hitProxy);
+    g.add(glowSprite, hitProxy);
     root.add(g);
 
+    instDummy.position.set(spec.x, spec.y + 0.14, spec.z);
+    instDummy.rotation.set(0, spec.yaw, 0);
+    instDummy.scale.setScalar(1);
+    instDummy.updateMatrix();
+    chestHaloInst.setMatrixAt(idx, instDummy.matrix);
+    chestHaloInst.setColorAt(idx, haloGoldCol);
+    instDummy.position.set(spec.x, spec.y + 1.9, spec.z);
+    instDummy.updateMatrix();
+    chestBeamInst.setMatrixAt(idx, instDummy.matrix);
+
     chestsById.set(spec.id, {
+      idx,
+      spec,
       group: g,
       fallbackChest,
       chestMesh: null,
-      halo,
-      haloMat,
-      beam,
-      beamMat,
       glowSprite,
       glowSpriteMat,
       baseY: spec.y,
@@ -389,13 +389,13 @@ export function createParkourAndSecretChests({
     fireGlow.scale.setScalar(1.85);
     hg.add(fireGlow);
 
-    const steamPuffs = Array.from({ length: 3 }, (_, pIdx) => {
+    const steamPuffs = Array.from({ length: 1 }, () => {
       const sm = new THREE.SpriteMaterial({ map: glowTex, color: 0xfffbeb, transparent: true, opacity: 0.35 });
       const sp = new THREE.Sprite(sm);
-      sp.position.y = 1.05 + pIdx * 0.35;
-      sp.scale.setScalar(0.55);
+      sp.position.y = 1.05;
+      sp.scale.setScalar(0.72);
       hg.add(sp);
-      return { sprite: sp, mat: sm, offset: pIdx * 0.33 };
+      return { sprite: sp, mat: sm, offset: 0.2 };
     });
 
     const hearthHit = new THREE.Mesh(hearthHitGeo, proxyMat);
@@ -424,7 +424,6 @@ export function createParkourAndSecretChests({
       loadGlbCached("world/campfire_cauldron_hero.glb"),
     ]);
     const staticAsyncGroup = new THREE.Group();
-    root.add(staticAsyncGroup);
     if (hearthG?.scene) {
       for (const hs of HEARTH_COOKING_STATIONS) {
         const hearth = createMergedStaticClone(THREE, hearthG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
@@ -435,7 +434,7 @@ export function createParkourAndSecretChests({
     }
     if (barrelG?.scene) {
       for (const bm of fishBucketMounts) {
-        const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
+        const bucket = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         bucket.scale.setScalar(0.46);
         bucket.position.set(bm.x, 0.22, bm.z);
         staticAsyncGroup.add(bucket);
@@ -456,7 +455,7 @@ export function createParkourAndSecretChests({
       if (st.visual === "crate" && crateG?.scene) {
         const anchor = new THREE.Group();
         anchor.position.copy(st.group.position);
-        const prop = createMergedStaticClone(THREE, crateG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
+        const prop = createMergedStaticClone(THREE, crateG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         prop.scale.setScalar(0.68);
         prop.position.set(0.45, st.topY, -0.45);
         anchor.add(prop);
@@ -464,14 +463,21 @@ export function createParkourAndSecretChests({
       } else if (st.visual === "barrel_stack" && barrelG?.scene) {
         const anchor = new THREE.Group();
         anchor.position.copy(st.group.position);
-        const prop = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: false, receiveShadow: !isMobile });
+        const prop = createMergedStaticClone(THREE, barrelG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         prop.scale.setScalar(0.66);
         prop.position.set(-0.42, st.topY, 0.38);
         anchor.add(prop);
         staticAsyncGroup.add(anchor);
       }
     }
-    mergeStaticSubtreeByMaterial(THREE, staticAsyncGroup, { exclude: clickableTargets, disposeMerged: false });
+    if (staticAsyncGroup.children.length > 0) {
+      if (registerStaticHeroGroup) {
+        registerStaticHeroGroup(staticAsyncGroup);
+      } else {
+        root.add(staticAsyncGroup);
+        mergeStaticSubtreeByMaterial(THREE, staticAsyncGroup, { exclude: clickableTargets, disposeMerged: false });
+      }
+    }
   })();
 
   return {
@@ -481,16 +487,10 @@ export function createParkourAndSecretChests({
         const ent = chestsById.get(m.id);
         if (!ent) continue;
         ent.solved = Boolean(m.solved);
-        if (ent.solved) {
-          ent.haloMat.color.setHex(0x34d399);
-          ent.glowSpriteMat.color.setHex(0x6ee7b7);
-          ent.beam.visible = false;
-        } else {
-          ent.haloMat.color.setHex(0xfef08a);
-          ent.glowSpriteMat.color.setHex(0xffe066);
-          ent.beam.visible = true;
-        }
+        chestHaloInst.setColorAt(ent.idx, ent.solved ? haloSolvedCol : haloGoldCol);
+        ent.glowSpriteMat.color.setHex(ent.solved ? 0x6ee7b7 : 0xffe066);
       }
+      if (chestHaloInst.instanceColor) chestHaloInst.instanceColor.needsUpdate = true;
     },
     triggerAwaken(x, z) {
       let targetY = 2.6;
@@ -516,24 +516,30 @@ export function createParkourAndSecretChests({
       burstAttr.needsUpdate = true;
     },
     update(nowSec, dt, windowGlow = 0) {
-      for (const sr of stepRings) {
-        const p = 0.5 + 0.5 * Math.sin(nowSec * 2.6 + sr.phase);
-        sr.mat.opacity = 0.14 + p * 0.18;
-        sr.mesh.scale.setScalar(0.94 + p * 0.10);
-      }
+      sharedStepRingMat.opacity = 0.14 + (0.5 + 0.5 * Math.sin(nowSec * 2.6)) * 0.16;
 
       for (const ent of chestsById.values()) {
         const bob = Math.sin(nowSec * 2.4 + ent.phase) * 0.05;
         if (ent.chestMesh) ent.chestMesh.position.y = 0.12 + (ent.solved ? 0 : bob);
-        ent.halo.rotation.z = nowSec * (ent.solved ? 0.6 : 1.45);
         const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.2 + ent.phase);
         ent.glowSpriteMat.opacity = ent.solved ? 0.36 : 0.72 + pulse * 0.28;
         ent.glowSprite.scale.setScalar(ent.solved ? 1.15 : 1.58 + pulse * 0.36);
-        if (!ent.solved) {
-          ent.beamMat.opacity = 0.16 + pulse * 0.18;
-          ent.beam.rotation.y = nowSec * 0.9;
-        }
+
+        instDummy.position.set(ent.spec.x, ent.spec.y + 0.14, ent.spec.z);
+        instDummy.rotation.set(0, nowSec * (ent.solved ? 0.6 : 1.45), 0);
+        instDummy.scale.setScalar(1);
+        instDummy.updateMatrix();
+        chestHaloInst.setMatrixAt(ent.idx, instDummy.matrix);
+
+        instDummy.position.set(ent.spec.x, ent.spec.y + 1.9, ent.spec.z);
+        instDummy.rotation.set(0, nowSec * 0.9, 0);
+        instDummy.scale.setScalar(ent.solved ? 0 : 1);
+        instDummy.updateMatrix();
+        chestBeamInst.setMatrixAt(ent.idx, instDummy.matrix);
       }
+      chestHaloInst.instanceMatrix.needsUpdate = true;
+      chestBeamInst.instanceMatrix.needsUpdate = true;
+      sharedBeamMat.opacity = 0.18 + (0.5 + 0.5 * Math.sin(nowSec * 3.2)) * 0.14;
 
       for (const fv of fishingVisuals) {
         fv.pierGlow.visible = windowGlow > 0.04;

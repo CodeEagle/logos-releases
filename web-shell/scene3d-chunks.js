@@ -697,7 +697,7 @@ export class ChunkedWorldStreamer {
           glbPath.includes("watermill") ||
           glbPath.includes("south_gate");
         const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
-        const castBldgShadow = !this.isMobile && !glbPath.includes("grain_field") && !glbPath.includes("chest_gold");
+        const castBldgShadow = !this.isMobile;
         if (needsCustomNodes) {
           const inst = proto.clone(true);
           this.matPool.applyToObjectTree(inst, { castShadow: castBldgShadow, receiveShadow: !this.isMobile });
@@ -730,18 +730,26 @@ export class ChunkedWorldStreamer {
         }
       });
 
+      const CANON_PROP_GLB = {
+        "world/tree_canopy.glb": "world/tree_oak.glb",
+        "world/tree_forest_broad.glb": "world/tree_oak.glb",
+        "world/tree_grove.glb": "world/tree_oak.glb",
+        "world/tree_forest_tall.glb": "world/tree_pine.glb",
+        "world/tree_forest_pine.glb": "world/tree_pine.glb",
+        "world/bush_green.glb": "world/bush_round.glb",
+      };
       for (const [propGlb, transforms] of propEntries) {
         const proto = loadedMap.get(propGlb);
         if (!proto || transforms.length === 0) continue;
-        const isBigTree = !this.isMobile && propGlb.includes("tree_");
-        const sway = /(?:tree_|flag_)/.test(propGlb);
+        const canonGlb = CANON_PROP_GLB[propGlb] || propGlb;
+        const isBigTree = !this.isMobile && canonGlb.includes("tree_");
+        const sway = /(?:tree_|flag_)/.test(canonGlb);
         if (sway) {
-          swayItems.push({ glbPath: propGlb, proto, transforms, castShadow: isBigTree });
+          swayItems.push({ glbPath: canonGlb, proto, transforms, castShadow: isBigTree });
         } else {
-          const castPropShadow = !this.isMobile && !/(?:flower_|waterlily|waterplant)/.test(propGlb);
           for (const [px, py, pz, psx, pyaw, psy, psz] of transforms) {
             const inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
-              castShadow: castPropShadow,
+              castShadow: !this.isMobile,
               receiveShadow: !this.isMobile,
             });
             inst.position.set(px, py, pz);
