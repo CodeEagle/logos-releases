@@ -65,10 +65,18 @@ export function createScenicMasterpieces({
   const animatedRipples = [];
   const animatedFlames = [];
   const animatedSteam = [];
+  const campOrbitCrystals = [];
   let campArmillaryOuter = null;
   let campArmillaryInner = null;
   let campFireLight = null;
   let campRuneLight = null;
+  const sharedLanternHaloMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xffd27a,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+  });
 
   // =========================================================================
   // 1. 雾桥精雕石拱券、26 根雕花石栏杆与 6 盏锻铁黄铜桥灯 (View 01 & View 02 中心)
@@ -133,36 +141,41 @@ export function createScenicMasterpieces({
     balusterInst.instanceMatrix.needsUpdate = true;
     brGroup.add(balusterInst);
 
-    // 6 座雕花桥头/桥心石望柱与锻铁黄铜暖光灯笼
-    for (const [px, pz, py] of [
+    // 6 座雕花桥头/桥心石望柱与锻铁黄铜暖光灯笼（InstancedMesh 批处理降 Draw Calls）
+    const bridgeLampPos = [
       [-4.62, 4.05, 0.55],
       [4.62, 4.05, 0.55],
       [-4.62, 0.0, 1.28],
       [4.62, 0.0, 1.28],
       [-4.62, -4.05, 0.55],
       [4.62, -4.05, 0.55],
-    ]) {
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 1.05, 0.56), warmLimestoneMat);
-      pier.position.set(px, py, pz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.92, 6), wroughtIronMat);
-      post.position.set(px, py + 0.92, pz);
-      const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.34, 6), brassMetalMat);
-      cage.position.set(px, py + 1.42, pz);
-      const core = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), warmLanternCoreMat);
-      core.position.set(px, py + 1.40, pz);
-      const halo = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTex,
-          color: 0xffd27a,
-          transparent: true,
-          opacity: 0.72,
-          blending: THREE.AdditiveBlending,
-        }),
-      );
+    ];
+    const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 1.05, 0.56), warmLimestoneMat, bridgeLampPos.length);
+    const postInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.05, 0.92, 6), wroughtIronMat, bridgeLampPos.length);
+    const cageInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.13, 0.34, 6), brassMetalMat, bridgeLampPos.length);
+    const coreInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.10, 8, 8), warmLanternCoreMat, bridgeLampPos.length);
+    bridgeLampPos.forEach(([px, pz, py], idx) => {
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.position.set(px, py, pz);
+      dummy.updateMatrix();
+      pierInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(px, py + 0.92, pz);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(px, py + 1.42, pz);
+      dummy.updateMatrix();
+      cageInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(px, py + 1.40, pz);
+      dummy.updateMatrix();
+      coreInst.setMatrixAt(idx, dummy.matrix);
+      const halo = new THREE.Sprite(sharedLanternHaloMat);
       halo.position.set(px, py + 1.42, pz);
       halo.scale.setScalar(1.15);
-      brGroup.add(pier, post, cage, core, halo);
-    }
+      brGroup.add(halo);
+    });
+    pierInst.instanceMatrix.needsUpdate = postInst.instanceMatrix.needsUpdate = cageInst.instanceMatrix.needsUpdate = coreInst.instanceMatrix.needsUpdate = true;
+    brGroup.add(pierInst, postInst, cageInst, coreInst);
   }
 
   // =========================================================================
@@ -354,6 +367,9 @@ export function createScenicMasterpieces({
     buildDetailedCampfireHearth({ x: -11.4, z: 4.45, cookingSpotId: "hearth_south", stoneCount: 10 });
     buildDetailedCampfireHearth({ x: 2.15, z: 6.95, cookingSpotId: "hearth_south", stoneCount: 10 });
 
+    // 半木构石板瓦小屋（四角实木立柱、斜撑木桁、暖窗格与阶梯烟囱）
+    const braceGeo = new THREE.BoxGeometry(0.12, 1.15, 0.12);
+    const pillarGeo = new THREE.BoxGeometry(0.18, 2.38, 0.18);
     for (const [cx, cz, cyaw] of [
       [-8.6, 7.35, -2.52],
       [6.95, 8.15, -0.38],
@@ -361,7 +377,7 @@ export function createScenicMasterpieces({
       const cottage = new THREE.Group();
       cottage.position.set(cx, 0, cz);
       cottage.rotation.y = cyaw;
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.68, 3.4), mossyStoneMat);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.68, 3.45), mossyStoneMat);
       plinth.position.y = 0.34;
       const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 3.2), limePlasterMat);
       body.position.y = 1.82;
@@ -369,13 +385,34 @@ export function createScenicMasterpieces({
       body.receiveShadow = !isMobile;
       const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(3.68, 0.18, 3.28), darkTimberMat);
       crossBeam.position.y = 1.75;
-      const gableRoof = new THREE.Mesh(new THREE.ConeGeometry(2.95, 1.95, 4), darkSlateMat);
-      gableRoof.position.y = 3.92;
+      const topBeam = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.2, 3.32), darkTimberMat);
+      topBeam.position.y = 2.94;
+      for (const [px, pz] of [[-1.76, -1.56], [1.76, -1.56], [-1.76, 1.56], [1.76, 1.56]]) {
+        const post = new THREE.Mesh(pillarGeo, darkTimberMat);
+        post.position.set(px, 1.84, pz);
+        cottage.add(post);
+      }
+      for (const sx of [-1.15, 1.15]) {
+        const brace = new THREE.Mesh(braceGeo, darkTimberMat);
+        brace.position.set(sx, 2.35, 1.62);
+        brace.rotation.z = sx > 0 ? 0.58 : -0.58;
+        cottage.add(brace);
+      }
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 0.14), darkTimberMat);
+      winFrame.position.set(0, 2.25, 1.6);
+      const winGlass = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.16), warmLanternCoreMat);
+      winGlass.position.set(0, 2.25, 1.61);
+      const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.38, 0.14), darkTimberMat);
+      doorFrame.position.set(-0.92, 1.35, 1.6);
+      const gableRoof = new THREE.Mesh(new THREE.ConeGeometry(3.02, 2.02, 4), darkSlateMat);
+      gableRoof.position.y = 3.96;
       gableRoof.rotation.y = Math.PI / 4;
       gableRoof.castShadow = !isMobile;
-      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.58, 1.85, 0.58), warmLimestoneMat);
-      chimney.position.set(0.95, 4.15, -0.65);
-      cottage.add(plinth, body, crossBeam, gableRoof, chimney);
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.95, 0.6), warmLimestoneMat);
+      chimney.position.set(0.95, 4.18, -0.65);
+      const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.18, 0.76), darkSlateMat);
+      chimneyCap.position.set(0.95, 5.18, -0.65);
+      cottage.add(plinth, body, crossBeam, topBeam, winFrame, winGlass, doorFrame, gableRoof, chimney, chimneyCap);
       root.add(cottage);
     }
   }
@@ -462,13 +499,17 @@ export function createScenicMasterpieces({
   // =========================================================================
   function buildPlazaFountainPavilionsAndCastleKeep() {
     // 广场正八角深灰板岩镶边环 (0, 18.0, r = 9.05m)
+    const octSegInst = new THREE.InstancedMesh(new THREE.BoxGeometry(7.15, 0.06, 0.58), darkSlateMat, 8);
     for (let i = 0; i < 8; i += 1) {
       const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(7.15, 0.06, 0.58), darkSlateMat);
-      seg.position.set(Math.sin(a) * 8.85, 0.052, 18.0 + Math.cos(a) * 8.85);
-      seg.rotation.y = a;
-      root.add(seg);
+      dummy.position.set(Math.sin(a) * 8.85, 0.052, 18.0 + Math.cos(a) * 8.85);
+      dummy.rotation.set(0, a, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      octSegInst.setMatrixAt(i, dummy.matrix);
     }
+    octSegInst.instanceMatrix.needsUpdate = true;
+    root.add(octSegInst);
 
     // 双层雕花青石涌泉 (-5.2, 18.4) + 6 座盛放鲜花石花坛
     const ftn = new THREE.Group();
@@ -489,23 +530,34 @@ export function createScenicMasterpieces({
     finial.position.y = 2.12;
     ftn.add(column, upperBowl, upperWater, finial);
 
+    const boxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.76, 0.38, 0.52), warmLimestoneMat, 6);
+    const bushInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.30, 8, 6), willowLeafMat, 6);
+    const goldBloomInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.14, 0), flowerGoldMat, 3);
+    const blueBloomInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.14, 0), flowerBlueMat, 3);
     for (let p = 0; p < 6; p += 1) {
       const ang = (p / 6) * Math.PI * 2 + 0.25;
       const px = Math.cos(ang) * 2.68;
       const pz = Math.sin(ang) * 2.68;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.38, 0.52), warmLimestoneMat);
-      box.position.set(px, 0.19, pz);
-      box.rotation.y = -ang + Math.PI / 2;
-      const bush = new THREE.Mesh(new THREE.SphereGeometry(0.30, 8, 6), willowLeafMat);
-      bush.position.set(px, 0.44, pz);
-      bush.scale.set(1.25, 0.72, 0.9);
-      const bloom = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.14, 0),
-        p % 2 === 0 ? flowerGoldMat : flowerBlueMat,
-      );
-      bloom.position.set(px, 0.62, pz);
-      ftn.add(box, bush, bloom);
+      dummy.position.set(px, 0.19, pz);
+      dummy.rotation.set(0, -ang + Math.PI / 2, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      boxInst.setMatrixAt(p, dummy.matrix);
+
+      dummy.position.set(px, 0.44, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1.25, 0.72, 0.9);
+      dummy.updateMatrix();
+      bushInst.setMatrixAt(p, dummy.matrix);
+
+      dummy.position.set(px, 0.62, pz);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      if (p % 2 === 0) goldBloomInst.setMatrixAt(p >> 1, dummy.matrix);
+      else blueBloomInst.setMatrixAt(p >> 1, dummy.matrix);
     }
+    boxInst.instanceMatrix.needsUpdate = bushInst.instanceMatrix.needsUpdate = goldBloomInst.instanceMatrix.needsUpdate = blueBloomInst.instanceMatrix.needsUpdate = true;
+    ftn.add(boxInst, bushInst, goldBloomInst, blueBloomInst);
     root.add(ftn);
 
     // 广场左右对称斜撑挑檐木构敞轩与垂挂旌旗
@@ -539,16 +591,18 @@ export function createScenicMasterpieces({
       root.add(pav);
     }
 
-    // 北岸中轴五级礼仪青石大台阶 + 中央多尖塔王城主堡 (0, -27.4)
+    // 北岸中轴五级礼仪青石大台阶 + 精雕多尖塔城垛王城主堡 (0, -27.8)
+    const stepInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.14, 1.45), warmLimestoneMat, 5);
+    stepInst.receiveShadow = !isMobile;
     for (let s = 0; s < 5; s += 1) {
-      const step = new THREE.Mesh(
-        new THREE.BoxGeometry(7.6 - s * 0.35, 0.14, 1.45),
-        warmLimestoneMat,
-      );
-      step.position.set(0, 0.07 + s * 0.08, -19.2 - s * 1.15);
-      step.receiveShadow = !isMobile;
-      root.add(step);
+      dummy.position.set(0, 0.07 + s * 0.08, -19.2 - s * 1.15);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(7.6 - s * 0.35, 1, 1);
+      dummy.updateMatrix();
+      stepInst.setMatrixAt(s, dummy.matrix);
     }
+    stepInst.instanceMatrix.needsUpdate = true;
+    root.add(stepInst);
 
     const keep = new THREE.Group();
     keep.position.set(0, 0.42, -27.8);
@@ -560,14 +614,72 @@ export function createScenicMasterpieces({
     upperKeep.castShadow = !isMobile;
     const centralSpire = new THREE.Mesh(new THREE.ConeGeometry(2.65, 5.4, 8), darkSlateMat);
     centralSpire.position.y = 13.2;
-    keep.add(mainHall, upperKeep, centralSpire);
+    const spireFinial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 1.35, 6), brassMetalMat);
+    spireFinial.position.y = 16.35;
+    keep.add(mainHall, upperKeep, centralSpire, spireFinial);
+
+    // 拱门吊闸正门 + 鎏金拱心石 + 四角阶梯扶壁 + 女儿墙城垛 + 暖光尖拱窗
+    const gateFrame = new THREE.Mesh(new THREE.BoxGeometry(2.55, 3.1, 0.45), mossyStoneMat);
+    gateFrame.position.set(0, 1.55, 2.66);
+    const portcullis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 2.55, 0.22), wroughtIronMat);
+    portcullis.position.set(0, 1.32, 2.74);
+    const keystone = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.56), brassMetalMat);
+    keystone.position.set(0, 3.05, 2.75);
+    const gateBannerL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.85, 0.06), azureBannerMat);
+    gateBannerL.position.set(-1.68, 2.45, 2.78);
+    const gateBannerR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.85, 0.06), crimsonBannerMat);
+    gateBannerR.position.set(1.68, 2.45, 2.78);
+    keep.add(gateFrame, portcullis, keystone, gateBannerL, gateBannerR);
+
+    const buttressCoords = [[-3.55, 2.65], [3.55, 2.65], [-3.55, -2.65], [3.55, -2.65]];
+    const buttressInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.68, 5.8, 0.68), mossyStoneMat, 4);
+    buttressCoords.forEach(([bx, bz], idx) => {
+      dummy.position.set(bx, 2.9, bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      buttressInst.setMatrixAt(idx, dummy.matrix);
+    });
+    buttressInst.instanceMatrix.needsUpdate = true;
+    keep.add(buttressInst);
+
+    const merlonInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.65, 0.45), warmLimestoneMat, 14);
+    let mIdx = 0;
+    for (let i = 0; i < 6; i += 1) {
+      dummy.position.set(-2.5 + i * 1.0, 7.08, 2.55);
+      dummy.updateMatrix();
+      merlonInst.setMatrixAt(mIdx++, dummy.matrix);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      dummy.position.set(-1.65 + i * 1.1, 10.95, 1.88);
+      dummy.updateMatrix();
+      merlonInst.setMatrixAt(mIdx++, dummy.matrix);
+      dummy.position.set(-1.65 + i * 1.1, 10.95, -1.88);
+      dummy.updateMatrix();
+      merlonInst.setMatrixAt(mIdx++, dummy.matrix);
+    }
+    merlonInst.instanceMatrix.needsUpdate = true;
+    keep.add(merlonInst);
+
+    const lancetInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 1.05, 0.14), warmLanternCoreMat, 6);
+    [[-1.85, 4.75, 2.72], [1.85, 4.75, 2.72], [-1.05, 8.65, 2.02], [1.05, 8.65, 2.02], [-3.4, 6.25, 1.98], [3.4, 6.25, 1.98]].forEach(([wx, wy, wz], idx) => {
+      dummy.position.set(wx, wy, wz);
+      dummy.updateMatrix();
+      lancetInst.setMatrixAt(idx, dummy.matrix);
+    });
+    lancetInst.instanceMatrix.needsUpdate = true;
+    keep.add(lancetInst);
 
     for (const sx of [-3.4, 3.4]) {
       const turret = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 8.8, 10), warmLimestoneMat);
       turret.position.set(sx, 4.4, 0.8);
+      const corbel = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.18, 0.55, 10), mossyStoneMat);
+      corbel.position.set(sx, 8.65, 0.8);
       const spire = new THREE.Mesh(new THREE.ConeGeometry(1.42, 3.6, 10), darkSlateMat);
       spire.position.set(sx, 10.5, 0.8);
-      keep.add(turret, spire);
+      const tFinial = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), brassMetalMat);
+      tFinial.position.set(sx, 12.35, 0.8);
+      keep.add(turret, corbel, spire, tFinial);
     }
     root.add(keep);
   }
@@ -651,9 +763,19 @@ export function createScenicMasterpieces({
     campArmillaryOuter.position.y = 2.02;
     campArmillaryInner = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.045, 10, 24), brassMetalMat);
     campArmillaryInner.position.y = 2.02;
+    const zodiacRing = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.04, 6, 28), brassMetalMat);
+    zodiacRing.rotation.x = Math.PI / 2;
+    zodiacRing.position.y = 0.58;
     const coreStar = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), runeGoldMat);
     coreStar.position.y = 2.02;
-    dais.add(tier1, tier2, pillar, campArmillaryOuter, campArmillaryInner, coreStar);
+    dais.add(tier1, tier2, pillar, zodiacRing, campArmillaryOuter, campArmillaryInner, coreStar);
+
+    const orbitCryGeo = new THREE.OctahedronGeometry(0.11, 0);
+    for (let c = 0; c < 6; c += 1) {
+      const cry = new THREE.Mesh(orbitCryGeo, c % 2 === 0 ? runeCyanMat : runeGoldMat);
+      dais.add(cry);
+      campOrbitCrystals.push({ mesh: cry, phase: (c / 6) * Math.PI * 2 });
+    }
 
     for (const [mx, mz, mh, myaw, isCyan] of [
       [-1.65, -1.55, 2.95, 0.28, true],
@@ -693,29 +815,31 @@ export function createScenicMasterpieces({
     }
     root.add(dais);
 
-    // 观星台背景高耸雪松剪影群
-    for (const [px, pz, ps] of [
+    // 观星台背景高耸雪松剪影群（InstancedMesh 合批）
+    const pineSpecs = [
       [22.2, -41.8, 1.35],
       [23.8, -45.6, 1.52],
       [35.8, -44.6, 1.44],
       [36.6, -39.8, 1.28],
-    ]) {
-      const pine = new THREE.Group();
-      pine.position.set(px, 0, pz);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * ps, 0.28 * ps, 2.2 * ps, 7), darkTimberMat);
-      trunk.position.y = 1.1 * ps;
-      pine.add(trunk);
+    ];
+    const pTrunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.2, 7), darkTimberMat, pineSpecs.length);
+    const pConeInst = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8), pineLeafMat, pineSpecs.length * 3);
+    pConeInst.castShadow = !isMobile;
+    pineSpecs.forEach(([px, pz, ps], i) => {
+      dummy.position.set(px, 1.1 * ps, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(ps, ps, ps);
+      dummy.updateMatrix();
+      pTrunkInst.setMatrixAt(i, dummy.matrix);
       for (let t = 0; t < 3; t += 1) {
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry((1.65 - t * 0.36) * ps, (2.4 - t * 0.35) * ps, 8),
-          pineLeafMat,
-        );
-        cone.position.y = (2.2 + t * 1.35) * ps;
-        cone.castShadow = !isMobile;
-        pine.add(cone);
+        dummy.position.set(px, (2.2 + t * 1.35) * ps, pz);
+        dummy.scale.set((1.65 - t * 0.36) * ps, (2.4 - t * 0.35) * ps, (1.65 - t * 0.36) * ps);
+        dummy.updateMatrix();
+        pConeInst.setMatrixAt(i * 3 + t, dummy.matrix);
       }
-      root.add(pine);
-    }
+    });
+    pTrunkInst.instanceMatrix.needsUpdate = pConeInst.instanceMatrix.needsUpdate = true;
+    root.add(pTrunkInst, pConeInst);
   }
 
   buildMistbridgeArchAndBalusters();
@@ -752,6 +876,11 @@ export function createScenicMasterpieces({
         campArmillaryOuter.rotation.y = nowSec * 0.45;
         campArmillaryInner.rotation.x = 0.45 + nowSec * 0.68;
         campArmillaryInner.rotation.z = nowSec * 0.32;
+      }
+      for (const orb of campOrbitCrystals) {
+        const a = nowSec * 0.72 + orb.phase;
+        orb.mesh.position.set(Math.cos(a) * 1.45, 2.02 + Math.sin(nowSec * 1.6 + orb.phase) * 0.22, Math.sin(a) * 1.45);
+        orb.mesh.rotation.y = nowSec * 1.4;
       }
       if (campFireLight) {
         campFireLight.intensity = 2.6 + windowGlow * 2.2 + Math.sin(nowSec * 8.4) * 0.35;

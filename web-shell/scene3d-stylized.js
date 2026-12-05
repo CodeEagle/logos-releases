@@ -332,7 +332,9 @@ export class StylizedMaterialPool {
             }
 
             float fresnelSoft = pow(clamp(1.0 - max(dot(perturbedWorldN, viewDirW), 0.0), 0.0, 1.0), 3.6);
-            warmCoolWash += uRimTint * fresnelSoft * smoothstep(0.28, 1.05, lightRatio) * 0.14;
+            warmCoolWash += uRimTint * fresnelSoft * smoothstep(0.28, 1.05, lightRatio) * 0.16;
+            float skyBounce = smoothstep(0.0, 0.85, perturbedWorldN.y) * (1.0 - smoothstep(0.32, 0.88, lightRatio));
+            warmCoolWash += uSkyHorizonColor * skyBounce * 0.05;
 
             if (uRainWetness > 0.01 && uSnowAmount < 0.35) {
               float upSurface = smoothstep(0.55, 0.92, perturbedWorldN.y);
@@ -621,7 +623,8 @@ export function createStylizedWaterMesh(THREE, width = 47.6, depth = 8.6) {
         vec3 sunDir = normalize(vec3(-0.46, 0.64, 0.48));
         vec3 halfDir = normalize(sunDir + viewDir);
         float specGlint = pow(max(dot(wNorm, halfDir), 0.0), 112.0) * (1.0 - uRainIntensity * 0.7) * (1.0 - underBridgeShadow);
-        col += vec3(0.92, 0.98, 0.88) * (specGlint * 0.95);
+        float crestSparkle = pow(max(0.0, sin(vWPos.x * 2.9 - uTime * 2.4) * cos(vWPos.z * 3.1 + uTime * 1.8)), 10.0) * (1.0 - uRainIntensity * 0.75) * (1.0 - underBridgeShadow);
+        col += vec3(0.92, 0.98, 0.88) * (specGlint * 0.95 + crestSparkle * 0.18);
 
         float shoreFoam = smoothstep(0.90, 0.99, bankDist + sin(vWPos.x * 2.6 + uTime * 2.2) * 0.025) * 0.42;
         float rainRing = 0.0;
@@ -660,11 +663,19 @@ export class WindSpiritOrbsManager {
     this.glowTex = glowTex;
     this.nodes = new Map();
     this.labelMatCache = new Map();
+    this.maxLabelCache = 48;
     this.sharedOrbGeo = new THREE.OctahedronGeometry(0.32, 1);
     this.sharedStripGeo = new THREE.PlaneGeometry(0.16, 0.58);
     this.sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 24);
     this.sharedProxyGeo = new THREE.CylinderGeometry(0.68, 0.68, 1.85, 8);
     this.sharedProxyMat = new THREE.MeshBasicMaterial();
+    this.sharedStripMat = new THREE.MeshBasicMaterial({
+      color: 0xfffbeb,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
+    });
+    this.orbStateMats = new Map();
     this.bloomRing = new THREE.Mesh(
       new THREE.RingGeometry(0.4, 0.9, 32),
       new THREE.MeshBasicMaterial({
@@ -680,9 +691,44 @@ export class WindSpiritOrbsManager {
     parentGroup.add(this.bloomRing);
   }
 
+  _getOrbStateMats(lang, collected) {
+    const key = `${lang}_${collected ? 1 : 0}`;
+    const hit = this.orbStateMats.get(key);
+    if (hit) return hit;
+    const { THREE } = this;
+    const hex = LANG_HEX[lang] || 0xfacc15;
+    const entry = {
+      coreMat: new THREE.MeshBasicMaterial({
+        color: hex,
+        transparent: true,
+        opacity: collected ? 0.32 : 0.96,
+      }),
+      haloMat: new THREE.SpriteMaterial({
+        map: this.glowTex,
+        color: hex,
+        transparent: true,
+        opacity: collected ? 0.22 : 0.82,
+        blending: THREE.AdditiveBlending,
+      }),
+      ringMat: new THREE.MeshBasicMaterial({
+        color: hex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55,
+      }),
+    };
+    this.orbStateMats.set(key, entry);
+    return entry;
+  }
+
   _getLabelMaterial(label) {
     if (!label || typeof document === "undefined") return null;
-    if (this.labelMatCache.has(label)) return this.labelMatCache.get(label);
+    if (this.labelMatCache.has(label)) {
+      const hit = this.labelMatCache.get(label);
+      this.labelMatCache.delete(label);
+      this.labelMatCache.set(label, hit);
+      return hit;
+    }
     const cvs = document.createElement("canvas");
     cvs.width = 416;
     cvs.height = 96;
@@ -724,6 +770,15 @@ export class WindSpiritOrbsManager {
     tex.needsUpdate = true;
     const mat = new this.THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     this.labelMatCache.set(label, mat);
+    if (this.labelMatCache.size > this.maxLabelCache) {
+      const oldestKey = this.labelMatCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        const oldMat = this.labelMatCache.get(oldestKey);
+        this.labelMatCache.delete(oldestKey);
+        oldMat?.map?.dispose?.();
+        oldMat?.dispose?.();
+      }
+    }
     return mat;
   }
 
@@ -733,24 +788,17 @@ export class WindSpiritOrbsManager {
     const activeIds = new Set();
     for (const sp of spirits) {
       activeIds.add(sp.id);
+      const isCollected = Boolean(sp.collected);
+      const stateMats = this._getOrbStateMats(sp.lang, isCollected);
       let entry = this.nodes.get(sp.id);
       if (!entry) {
-        const hex = LANG_HEX[sp.lang] || 0xfacc15;
         const root = new THREE.Group();
         root.position.set(sp.x, 1.35, sp.z);
 
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: hex,
-          transparent: true,
-          opacity: 0.95,
-        });
-        const core = new THREE.Mesh(this.sharedOrbGeo, coreMat);
+        const core = new THREE.Mesh(this.sharedOrbGeo, stateMats.coreMat);
         root.add(core);
 
-        const strip = new THREE.Mesh(
-          this.sharedStripGeo,
-          new THREE.MeshBasicMaterial({ color: 0xfffbeb, side: THREE.DoubleSide, transparent: true, opacity: 0.88 }),
-        );
+        const strip = new THREE.Mesh(this.sharedStripGeo, this.sharedStripMat);
         strip.position.y = -0.52;
         root.add(strip);
 
@@ -772,36 +820,26 @@ export class WindSpiritOrbsManager {
           root.add(labelSprite);
         }
 
-        const halo = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: this.glowTex,
-            color: hex,
-            transparent: true,
-            opacity: 0.78,
-            blending: THREE.AdditiveBlending,
-          }),
-        );
+        const halo = new THREE.Sprite(stateMats.haloMat);
         halo.scale.setScalar(1.38);
         root.add(halo);
 
-        const groundRing = new THREE.Mesh(
-          this.sharedRingGeo,
-          new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
-        );
+        const groundRing = new THREE.Mesh(this.sharedRingGeo, stateMats.ringMat);
         groundRing.rotation.x = -Math.PI / 2;
         groundRing.position.set(sp.x, 0.06, sp.z);
         this.parentGroup.add(groundRing);
 
         this.parentGroup.add(root);
-        entry = { root, core, strip, halo, labelSprite, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: false };
+        entry = { root, core, strip, halo, labelSprite, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: isCollected };
         this.nodes.set(sp.id, entry);
       }
       entry.root.visible = true;
-      entry.collected = Boolean(sp.collected);
+      entry.collected = isCollected;
       const scale = entry.collected ? 0.45 : 1.0;
       entry.root.scale.setScalar(scale);
-      entry.core.material.opacity = entry.collected ? 0.32 : 0.96;
-      entry.halo.material.opacity = entry.collected ? 0.22 : 0.82;
+      entry.core.material = stateMats.coreMat;
+      entry.halo.material = stateMats.haloMat;
+      entry.groundRing.material = stateMats.ringMat;
       if (entry.labelSprite) {
         if (sp.label) {
           const lmat = this._getLabelMaterial(sp.label);

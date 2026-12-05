@@ -953,3 +953,76 @@ export function createSunbeamShafts(THREE) {
     },
   };
 }
+
+/** 晴昼金色言灵灵尘浮光 (`1` Draw Call, 纯 GPU 轨迹，围绕角色轻缓上升闪耀) */
+export function createAmbientPollenMotes(THREE, count = 64) {
+  const positions = new Float32Array(count * 3);
+  const seeds = new Float32Array(count);
+  let rng = 918731;
+  const rnd = () => {
+    rng = (rng * 1664525 + 1013904223) >>> 0;
+    return rng / 4294967296;
+  };
+  for (let i = 0; i < count; i += 1) {
+    positions[i * 3] = (rnd() - 0.5) * 20.0;
+    positions[i * 3 + 1] = rnd() * 5.2;
+    positions[i * 3 + 2] = (rnd() - 0.5) * 20.0;
+    seeds[i] = rnd();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 1));
+  const uniforms = {
+    uTime: { value: 0 },
+    uOpacity: { value: 0 },
+    uFocusPos: { value: new THREE.Vector3(0, 0, 9.5) },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      attribute float aSeed;
+      uniform float uTime;
+      uniform vec3 uFocusPos;
+      varying float vTwinkle;
+      void main() {
+        float ph = aSeed * 62.8318;
+        float rise = fract((position.y + uTime * (0.22 + aSeed * 0.25)) / 5.2) * 5.2;
+        vec3 wp = vec3(
+          uFocusPos.x + position.x + sin(uTime * 0.6 + ph) * 0.85,
+          0.35 + rise,
+          uFocusPos.z + position.z + cos(uTime * 0.55 + ph) * 0.85
+        );
+        vTwinkle = 0.35 + 0.65 * sin(uTime * (1.8 + aSeed * 2.2) + ph);
+        vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+        gl_PointSize = clamp((14.0 + aSeed * 10.0) / max(1.0, -mv.z), 2.0, 9.0);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying float vTwinkle;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        float soft = smoothstep(0.5, 0.05, d);
+        gl_FragColor = vec4(1.0, 0.94, 0.68, soft * vTwinkle * uOpacity);
+      }
+    `,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.visible = false;
+  return {
+    mesh: points,
+    update(nowSec, active, focusX, focusZ) {
+      points.visible = active;
+      if (!active) return;
+      uniforms.uTime.value = nowSec;
+      uniforms.uOpacity.value = 0.58;
+      uniforms.uFocusPos.value.set(focusX, 0, focusZ);
+    },
+  };
+}

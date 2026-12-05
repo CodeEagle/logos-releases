@@ -28,6 +28,7 @@ const CHUNK_LANDMARK_SPECS = {
     ],
     props: {
       "world/flag_gold.glb": [[-3.4, 0, 50.8, 5.4, 0.25], [3.4, 0, 50.8, 5.4, -0.25]],
+      "world/banner_crimson.glb": [[-4.8, 0, 52.8, 1.45, 0], [4.8, 0, 52.8, 1.45, 0]],
       "world/bush_round.glb": [[-4.8, 0, 57.6, 1.35, 0.4], [4.8, 0, 57.6, 1.35, 1.6]],
       "world/flower_gold.glb": [[-3.8, 0, 58.2, 1.4, 0.6], [3.8, 0, 58.2, 1.4, 1.9]],
     },
@@ -122,6 +123,8 @@ const CHUNK_LANDMARK_SPECS = {
     props: {
       "world/weaponrack.glb": [[-37.4, 0, 41.8, 3.3, 0.5], [-44.2, 0, 40.2, 3.2, 1.1]],
       "world/crate_big.glb": [[-35.6, 0, 42.4, 2.9, 0.4]],
+      "world/cargo_stack.glb": [[-36.2, 0, 44.6, 1.15, 0.3]],
+      "world/crest_sword_shield.glb": [[-42.6, 0, 40.8, 1.35, 0.58]],
       "world/barrel.glb": [[-44.8, 0, 43.6, 2.85, 0.4], [-36.8, 0, 44.2, 2.75, 1.4]],
       "world/fence_stone.glb": [[-42.6, 0, 33.4, 2.3, 1.57], [-45.8, 0, 33.4, 2.3, 1.57]],
       "world/bush_round.glb": [[-33.6, 0, 45.6, 1.3, 0.6]],
@@ -133,6 +136,7 @@ const CHUNK_LANDMARK_SPECS = {
       ["world/lumbermill_green.glb", -48.6, 49.4, 3.85, 0.85, true],
     ],
     props: {
+      "world/lumber_stack.glb": [[-52.2, 0, 47.4, 1.4, 0.6]],
       "world/tree_oak.glb": [[-54.8, 0, 41.2, 1.45, 0.7], [-60.4, 0, 34.8, 1.38, 2.1]],
       "world/tree_pine.glb": [[-58.6, 0, 46.8, 1.48, 1.4]],
       "world/rock_moss.glb": [[-56.2, 0, 31.6, 2.4, 0.9]],
@@ -193,6 +197,7 @@ const CHUNK_LANDMARK_SPECS = {
     props: {
       "world/flag_gold.glb": [[24.8, 0, 12.4, 5.0, -0.4], [32.4, 0, 10.6, 5.0, 0.2]],
       "world/crate_big.glb": [[32.6, 0, 14.2, 2.95, 0.3]],
+      "world/cargo_stack.glb": [[27.4, 0, 23.6, 1.18, -0.4], [36.2, 0, 13.6, 1.1, 0.5]],
       "world/sack.glb": [[33.4, 0, 14.8, 4.7, 1.1], [23.8, 0, 22.8, 4.6, 0.4]],
       "world/barrel.glb": [[31.8, 0, 14.3, 2.8, 0.8], [36.8, 0, 19.6, 2.8, 0.2]],
       "world/wheelbarrow.glb": [[29.6, 0, 13.8, 3.1, -0.6]],
@@ -234,6 +239,9 @@ const CHUNK_LANDMARK_SPECS = {
     props: {
       "world/flag_crimson.glb": [[-25.4, 0, 16.8, 5.0, 0.4]],
       "world/barrel.glb": [[-24.2, 0, 21.4, 3.05, 0.3], [-24.9, 0, 21.9, 2.85, 1.2]],
+      "world/keg_tavern.glb": [[-26.8, 0, 21.6, 1.05, 0.4]],
+      "world/table_study.glb": [[-31.2, 0, 22.2, 0.92, 0.4]],
+      "world/stool_wood.glb": [[-30.2, 0, 22.4, 1.1, 0], [-32.2, 0, 22.0, 1.1, 1.2]],
       "world/crate_open.glb": [[-23.6, 0, 21.2, 2.85, 0.4]],
       "world/waterlily.glb": [[-38.5, -0.2, 3.1, 3.8, 0.4]],
       "world/waterplant.glb": [[-40.2, -0.18, 3.65, 5.0, 1.1]],
@@ -263,6 +271,8 @@ const CHUNK_LANDMARK_SPECS = {
     props: {
       "world/flag_azure.glb": [[-5.2, 0, -13.6, 5.4, 0.2], [5.2, 0, -13.6, 5.4, -0.2]],
       "world/flag_gold.glb": [[-3.8, 0, -21.8, 5.2, 0.1], [3.8, 0, -21.8, 5.2, -0.1]],
+      "world/banner_azure.glb": [[-6.8, 0, -21.4, 1.35, 0.25], [6.8, 0, -21.4, 1.35, -0.25]],
+      "world/table_banquet.glb": [[-10.4, 0, -18.2, 0.9, 0.4]],
       "world/fence_stone.glb": [[-8.6, 0, -13.2, 2.35, 1.57], [8.6, 0, -13.2, 2.35, 1.57]],
       "world/flower_blue.glb": [[-6.4, 0, -15.6, 1.4, 0.6], [6.4, 0, -15.6, 1.4, 1.7]],
     },
@@ -348,6 +358,7 @@ const CHUNK_LANDMARK_SPECS = {
     ],
     props: {
       "world/weaponrack.glb": [[42.4, 0, -39.2, 3.15, -0.6]],
+      "world/archery_target.glb": [[47.8, 0, -39.6, 1.35, -0.8], [49.4, 0, -41.2, 1.35, -0.8]],
       "world/rock_moss.glb": [[52.4, 0, -46.8, 2.65, 0.5]],
       "world/tree_grove.glb": [[58.6, 0, -38.4, 2.55, 0.4]],
     },
@@ -500,6 +511,21 @@ export class ChunkedWorldStreamer {
     this.focusZ = 18.0;
 
     this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.32);
+    this.sharedLandDepth = CHUNK_SIZE - CANAL_HALF_W;
+    this.sharedBankGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, this.sharedLandDepth + 0.08);
+    this.sharedBankGeo.rotateX(-Math.PI / 2);
+    this.sharedTileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
+    this.sharedTileGeo.rotateX(-Math.PI / 2);
+    this.sharedCanalWallGeo = new THREE.BoxGeometry(CHUNK_SIZE + 0.06, 0.72, 0.24);
+    this.sharedCanalBedGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.4);
+    this.sharedCanalBedGeo.rotateX(-Math.PI / 2);
+    this.sharedCanalBedMat = new THREE.MeshBasicMaterial({ color: 0x0d3d3b });
+    this.sharedWaterSliceGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12);
+    this.sharedWaterSliceGeo.rotateX(-Math.PI / 2);
+    this._tmpDummy = new THREE.Object3D();
+    this.maxResidentChunks = this.isMobile ? 12 : 18;
+    this.frameSeq = 0;
+
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
     this.sharedGrassGeo.translate(0, 0.29, 0);
     this.grassUniforms = {
@@ -566,6 +592,7 @@ export class ChunkedWorldStreamer {
           glbLoading: false,
           glbPromise: null,
           fade: 0,
+          lastUsedFrame: 0,
           group: null,
           grassMesh: null,
           fireflies: null,
@@ -574,6 +601,62 @@ export class ChunkedWorldStreamer {
           groundMeshes: [],
         });
       }
+    }
+  }
+
+  _disposeChunkGroup(entry) {
+    if (!entry.group) return;
+    if (entry.mounted) this._unmountChunk(entry);
+    if (this.spinningRotors.length > 0) {
+      this.spinningRotors = this.spinningRotors.filter((r) => {
+        let p = r.node;
+        while (p) {
+          if (p === entry.group) return false;
+          p = p.parent;
+        }
+        return true;
+      });
+    }
+    if (entry.fireflies?.points?.geometry) {
+      entry.fireflies.points.geometry.dispose();
+    }
+    for (const ww of entry.warmWindows) {
+      ww.geometry?.dispose?.();
+    }
+    entry.group.traverse((n) => {
+      if (n.isInstancedMesh) {
+        n.dispose();
+      }
+    });
+    entry.group = null;
+    entry.grassMesh = null;
+    entry.fireflies = null;
+    entry.warmWindows = [];
+    entry.clickMeshes = [];
+    entry.groundMeshes = [];
+    entry.built = false;
+    entry.glbPopulated = false;
+    entry.glbLoading = false;
+    entry.glbPromise = null;
+    entry.fade = 0;
+  }
+
+  _evictLruChunks() {
+    let builtCount = 0;
+    const evictable = [];
+    for (const entry of this.chunks.values()) {
+      if (!entry.built) continue;
+      builtCount += 1;
+      if (!entry.targetActive && !entry.mounted && !entry.glbLoading) {
+        evictable.push(entry);
+      }
+    }
+    if (builtCount <= this.maxResidentChunks || evictable.length === 0) return;
+    evictable.sort((a, b) => a.lastUsedFrame - b.lastUsedFrame);
+    let excess = builtCount - this.maxResidentChunks;
+    for (let i = 0; i < evictable.length && excess > 0; i += 1) {
+      this._disposeChunkGroup(evictable[i]);
+      excess -= 1;
     }
   }
 
@@ -615,45 +698,30 @@ export class ChunkedWorldStreamer {
     const crossesCanal = entry.cz === 0 || entry.cz === -1;
 
     if (crossesCanal) {
-      const landDepth = CHUNK_SIZE - CANAL_HALF_W;
+      const landDepth = this.sharedLandDepth;
       const landZ = entry.cz === 0 ? CANAL_HALF_W + landDepth * 0.5 : -(CANAL_HALF_W + landDepth * 0.5);
-      const bankGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, landDepth + 0.08);
-      bankGeo.rotateX(-Math.PI / 2);
-      const bank = new THREE.Mesh(bankGeo, this.bankMaterial);
+      const bank = new THREE.Mesh(this.sharedBankGeo, this.bankMaterial);
       bank.position.set(cx, 0, landZ);
       bank.receiveShadow = !this.isMobile;
       bank.userData = { walkableGround: true };
       entry.groundMeshes.push(bank);
       group.add(bank);
 
-      const canalWall = new THREE.Mesh(
-        new THREE.BoxGeometry(CHUNK_SIZE + 0.06, 0.72, 0.24),
-        this.stoneMaterial,
-      );
+      const canalWall = new THREE.Mesh(this.sharedCanalWallGeo, this.stoneMaterial);
       canalWall.position.set(cx, -0.36, entry.cz === 0 ? CANAL_HALF_W : -CANAL_HALF_W);
       group.add(canalWall);
 
       if (entry.cz === 0) {
-        const bed = new THREE.Mesh(
-          new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.4),
-          new THREE.MeshBasicMaterial({ color: 0x0d3d3b }),
-        );
-        bed.rotation.x = -Math.PI / 2;
+        const bed = new THREE.Mesh(this.sharedCanalBedGeo, this.sharedCanalBedMat);
         bed.position.set(cx, -0.78, 0);
         group.add(bed);
 
-        const waterSlice = new THREE.Mesh(
-          new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12),
-          this.waterProto.mesh.material,
-        );
-        waterSlice.rotation.x = -Math.PI / 2;
+        const waterSlice = new THREE.Mesh(this.sharedWaterSliceGeo, this.waterProto.mesh.material);
         waterSlice.position.set(cx, -0.22, 0);
         group.add(waterSlice);
       }
     } else {
-      const tileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
-      tileGeo.rotateX(-Math.PI / 2);
-      const tile = new THREE.Mesh(tileGeo, this.bankMaterial);
+      const tile = new THREE.Mesh(this.sharedTileGeo, this.bankMaterial);
       tile.position.set(cx, 0, cz);
       tile.receiveShadow = !this.isMobile;
       tile.userData = { walkableGround: true };
@@ -663,7 +731,7 @@ export class ChunkedWorldStreamer {
 
     const grassCount = this.isMobile ? 22 : 42;
     const gm = new THREE.InstancedMesh(this.sharedGrassGeo, this.sharedGrassMat, grassCount);
-    const dummy = new THREE.Object3D();
+    const dummy = this._tmpDummy;
     let seed = (entry.cx + 7) * 1973 + (entry.cz + 7) * 997;
     const rnd = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -677,7 +745,7 @@ export class ChunkedWorldStreamer {
       const gz = entry.minZ + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
       if (Math.abs(gz) < 8.2 || (Math.abs(gx) < 3.8 && Math.abs(gz) < 55.0)) continue;
       dummy.position.set(gx, 0, gz);
-      dummy.rotation.y = rnd() * Math.PI * 2;
+      dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
       const sc = 0.86 + rnd() * 0.72;
       dummy.scale.set(sc, sc * (0.95 + rnd() * 0.4), sc);
       dummy.updateMatrix();
@@ -912,6 +980,7 @@ export class ChunkedWorldStreamer {
   }
 
   step(dt, nowSec, perfTier, artStyle, fireflyGlow = 0, windowGlow = 0, rainIntensity = 0, skyUniforms = null) {
+    this.frameSeq += 1;
     for (let b = 0; b < 2 && this.buildQueue.length > 0; b += 1) {
       const nextEntry = this.buildQueue.shift();
       nextEntry.queued = false;
@@ -950,6 +1019,7 @@ export class ChunkedWorldStreamer {
       }
 
       if (entry.targetActive) {
+        entry.lastUsedFrame = this.frameSeq;
         if (!entry.mounted) this._mountChunk(entry);
         if (entry.fade < 1) {
           entry.fade = Math.min(1, entry.fade + dt * 2.6);
@@ -971,6 +1041,9 @@ export class ChunkedWorldStreamer {
         entry.fireflies.points.visible = showFireflies && entry.mounted;
         entry.fireflies.chunkFadeUniform.value = entry.fade;
       }
+    }
+    if ((this.frameSeq & 31) === 0) {
+      this._evictLruChunks();
     }
   }
 

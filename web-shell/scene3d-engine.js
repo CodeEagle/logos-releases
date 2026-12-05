@@ -18,8 +18,8 @@ import { StylizedMaterialPool, WindSpiritOrbsManager, createSkyAndClouds } from 
 import { createTownscapeInfrastructure } from "./scene3d-townscape.js";
 import {
   DiurnalAtmosphereBlender, SharedFireflyKit, SharedWarmWindowKit,
-  createGpuPetalBreeze, createGpuRainCurtain, createGpuSnowfall,
-  createSoaringBirds, createSunbeamShafts,
+  createAmbientPollenMotes, createGpuPetalBreeze, createGpuRainCurtain,
+  createGpuSnowfall, createSoaringBirds, createSunbeamShafts,
 } from "./scene3d-weather.js";
 
 async function loadThreeModules(rev = "1") {
@@ -38,7 +38,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = isMobile ? Math.min(2.0, rawDeviceDpr) : Math.min(2.5, rawDeviceDpr);
+  const maxNativeDpr = isMobile ? Math.min(1.75, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -230,7 +230,62 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const soaringBirds = createSoaringBirds(THREE, isMobile ? 5 : 7);
   const petalBreeze = createGpuPetalBreeze(THREE, isMobile ? 56 : 96);
   const sunbeamShafts = createSunbeamShafts(THREE);
-  townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh);
+  const pollenMotes = createAmbientPollenMotes(THREE, isMobile ? 36 : 64);
+  townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh, pollenMotes.mesh);
+
+  // 零 GC 池化言灵符文冲击波 VFX（环 + 24 粒螺旋上升星尘）
+  const pulseRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const pulseRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.88, 32), pulseRingMat);
+  pulseRingMesh.rotation.x = -Math.PI / 2;
+  pulseRingMesh.visible = false;
+  const pulseSparkCount = 24;
+  const pulseSparkPos = new Float32Array(pulseSparkCount * 3);
+  const pulseSparkVel = new Float32Array(pulseSparkCount * 3);
+  const pulseSparkGeo = new THREE.BufferGeometry();
+  const pulseSparkAttr = new THREE.BufferAttribute(pulseSparkPos, 3);
+  pulseSparkGeo.setAttribute("position", pulseSparkAttr);
+  const pulseSparkMat = new THREE.PointsMaterial({
+    map: glowTex,
+    color: 0xfef08a,
+    size: 0.55,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const pulseSparkPoints = new THREE.Points(pulseSparkGeo, pulseSparkMat);
+  pulseSparkPoints.frustumCulled = false;
+  pulseSparkPoints.visible = false;
+  townGroup.add(pulseRingMesh, pulseSparkPoints);
+
+  let stylizedPulseTimer = 0;
+  function triggerStylizedPulse(px, pz, colorHex = 0xfde047) {
+    stylizedPulseTimer = 0.85;
+    pulseRingMat.color.setHex(colorHex);
+    pulseSparkMat.color.setHex(colorHex);
+    pulseRingMesh.position.set(px, 0.14, pz);
+    pulseRingMesh.scale.setScalar(0.6);
+    pulseRingMesh.visible = true;
+    pulseSparkPoints.visible = true;
+    for (let i = 0; i < pulseSparkCount; i += 1) {
+      const a = (i / pulseSparkCount) * Math.PI * 2;
+      const spd = 1.6 + (i % 4) * 0.65;
+      pulseSparkPos[i * 3] = px + Math.cos(a) * 0.45;
+      pulseSparkPos[i * 3 + 1] = 0.25 + (i % 3) * 0.18;
+      pulseSparkPos[i * 3 + 2] = pz + Math.sin(a) * 0.45;
+      pulseSparkVel[i * 3] = Math.cos(a) * spd;
+      pulseSparkVel[i * 3 + 1] = 2.6 + (i % 5) * 0.45;
+      pulseSparkVel[i * 3 + 2] = Math.sin(a) * spd;
+    }
+    pulseSparkAttr.needsUpdate = true;
+  }
 
   const townscape = createTownscapeInfrastructure({
     THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile,
@@ -439,9 +494,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const useShadows = eff === "high" && (!isMobile || qualityMode === "high");
     const targetDpr =
       eff === "eco"
-        ? Math.min(1.5, rawDeviceDpr)
+        ? Math.min(1.4, rawDeviceDpr)
         : qualityMode === "high"
-          ? Math.min(3.0, rawDeviceDpr)
+          ? Math.min(2.25, rawDeviceDpr)
           : maxNativeDpr;
     renderer.setPixelRatio(targetDpr);
     postProcessor.resize(lastCssWidth, lastCssHeight, targetDpr);
@@ -653,6 +708,30 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       );
       const isDuskMood = currentArtStyle === "twilight_anime" || Boolean(atmosphereBlender.target?.isDusk);
       sunbeamShafts.update(nowSec, clearDayOrDusk && weather === "clear", isDuskMood ? 0.11 : 0.08, isDuskMood);
+      pollenMotes.update(nowSec, clearDayOrDusk && !visualProbeOverride && weather === "clear", focusX, focusZ);
+
+      if (stylizedPulseTimer > 0 && !visualProbeOverride) {
+        stylizedPulseTimer = Math.max(0, stylizedPulseTimer - rawDt);
+        const prog = 1 - stylizedPulseTimer / 0.85;
+        pulseRingMesh.scale.setScalar(0.6 + prog * 4.8);
+        pulseRingMat.opacity = (1 - prog) * 0.88;
+        pulseSparkMat.opacity = (1 - prog) * 0.95;
+        for (let i = 0; i < pulseSparkCount; i += 1) {
+          const o = i * 3;
+          pulseSparkVel[o + 1] -= 3.2 * rawDt;
+          pulseSparkPos[o] += pulseSparkVel[o] * rawDt;
+          pulseSparkPos[o + 1] = Math.max(0.08, pulseSparkPos[o + 1] + pulseSparkVel[o + 1] * rawDt);
+          pulseSparkPos[o + 2] += pulseSparkVel[o + 2] * rawDt;
+        }
+        pulseSparkAttr.needsUpdate = true;
+        if (stylizedPulseTimer <= 0) {
+          pulseRingMesh.visible = false;
+          pulseSparkPoints.visible = false;
+        }
+      } else if (visualProbeOverride) {
+        pulseRingMesh.visible = false;
+        pulseSparkPoints.visible = false;
+      }
 
       spiritOrbs.update(nowSec, rawDt);
       edictVisuals.update(nowSec, townPlayerActor ? townPlayerActor.group.position : townPlayerTargetPos);
@@ -788,10 +867,23 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     }
   }
 
+  let rafId = 0;
+  let contextLost = false;
+  const onContextLost = (ev) => {
+    ev.preventDefault();
+    contextLost = true;
+  };
+  const onContextRestored = () => {
+    contextLost = false;
+    applyPerformanceTier(latestSnapshot?.optics?.perfTier || "high", currentArtStyle);
+  };
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  canvas.addEventListener("webglcontextrestored", onContextRestored);
+
   let prevNow = performance.now();
   function animate(now) {
-    requestAnimationFrame(animate);
-    if (pauseAutoLoop) return;
+    rafId = requestAnimationFrame(animate);
+    if (pauseAutoLoop || contextLost) return;
     const rawDt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
     prevNow = now;
     renderFrameNow(now, rawDt);
@@ -826,7 +918,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       }
     }
   }
-  requestAnimationFrame(animate);
+  rafId = requestAnimationFrame(animate);
 
   const toggleCleanScene = (clean) => {
     playerFlowHalo.visible = !clean;
@@ -905,6 +997,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       loadedChunks: chunkStreamer.countMountedChunks(),
       drawCalls: measuredDrawCalls,
       fps: measuredFps,
+      memory: {
+        geometries: renderer.info.memory.geometries,
+        textures: renderer.info.memory.textures,
+      },
       bootTelemetry: window.__logosBootTelemetry || null,
     }),
   };
@@ -929,16 +1025,33 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       if (!cmd) return { ok: true };
       if (cmd.type === "teleport_district" && townPlayerActor) {
         townPlayerActor.group.position.set(cmd.x || 0, 0, cmd.z || 0);
+        triggerStylizedPulse(cmd.x || 0, cmd.z || 0, 0x38bdf8);
       } else if (cmd.type === "pulse_vfx") {
+        const px = cmd.x || townPlayerTargetPos.x || 0;
+        const pz = cmd.z || townPlayerTargetPos.z || 0;
         if (cmd.cue === "spirit_bloom") {
-          spiritOrbs.triggerBloom(cmd.x || 0, cmd.z || 0);
+          spiritOrbs.triggerBloom(px, pz);
+          triggerStylizedPulse(px, pz, 0xfde047);
           audioEngine?.playSpiritChime?.();
         } else if (cmd.cue === "mystery_awaken") {
-          mysteryAltars.triggerAwaken(cmd.x || 0, cmd.z || 0);
+          mysteryAltars.triggerAwaken(px, pz);
+          triggerStylizedPulse(px, pz, 0xa78bfa);
           audioEngine?.playMysteryChord?.();
+        } else {
+          triggerStylizedPulse(px, pz, 0x34d399);
+          audioEngine?.playSpiritChime?.();
         }
       }
       return { ok: true };
+    },
+    dispose() {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
+      postProcessor.dispose?.();
+      skyPmrem?.target?.dispose?.();
+      renderer.dispose?.();
     },
     syncFromGuest(snapshot) {
       latestSnapshot = snapshot;

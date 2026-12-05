@@ -98,16 +98,16 @@ export function sampleWebCaravanPose(timeSec, canalIceWalk = false) {
 }
 
 const EAVE_SPECS = [
-  { id: "south_gate", x: 5.8, z: 46.8, yaw: -0.35, roofHex: 0x8b4513, glb: "weaponrack", theme: "gate" },
-  { id: "well_plaza", x: 6.4, z: 16.4, yaw: -0.45, roofHex: 0x3b6e8c, glb: "town_bench", theme: "books" },
-  { id: "east_market", x: 24.4, z: 24.4, yaw: 0.25, roofHex: 0xb45309, glb: "crate_open", theme: "silk" },
-  { id: "tavern", x: -23.6, z: 23.8, yaw: 0.32, roofHex: 0x991b1b, glb: "barrel", theme: "tea_bar" },
-  { id: "blacksmith", x: -43.8, z: 36.8, yaw: 0.52, roofHex: 0x44403c, glb: "weaponrack", theme: "forge" },
-  { id: "guild", x: -8.6, z: -20.8, yaw: 0.18, roofHex: 0x1d4ed8, glb: "chest_gold", theme: "bounty" },
-  { id: "apothecary", x: -24.8, z: -22.6, yaw: 0.28, roofHex: 0x15803d, glb: "sack", theme: "herbs" },
-  { id: "cathedral", x: 24.6, z: -22.4, yaw: -0.28, roofHex: 0xb91c1c, glb: "town_lamp", theme: "ema" },
-  { id: "camp", x: 32.2, z: -42.8, yaw: -0.42, roofHex: 0x0f766e, glb: "tent", theme: "armillary" },
-  { id: "outpost", x: -6.2, z: -48.4, yaw: 0.24, roofHex: 0x374151, glb: "torch_lit", theme: "war_map" },
+  { id: "south_gate", x: 5.8, z: 46.8, yaw: -0.35, roofHex: 0x8b4513, glb: "weaponrack", extraGlb: "banner_crimson", theme: "gate" },
+  { id: "well_plaza", x: 6.4, z: 16.4, yaw: -0.45, roofHex: 0x3b6e8c, glb: "table_study", extraGlb: "chair_wood", theme: "books" },
+  { id: "east_market", x: 24.4, z: 24.4, yaw: 0.25, roofHex: 0xb45309, glb: "cargo_stack", extraGlb: "crate_open", theme: "silk" },
+  { id: "tavern", x: -23.6, z: 23.8, yaw: 0.32, roofHex: 0x991b1b, glb: "keg_tavern", extraGlb: "stool_wood", theme: "tea_bar" },
+  { id: "blacksmith", x: -43.8, z: 36.8, yaw: 0.52, roofHex: 0x44403c, glb: "weaponrack", extraGlb: "barrel", theme: "forge" },
+  { id: "guild", x: -8.6, z: -20.8, yaw: 0.18, roofHex: 0x1d4ed8, glb: "crest_sword_shield", extraGlb: "banner_azure", theme: "bounty" },
+  { id: "apothecary", x: -24.8, z: -22.6, yaw: 0.28, roofHex: 0x15803d, glb: "sack", extraGlb: "table_study", theme: "herbs" },
+  { id: "cathedral", x: 24.6, z: -22.4, yaw: -0.28, roofHex: 0xb91c1c, glb: "shelf_candles", extraGlb: "candle_cluster", theme: "ema" },
+  { id: "camp", x: 32.2, z: -42.8, yaw: -0.42, roofHex: 0x0f766e, glb: "candle_cluster", extraGlb: "tent", theme: "armillary" },
+  { id: "outpost", x: -6.2, z: -48.4, yaw: 0.24, roofHex: 0x374151, glb: "torch_lit", extraGlb: "crest_sword_shield", theme: "war_map" },
 ];
 
 function buildWaterwheelMesh(THREE, radius, woodMaterial, ironMat) {
@@ -378,6 +378,15 @@ export function createLivelyTownDetails({
   const floorGeo = new THREE.BoxGeometry(3.4, 0.14, 2.3);
   const backScreenGeo = new THREE.BoxGeometry(3.2, 1.65, 0.1);
   const tableGeo = new THREE.BoxGeometry(1.35, 0.62, 0.68);
+  const roofGeo = new THREE.BoxGeometry(3.85, 0.18, 2.78);
+  const valenceGeo = new THREE.BoxGeometry(3.65, 0.22, 0.06);
+  const sharedEaveGlowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xffe29a,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+  });
 
   for (const spec of EAVE_SPECS) {
     const g = new THREE.Group();
@@ -397,11 +406,11 @@ export function createLivelyTownDetails({
     }
 
     const roofMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: spec.roofHex }));
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.18, 2.78), roofMat);
+    const roof = new THREE.Mesh(roofGeo, roofMat);
     roof.position.set(0, 2.42, 0.08);
     roof.rotation.x = 0.16;
     roof.castShadow = !isMobile;
-    const valence = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.22, 0.06), brassMat);
+    const valence = new THREE.Mesh(valenceGeo, brassMat);
     valence.position.set(0, 2.18, 1.38);
     g.add(roof, valence);
 
@@ -411,15 +420,7 @@ export function createLivelyTownDetails({
       g.add(backScreen);
     }
 
-    const eaveGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: 0xffe29a,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
+    const eaveGlow = new THREE.Sprite(sharedEaveGlowMat);
     eaveGlow.position.set(0, 2.02, 0.25);
     eaveGlow.scale.setScalar(1.35);
     g.add(eaveGlow);
@@ -495,12 +496,16 @@ export function createLivelyTownDetails({
     }
 
     root.add(g);
-    eaveEntries.push({ group: g, x: spec.x, z: spec.z, glb: spec.glb, eaveGlow });
+    eaveEntries.push({ group: g, x: spec.x, z: spec.z, glb: spec.glb, extraGlb: spec.extraGlb, eaveGlow });
   }
 
   // 异步挂载真实 GLB 室内陈设与商队货物（零阻塞首屏）
   void (async () => {
-    const [barrelG, crateOpenG, sackG, chestG, rackG, benchG, lampG, tentG, torchG] = await Promise.all([
+    const [
+      barrelG, crateOpenG, sackG, chestG, rackG, benchG, lampG, tentG, torchG,
+      tableStudyG, chairWoodG, kegTavernG, stoolWoodG, cargoStackG, shelfCandlesG,
+      candleClusterG, crestSwordG, bannerCrimsonG, bannerAzureG,
+    ] = await Promise.all([
       loadGlbCached("world/barrel.glb"),
       loadGlbCached("world/crate_open.glb"),
       loadGlbCached("world/sack.glb"),
@@ -510,6 +515,16 @@ export function createLivelyTownDetails({
       loadGlbCached("world/town_lamp.glb"),
       loadGlbCached("world/tent.glb"),
       loadGlbCached("world/torch_lit.glb"),
+      loadGlbCached("world/table_study.glb"),
+      loadGlbCached("world/chair_wood.glb"),
+      loadGlbCached("world/keg_tavern.glb"),
+      loadGlbCached("world/stool_wood.glb"),
+      loadGlbCached("world/cargo_stack.glb"),
+      loadGlbCached("world/shelf_candles.glb"),
+      loadGlbCached("world/candle_cluster.glb"),
+      loadGlbCached("world/crest_sword_shield.glb"),
+      loadGlbCached("world/banner_crimson.glb"),
+      loadGlbCached("world/banner_azure.glb"),
     ]);
 
     if (barrelG?.scene) {
@@ -546,14 +561,32 @@ export function createLivelyTownDetails({
       town_lamp: lampG,
       tent: tentG,
       torch_lit: torchG,
+      table_study: tableStudyG,
+      chair_wood: chairWoodG,
+      keg_tavern: kegTavernG,
+      stool_wood: stoolWoodG,
+      cargo_stack: cargoStackG,
+      shelf_candles: shelfCandlesG,
+      candle_cluster: candleClusterG,
+      crest_sword_shield: crestSwordG,
+      banner_crimson: bannerCrimsonG,
+      banner_azure: bannerAzureG,
     };
     for (const ent of eaveEntries) {
       const gAsset = glbMap[ent.glb];
-      if (!gAsset?.scene) continue;
-      const prop = createMergedStaticClone(THREE, gAsset.scene, matPool, { castShadow: !isMobile });
-      prop.scale.setScalar(ent.glb === "tent" ? 0.62 : 0.92);
-      prop.position.set(0.88, 0.14, -0.35);
-      ent.group.add(prop);
+      if (gAsset?.scene) {
+        const prop = createMergedStaticClone(THREE, gAsset.scene, matPool, { castShadow: !isMobile });
+        prop.scale.setScalar(ent.glb === "tent" ? 0.62 : ent.glb === "table_study" ? 0.68 : 0.88);
+        prop.position.set(0.92, 0.14, -0.32);
+        ent.group.add(prop);
+      }
+      const exAsset = glbMap[ent.extraGlb];
+      if (exAsset?.scene) {
+        const extra = createMergedStaticClone(THREE, exAsset.scene, matPool, { castShadow: false });
+        extra.scale.setScalar(ent.extraGlb === "tent" ? 0.56 : 0.84);
+        extra.position.set(-1.05, 0.14, 0.46);
+        ent.group.add(extra);
+      }
     }
   })();
 

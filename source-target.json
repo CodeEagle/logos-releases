@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "bee4e0b4cb92f1cdf24ce5bf1873d140e2d71f9a",
-  "note": "V8.0: 4-language ultimate chant localization & asset audit + playable 5-chapter Story Chronicle with 3 endings + 4 60Hz QTE mini-games (forge rhythm, tavern beat, obelisk fog tuner, night auction bidding)",
-  "updated_at": "2026-12-05T12:13:00.000Z"
+  "source_sha": "c7c3c5769962016114f01d7c2c37bde074c8de84",
+  "note": "V9.0: 4-language graded textbook academy (64 units across CEFR/JLPT/HSK/Jyutping) + stylized WebGL2 3D modeling overhaul, GPU pollen/rune VFX & LRU chunk memory optimization",
+  "updated_at": "2026-12-05T12:31:00.000Z"
 }

@@ -66,6 +66,7 @@ const COMPOSITE_FRAG = `
   uniform float uExposure;
   uniform float uVignette;
   uniform float uSharpness;
+  uniform float uSplitTone;
   varying vec2 vUv;
 
   vec3 agxDefaultContrastApprox(vec3 x) {
@@ -133,6 +134,13 @@ const COMPOSITE_FRAG = `
     hdr *= vig;
 
     vec3 mapped = agxToneMap(hdr * uExposure);
+    if (uSplitTone > 0.001) {
+      float lum = dot(mapped, vec3(0.2126, 0.7152, 0.0722));
+      vec3 coolShadow = vec3(0.94, 0.97, 1.04);
+      vec3 warmHigh = vec3(1.03, 1.01, 0.96);
+      vec3 toned = mapped * mix(coolShadow, warmHigh, smoothstep(0.18, 0.85, lum));
+      mapped = clamp(mix(mapped, toned, uSplitTone), 0.0, 1.0);
+    }
     float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
     gl_FragColor = vec4(clamp(linearToSrgbExact(mapped) + dither, 0.0, 1.0), 1.0);
   }
@@ -220,6 +228,7 @@ export function createLogosPostProcessor({ THREE, renderer, isMobile = false }) 
       uExposure: { value: 1.04 },
       uVignette: { value: 0.08 },
       uSharpness: { value: isMobile ? 0.10 : 0.16 },
+      uSplitTone: { value: 0.42 },
     },
     vertexShader: FULLSCREEN_VERT,
     fragmentShader: COMPOSITE_FRAG,

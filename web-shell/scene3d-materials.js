@@ -533,6 +533,7 @@ function roundRectFill(ctx, x, y, w, h, r) {
 }
 
 const npcBillboardCache = new Map();
+const MAX_NPC_BILLBOARD_CACHE = 64;
 const LANG_TAG_STYLE = {
   en: { badge: "EN", bg: "#854d0e" },
   yue: { badge: "粤", bg: "#9a3412" },
@@ -545,7 +546,11 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
   const isCleared = typeof barkPreview === "string" && barkPreview.startsWith("✓");
   const key = `${label}|${lang}|${hasQuest ? "q3" : isCleared ? "c3" : "n3"}`;
   const hit = npcBillboardCache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    npcBillboardCache.delete(key);
+    npcBillboardCache.set(key, hit);
+    return hit;
+  }
 
   const c = document.createElement("canvas");
   c.width = 512;
@@ -626,5 +631,14 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
     depthWrite: false,
   });
   npcBillboardCache.set(key, mat);
+  if (npcBillboardCache.size > MAX_NPC_BILLBOARD_CACHE) {
+    const oldestKey = npcBillboardCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const oldestMat = npcBillboardCache.get(oldestKey);
+      npcBillboardCache.delete(oldestKey);
+      oldestMat?.map?.dispose?.();
+      oldestMat?.dispose?.();
+    }
+  }
   return mat;
 }

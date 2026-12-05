@@ -406,6 +406,12 @@ export function createTownscapeInfrastructure({
     ]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.2, 2.6), woodMaterial);
       pier.position.set(pierX, 0.14, 3.35);
+      const pilingGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.95, 7);
+      for (const [pxOff, pzOff] of [[-1.35, -1.05], [1.35, -1.05], [-1.35, 1.05], [1.35, 1.05]]) {
+        const piling = new THREE.Mesh(pilingGeo, woodMaterial);
+        piling.position.set(pierX + pxOff, -0.04, 3.35 + pzOff);
+        root.add(piling);
+      }
       root.add(pier);
 
       const boat = new THREE.Group();
@@ -415,7 +421,13 @@ export function createTownscapeInfrastructure({
       prow.rotation.z = -Math.PI / 2;
       prow.rotation.y = Math.PI / 4;
       prow.position.set(1.72, 0.04, 0);
-      boat.add(prow);
+      const stern = prow.clone();
+      stern.rotation.z = Math.PI / 2;
+      stern.position.set(-1.72, 0.04, 0);
+      const oar = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.06, 0.12), woodMaterial);
+      oar.position.set(-0.15, 0.22, 0.48);
+      oar.rotation.y = 0.18;
+      boat.add(prow, stern, oar);
       const canopy = new THREE.Mesh(
         new THREE.CylinderGeometry(0.52, 0.52, 1.45, 8, 1, false, 0, Math.PI),
         canopyMat,
@@ -435,19 +447,28 @@ export function createTownscapeInfrastructure({
     const torii = new THREE.Group();
     torii.position.set(28.0, 0, -12.6);
     for (const px of [-1.65, 1.65]) {
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.48, 8), slateRoofMat);
+      plinth.position.set(px, 0.24, 0);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.85, 8), crimsonMat);
       col.position.set(px, 1.92, 0);
-      torii.add(col);
+      torii.add(plinth, col);
     }
     const kasagi = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.26, 0.38), slateRoofMat);
     kasagi.position.set(0, 3.92, 0);
-    torii.add(kasagi);
+    for (const side of [-1, 1]) {
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.24, 0.38), slateRoofMat);
+      tip.position.set(side * 2.52, 4.02, 0);
+      tip.rotation.z = side * 0.26;
+      torii.add(tip);
+    }
     const nuki = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.22, 0.26), crimsonMat);
     nuki.position.set(0, 3.12, 0);
-    torii.add(nuki);
+    const shimenawa = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.1, 8), sailClothMat);
+    shimenawa.rotation.z = Math.PI / 2;
+    shimenawa.position.set(0, 2.94, 0.16);
     const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.66, 0.15), goldTrimMat);
     tablet.position.set(0, 3.46, 0);
-    torii.add(tablet);
+    torii.add(kasagi, nuki, shimenawa, tablet);
     root.add(torii);
 
     const toroCoords = [[25.4, -15.4], [30.6, -15.4], [25.4, -22.2], [30.6, -22.2]];
@@ -476,32 +497,57 @@ export function createTownscapeInfrastructure({
     yueArch.position.set(18.6, 0, 20.25);
     yueArch.rotation.y = Math.PI / 2;
     for (const px of [-1.75, 1.75]) {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.45, 8), stoneMaterial);
+      drum.position.set(px, 0.22, 0);
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.75, 0.3), crimsonMat);
       p.position.set(px, 1.88, 0);
-      yueArch.add(p);
+      const hangLantern = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), crimsonMat);
+      hangLantern.position.set(px * 0.82, 2.75, 0.26);
+      yueArch.add(drum, p, hangLantern);
     }
-    const yueRoof = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.32, 0.76), goldTrimMat);
+    const yueRoof = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.28, 0.82), goldTrimMat);
     yueRoof.position.set(0, 3.82, 0);
-    yueArch.add(yueRoof);
+    const yueRoofTop = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.26, 0.66), jadeMat);
+    yueRoofTop.position.set(0, 4.18, 0);
     const yuePlaque = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.5, 0.2), jadeMat);
     yuePlaque.position.set(0, 3.28, 0);
-    yueArch.add(yuePlaque);
+    yueArch.add(yueRoof, yueRoofTop, yuePlaque);
     root.add(yueArch);
 
     const shenGate = new THREE.Group();
     shenGate.position.set(26.8, 0, -35.8);
     for (const px of [-1.6, 1.6]) {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.48), stoneMaterial);
+      base.position.set(px, 0.21, 0);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 3.8, 8), woodMaterial);
       col.position.set(px, 1.9, 0);
-      shenGate.add(col);
+      shenGate.add(base, col);
     }
     const jadeEave1 = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.28, 0.82), jadeMat);
     jadeEave1.position.set(0, 3.85, 0);
-    shenGate.add(jadeEave1);
     const jadeEave2 = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.25, 0.65), jadeMat);
     jadeEave2.position.set(0, 4.32, 0);
-    shenGate.add(jadeEave2);
+    const shenFinial = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 6), goldTrimMat);
+    shenFinial.position.set(0, 4.68, 0);
+    shenGate.add(jadeEave1, jadeEave2, shenFinial);
     root.add(shenGate);
+
+    // 十字路口雕花石刻路标柱 (InstancedMesh 零额外 Draw Call)
+    const wayCoords = [[-4.8, 28.5], [4.8, 28.5], [16.5, 9.2], [-16.5, 9.2], [16.5, -9.2], [-16.5, -9.2]];
+    const wayPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.19, 1.48, 6), stoneMaterial, wayCoords.length);
+    const wayCapInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.26, 0.34, 6), goldTrimMat, wayCoords.length);
+    wayCoords.forEach(([wx, wz], idx) => {
+      dummy.position.set(wx, 0.74, wz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      wayPostInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(wx, 1.62, wz);
+      dummy.updateMatrix();
+      wayCapInst.setMatrixAt(idx, dummy.matrix);
+    });
+    wayPostInst.instanceMatrix.needsUpdate = wayCapInst.instanceMatrix.needsUpdate = true;
+    root.add(wayPostInst, wayCapInst);
 
     const forge = new THREE.Group();
     forge.position.set(-43.8, 0, 36.8);
