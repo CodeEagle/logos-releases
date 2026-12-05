@@ -642,3 +642,222 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
   }
   return mat;
 }
+
+/**
+ * 真实城邦建筑 PBR 材质贴图套件：风化琢石砌体、叠瓦青板岩、陶土筒瓦、半木构灰泥立面与条纹遮阳篷 (`V10.0`)
+ */
+export function createArchitecturalTextures(THREE, anisotropy = 8) {
+  let seed = 88421;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const mkCanvasTex = (cvs, repeatX = 1, repeatY = 1) => {
+    const t = new THREE.CanvasTexture(cvs);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeatX, repeatY);
+    t.anisotropy = anisotropy;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  // 1. 琢石砌体 (Ashlar Dressed Limestone) 256×256 + 128×128 Normal
+  const S = 256;
+  const stoneCvs = document.createElement("canvas");
+  stoneCvs.width = stoneCvs.height = S;
+  const sctx = stoneCvs.getContext("2d");
+  sctx.fillStyle = "#6c6556";
+  sctx.fillRect(0, 0, S, S);
+  const aRows = 8;
+  const aCols = 4;
+  const aH = S / aRows;
+  const aW = S / aCols;
+  for (let r = 0; r < aRows; r += 1) {
+    const shift = (r % 2) * (aW * 0.5);
+    for (let c = -1; c <= aCols; c += 1) {
+      const bx = c * aW + shift;
+      const by = r * aH;
+      const tone = 186 + Math.floor((rnd() - 0.5) * 28);
+      const warm = Math.floor((rnd() - 0.35) * 12);
+      const rCol = Math.min(228, tone + warm);
+      const gCol = Math.min(220, tone - 4 + Math.floor(warm * 0.4));
+      const bCol = Math.min(204, tone - 18);
+      for (const ox of [0, S, -S]) {
+        if (bx + ox + aW < 0 || bx + ox > S) continue;
+        sctx.fillStyle = `rgb(${rCol}, ${gCol}, ${bCol})`;
+        roundRectFill(sctx, bx + ox + 1.5, by + 1.5, aW - 3, aH - 3, 2);
+        sctx.fillStyle = "rgba(255, 250, 238, 0.14)";
+        sctx.fillRect(bx + ox + 2, by + 2, aW - 4, 2);
+        sctx.fillStyle = "rgba(42, 38, 28, 0.14)";
+        sctx.fillRect(bx + ox + 2, by + aH - 3.5, aW - 4, 2);
+      }
+    }
+  }
+  for (let i = 0; i < 65; i += 1) {
+    sctx.fillStyle = i % 3 === 0 ? "rgba(88, 104, 64, 0.14)" : "rgba(62, 56, 46, 0.12)";
+    sctx.beginPath();
+    sctx.arc(rnd() * S, rnd() * S, 2.5 + rnd() * 6.5, 0, Math.PI * 2);
+    sctx.fill();
+  }
+  const ashlarStoneMap = mkCanvasTex(stoneCvs, 2, 2);
+  const TAU = Math.PI * 2;
+  const ashlarStoneNormal = buildSeamlessNormalAndWetnessMap(
+    THREE,
+    128,
+    (u, v) => {
+      const rf = v * aRows;
+      const ri = Math.floor(rf);
+      const fy = rf - ri;
+      const cf = u * aCols - (ri % 2) * 0.5;
+      const fx = cf - Math.floor(cf);
+      const edge = Math.min(Math.min(fx, 1 - fx) * 2.0, Math.min(fy, 1 - fy));
+      const bevel = Math.min(1, Math.max(0, (edge - 0.035) / 0.08));
+      const grain = Math.sin(u * TAU * 12) * Math.cos(v * TAU * 16) * 0.035;
+      return 0.15 + bevel * bevel * (3 - 2 * bevel) * 0.78 + grain;
+    },
+    (_u, _v, h) => Math.max(0.1, Math.min(0.9, 1 - h)),
+    2.1,
+    anisotropy,
+  );
+  ashlarStoneNormal.repeat.set(2, 2);
+
+  // 2. 青石板瓦屋面 (Blue-Grey Scalloped Slate Shingles) & 3. 陶土筒瓦屋面 (Terracotta Clay Tiles)
+  const slateCvs = document.createElement("canvas");
+  const terraCvs = document.createElement("canvas");
+  slateCvs.width = slateCvs.height = terraCvs.width = terraCvs.height = S;
+  const lctx = slateCvs.getContext("2d");
+  const tctx = terraCvs.getContext("2d");
+  lctx.fillStyle = "#334155";
+  lctx.fillRect(0, 0, S, S);
+  tctx.fillStyle = "#7c3222";
+  tctx.fillRect(0, 0, S, S);
+  const shRows = 10;
+  const shCols = 8;
+  const shH = S / shRows;
+  const shW = S / shCols;
+  for (let r = 0; r < shRows; r += 1) {
+    const shift = (r % 2) * (shW * 0.5);
+    for (let c = -1; c <= shCols; c += 1) {
+      const tx = c * shW + shift;
+      const ty = r * shH;
+      const dv = Math.floor((rnd() - 0.5) * 22);
+      for (const ox of [0, S, -S]) {
+        if (tx + ox + shW < 0 || tx + ox > S) continue;
+        lctx.fillStyle = `rgb(${68 + dv}, ${82 + dv}, ${98 + dv})`;
+        roundRectFill(lctx, tx + ox + 1, ty + 1, shW - 2, shH - 2.5, 3);
+        lctx.fillStyle = "rgba(18, 24, 34, 0.36)";
+        lctx.fillRect(tx + ox, ty + shH - 2.5, shW, 2.5);
+
+        tctx.fillStyle = `rgb(${164 + dv}, ${86 + Math.floor(dv * 0.6)}, ${58 + Math.floor(dv * 0.4)})`;
+        roundRectFill(tctx, tx + ox + 1.5, ty + 1, shW - 3, shH - 2.5, 5);
+        tctx.fillStyle = "rgba(74, 24, 14, 0.34)";
+        tctx.fillRect(tx + ox, ty + shH - 2.5, shW, 2.5);
+      }
+    }
+  }
+  const slateRoofMap = mkCanvasTex(slateCvs, 2, 2);
+  const terracottaRoofMap = mkCanvasTex(terraCvs, 2, 2);
+  const roofShingleNormal = buildSeamlessNormalAndWetnessMap(
+    THREE,
+    128,
+    (u, v) => {
+      const rf = v * shRows;
+      const ri = Math.floor(rf);
+      const fy = rf - ri;
+      const cf = u * shCols - (ri % 2) * 0.5;
+      const fx = cf - Math.floor(cf);
+      const seam = Math.min(fx, 1 - fx) > 0.05 ? 1 : 0.3;
+      return (0.25 + fy * 0.68) * seam;
+    },
+    () => 0.28,
+    2.2,
+    anisotropy,
+  );
+  roofShingleNormal.repeat.set(2, 2);
+
+  // 4. 半木构灰泥立面 (Tudor Half-Timbered Wall + Warm Mullioned Windows)
+  const tudorCvs = document.createElement("canvas");
+  tudorCvs.width = tudorCvs.height = S;
+  const fctx = tudorCvs.getContext("2d");
+  fctx.fillStyle = "#e4d8be";
+  fctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 90; i += 1) {
+    fctx.fillStyle = i % 2 === 0 ? "rgba(196, 178, 144, 0.22)" : "rgba(248, 240, 222, 0.2)";
+    fctx.beginPath();
+    fctx.arc(rnd() * S, rnd() * S, 6 + rnd() * 14, 0, Math.PI * 2);
+    fctx.fill();
+  }
+  // Walnut timber framing
+  fctx.fillStyle = "#4d321e";
+  for (const x of [0, 78, 170, 246]) fctx.fillRect(x, 0, 10, S);
+  for (const y of [0, 122, 244]) fctx.fillRect(0, y, S, 12);
+  fctx.strokeStyle = "#4d321e";
+  fctx.lineWidth = 8;
+  fctx.beginPath();
+  fctx.moveTo(5, 5);
+  fctx.lineTo(83, 126);
+  fctx.moveTo(251, 5);
+  fctx.lineTo(175, 126);
+  fctx.moveTo(5, 128);
+  fctx.lineTo(83, 248);
+  fctx.moveTo(251, 128);
+  fctx.lineTo(175, 248);
+  fctx.stroke();
+  // Mullioned warm cottage window inside center bay
+  fctx.fillStyle = "#3b2414";
+  fctx.fillRect(94, 34, 68, 70);
+  fctx.fillStyle = "#f4cb77";
+  fctx.fillRect(100, 40, 56, 58);
+  fctx.fillStyle = "#3b2414";
+  fctx.fillRect(126, 40, 4, 58);
+  fctx.fillRect(100, 66, 56, 4);
+  fctx.fillRect(94, 152, 68, 72);
+  fctx.fillStyle = "#f4cb77";
+  fctx.fillRect(100, 158, 56, 60);
+  fctx.fillStyle = "#3b2414";
+  fctx.fillRect(126, 158, 4, 60);
+  fctx.fillRect(100, 186, 56, 4);
+  const tudorFacadeMap = mkCanvasTex(tudorCvs, 1, 1);
+
+  // 5. 市集织物条纹帆布蓬 (Cream & Terracotta Striped Market Awning)
+  const awnCvs = document.createElement("canvas");
+  awnCvs.width = awnCvs.height = 128;
+  const actx = awnCvs.getContext("2d");
+  const stripeW = 16;
+  for (let x = 0; x < 128; x += stripeW) {
+    actx.fillStyle = (x / stripeW) % 2 === 0 ? "#f5ebd4" : "#b8432e";
+    actx.fillRect(x, 0, stripeW, 128);
+  }
+  actx.fillStyle = "rgba(42, 24, 14, 0.16)";
+  for (let y = 0; y < 128; y += 8) actx.fillRect(0, y, 128, 1.5);
+  const awningStripeMap = mkCanvasTex(awnCvs, 2, 1);
+
+  return {
+    ashlarStoneMap,
+    ashlarStoneNormal,
+    slateRoofMap,
+    terracottaRoofMap,
+    roofShingleNormal,
+    tudorFacadeMap,
+    awningStripeMap,
+  };
+}
+
+/** 构造真实三角山墙双坡屋顶 (`ExtrudeGeometry`, 以底面中心为原点，带轻柔斜檐) */
+export function createPitchedRoofGeo(THREE, width = 4.0, height = 1.65, depth = 3.6) {
+  const hw = width * 0.5;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, 0);
+  shape.lineTo(hw, 0);
+  shape.lineTo(0, height);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}

@@ -7,9 +7,9 @@ import { createCombatStageController } from "./scene3d-combat-stage.js";
 import { createLogosEdictVisuals } from "./scene3d-edicts.js";
 import { createLivelyTownDetails } from "./scene3d-lively.js";
 import {
-  bakeSkyPmremEnvironment, createArenaRuneTexture, createCobblestoneTextures,
-  createContactShadowTexture, createSoftGlowTexture, createWalnutWoodTexture,
-  getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
+  bakeSkyPmremEnvironment, createArchitecturalTextures, createArenaRuneTexture,
+  createCobblestoneTextures, createContactShadowTexture, createSoftGlowTexture,
+  createWalnutWoodTexture, getOrCreateNpcBillboardMaterial, updateOpticsDomOverlay,
 } from "./scene3d-materials.js";
 import { createParkourAndSecretChests } from "./scene3d-parkour.js";
 import { createLogosPostProcessor } from "./scene3d-post.js";
@@ -70,6 +70,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const walnutTex = createWalnutWoodTexture(THREE, maxAniso);
   const cobbleTex = createCobblestoneTextures(THREE, maxAniso);
+  const archTex = createArchitecturalTextures(THREE, maxAniso);
   const runeTex = createArenaRuneTexture(THREE, maxAniso);
   const glowTex = createSoftGlowTexture(THREE);
   const contactShadowTex = createContactShadowTexture(THREE);
@@ -128,7 +129,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     { polygonOffsetFactor: -1 },
   );
   const stoneMaterial = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ color: 0xd8cbb4 }), { userData: { matClass: "stone" } }),
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0xeae2d2, map: archTex.ashlarStoneMap }), {
+      normalMap: archTex.ashlarStoneNormal,
+      userData: { matClass: "stone" },
+    }),
   );
 
   const clickableTargets = [];
@@ -288,13 +292,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
 
   const townscape = createTownscapeInfrastructure({
-    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, walkableMeshes, loadGlbCached, isMobile,
+    THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, isMobile,
   });
   const scenicMasterpieces = createScenicMasterpieces({
-    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, glowTex, isMobile,
+    THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, isMobile,
   });
   const livelyDetails = createLivelyTownDetails({
-    THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, isMobile,
+    THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, isMobile,
   });
   const chunkStreamer = new ChunkedWorldStreamer({
     THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial,

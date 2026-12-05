@@ -9,6 +9,7 @@
  */
 
 import { createMergedStaticClone } from "./scene3d-actors.js";
+import { createPitchedRoofGeo } from "./scene3d-materials.js";
 
 export const FORGE_POS = { x: -43.8, y: 0.92, z: 36.8, periodSec: 1.45 };
 export const MAIN_WATERMILL_POS = { x: -21.6, y: 1.85, z: -3.95, radius: 2.15, radPerSec: 0.85 };
@@ -142,6 +143,7 @@ export function createLivelyTownDetails({
   matPool,
   woodMaterial,
   stoneMaterial,
+  archTex = null,
   glowTex,
   loadGlbCached,
   isMobile = false,
@@ -378,7 +380,7 @@ export function createLivelyTownDetails({
   const floorGeo = new THREE.BoxGeometry(3.4, 0.14, 2.3);
   const backScreenGeo = new THREE.BoxGeometry(3.2, 1.65, 0.1);
   const tableGeo = new THREE.BoxGeometry(1.35, 0.62, 0.68);
-  const roofGeo = new THREE.BoxGeometry(3.85, 0.18, 2.78);
+  const roofGeo = createPitchedRoofGeo(THREE, 3.95, 0.92, 2.86);
   const valenceGeo = new THREE.BoxGeometry(3.65, 0.22, 0.06);
   const sharedEaveGlowMat = new THREE.SpriteMaterial({
     map: glowTex,
@@ -405,10 +407,17 @@ export function createLivelyTownDetails({
       g.add(post);
     }
 
-    const roofMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: spec.roofHex }));
+    const roofMat = matPool.getStylizedMaterial(
+      Object.assign(
+        new THREE.MeshBasicMaterial({
+          color: spec.roofHex,
+          ...(archTex?.terracottaRoofMap ? { map: archTex.terracottaRoofMap, normalMap: archTex.roofShingleNormal } : {}),
+        }),
+        { userData: { matClass: "roof" } },
+      ),
+    );
     const roof = new THREE.Mesh(roofGeo, roofMat);
-    roof.position.set(0, 2.42, 0.08);
-    roof.rotation.x = 0.16;
+    roof.position.set(0, 2.34, 0);
     roof.castShadow = !isMobile;
     const valence = new THREE.Mesh(valenceGeo, brassMat);
     valence.position.set(0, 2.18, 1.38);

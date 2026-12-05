@@ -68,14 +68,15 @@ const CHUNK_LANDMARK_SPECS = {
   "-3,2": {
     props: {
       "world/rock_moss.glb": [[-54.0, 0, 48.0, 2.8, 0.5], [-60.4, 0, 54.8, 2.4, 1.8]],
-      "world/tree_grove.glb": [[-62.4, 0, 58.6, 2.6, 0.9], [-51.8, 0, 59.4, 2.45, 2.2]],
+      "world/boulder_sculpted.glb": [[-50.2, 0, 52.8, 1.35, 0.9]],
+      "world/tree_forest_broad.glb": [[-62.4, 0, 58.6, 1.35, 0.9], [-51.8, 0, 59.4, 1.25, 2.2]],
       "world/flower_blue.glb": [[-56.2, 0, 51.2, 1.4, 0.4]],
     },
   },
   "2,2": {
     props: {
-      "world/tree_grove.glb": [[56.8, 0, 57.4, 2.55, 0.6], [62.2, 0, 50.8, 2.45, 1.9]],
-      "world/rock_moss.glb": [[52.6, 0, 55.2, 2.35, 1.1]],
+      "world/tree_forest_tall.glb": [[56.8, 0, 57.4, 1.35, 0.6], [62.2, 0, 50.8, 1.28, 1.9]],
+      "world/boulder_sculpted.glb": [[52.6, 0, 55.2, 1.35, 1.1]],
       "world/flower_gold.glb": [[50.4, 0, 51.6, 1.38, 0.8]],
     },
   },
@@ -211,8 +212,8 @@ const CHUNK_LANDMARK_SPECS = {
       ["world/home_blue_b.glb", 48.2, 26.5, 4.25, -1.5, true],
     ],
     props: {
-      "world/tree_canopy.glb": [[46.2, 0, 12.4, 0.96, 1.1], [56.8, 0, 20.4, 0.98, 2.5]],
-      "world/tree_grove.glb": [[61.4, 0, 12.8, 2.55, 0.7]],
+      "world/tree_forest_broad.glb": [[46.2, 0, 12.4, 1.28, 1.1], [56.8, 0, 20.4, 1.32, 2.5]],
+      "world/tree_forest_tall.glb": [[61.4, 0, 12.8, 1.35, 0.7]],
       "world/waterlily.glb": [[51.2, -0.2, 3.1, 3.9, 1.4]],
       "world/flower_blue.glb": [[52.4, 0, 16.8, 1.38, 0.9]],
     },
@@ -412,13 +413,13 @@ const CHUNK_LANDMARK_SPECS = {
       ["world/wall_straight.glb", 14.2, -55.2, 2.75, 0, false],
     ],
     props: {
-      "world/tree_pine.glb": [[19.6, 0, -54.2, 1.45, 0.7], [-6.8, 0, -59.4, 1.42, 1.3], [6.8, 0, -59.4, 1.42, 2.4]],
+      "world/tree_forest_pine.glb": [[19.6, 0, -54.2, 1.35, 0.7], [-6.8, 0, -59.4, 1.32, 1.3], [6.8, 0, -59.4, 1.32, 2.4]],
     },
   },
   "-1,-3": {
     props: {
-      "world/tree_pine.glb": [[-22.8, 0, -53.6, 1.48, 0.8], [-14.6, 0, -60.2, 1.44, 1.9]],
-      "world/rock_moss.glb": [[-18.4, 0, -58.6, 2.5, 0.6]],
+      "world/tree_forest_pine.glb": [[-22.8, 0, -53.6, 1.38, 0.8], [-14.6, 0, -60.2, 1.34, 1.9]],
+      "world/boulder_sculpted.glb": [[-18.4, 0, -58.6, 1.35, 0.6]],
     },
   },
   "-2,-3": {
