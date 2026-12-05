@@ -74,6 +74,9 @@ export function createCombatStageController({
   let enemyShadowDisc = null;
   let emberPoints = null;
   let emberSeeds = null;
+  let arenaIceSheet = null;
+  let arenaFieldOuterRing = null;
+  let arenaFieldInnerRing = null;
 
   const slashRibbon = new WeaponSlashRibbon(THREE, 18);
   const sparkBurst = new ArenaSparkBurst(THREE, glowTex, 36);
@@ -194,6 +197,50 @@ export function createCombatStageController({
     combatShockwaveRing.rotation.x = -Math.PI / 2;
     combatShockwaveRing.position.set(0, 0.05, 0);
     combatGroup.add(combatShockwaveRing);
+
+    // V7.2 演武场四大言灵地形领域 3D 舞台图层（六棱镜面冰场 + 双层元素法则光环）
+    arenaIceSheet = new THREE.Mesh(
+      new THREE.CircleGeometry(7.28, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.46,
+      }),
+    );
+    arenaIceSheet.rotation.x = -Math.PI / 2;
+    arenaIceSheet.position.y = 0.018;
+    arenaIceSheet.visible = false;
+
+    arenaFieldOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(4.85, 5.45, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    arenaFieldOuterRing.rotation.x = -Math.PI / 2;
+    arenaFieldOuterRing.position.y = 0.026;
+    arenaFieldOuterRing.visible = false;
+
+    arenaFieldInnerRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.35, 2.72, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.52,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    arenaFieldInnerRing.rotation.x = -Math.PI / 2;
+    arenaFieldInnerRing.position.y = 0.028;
+    arenaFieldInnerRing.visible = false;
+    combatGroup.add(arenaIceSheet, arenaFieldOuterRing, arenaFieldInnerRing);
 
     combatTorchLight = new THREE.PointLight(0xffa94d, 8, 16, 1.5);
     combatTorchLight.position.set(0, 3.8, -3.5);
@@ -400,12 +447,13 @@ export function createCombatStageController({
         combatPlayerActor.play(combat.playerClip || "Idle_A", 0.08);
       }
       if (combatEnemyActor) {
-        combatEnemyActor.group.position.set(combat.enemyX, 0, 0);
+        combatEnemyActor.group.position.set(combat.enemyX, combat.enemySlipping ? -0.12 : 0, 0);
+        combatEnemyActor.group.rotation.z = combat.enemySlipping ? 0.34 : 0;
         combatEnemyActor.play(combat.enemyClip || "Idle_A", 0.08);
       }
       if (playerShadowDisc) {
         playerShadowDisc.position.x = combat.playerX;
-        const jumpFade = Math.max(0.35, 1 - (combat.playerY || 0) * 0.45);
+        const jumpFade = Math.max(0.28, 1 - (combat.playerY || 0) * 0.32);
         playerShadowDisc.scale.setScalar(jumpFade);
       }
       if (enemyShadowDisc) {
@@ -414,6 +462,41 @@ export function createCombatStageController({
       if (playerStanceRing) {
         playerStanceRing.position.x = combat.playerX;
         playerStanceRing.material.color.setHex(STANCE_RING_HEX[combat.stanceId] || 0xfde047);
+      }
+
+      const field = combat.arenaField || "none";
+      if (arenaIceSheet) arenaIceSheet.visible = field === "frost_rink";
+      if (arenaFieldOuterRing && arenaFieldInnerRing) {
+        const active = field !== "none";
+        arenaFieldOuterRing.visible = active;
+        arenaFieldInnerRing.visible = active;
+        if (field === "frost_rink") {
+          arenaFieldOuterRing.material.color.setHex(0x38bdf8);
+          arenaFieldInnerRing.material.color.setHex(0xe0f2fe);
+        } else if (field === "feather_updraft") {
+          arenaFieldOuterRing.material.color.setHex(0x34d399);
+          arenaFieldInnerRing.material.color.setHex(0xa7f3d0);
+        } else if (field === "blazing_crucible") {
+          arenaFieldOuterRing.material.color.setHex(0xf97316);
+          arenaFieldInnerRing.material.color.setHex(0xfef08a);
+        } else if (field === "starlight_vortex") {
+          arenaFieldOuterRing.material.color.setHex(0xfacc15);
+          arenaFieldInnerRing.material.color.setHex(0xc084fc);
+        }
+      }
+      if (emberPoints) {
+        emberPoints.material.color.setHex(
+          field === "frost_rink"
+            ? 0xbae6fd
+            : field === "feather_updraft"
+              ? 0x6ee7b7
+              : field === "blazing_crucible"
+                ? 0xfb923c
+                : field === "starlight_vortex"
+                  ? 0xfef08a
+                  : 0xfde68a,
+        );
+        emberPoints.material.size = field === "blazing_crucible" ? 0.42 : 0.28;
       }
 
       if (combatTelegraphRing) {
@@ -462,14 +545,26 @@ export function createCombatStageController({
         playerStanceRing.material.opacity = 0.52 + comboBoost;
       }
 
+      const field = c?.arenaField || "none";
+      if (arenaFieldOuterRing?.visible && arenaFieldInnerRing) {
+        arenaFieldOuterRing.rotation.z = nowSec * (field === "feather_updraft" ? 1.85 : 0.72);
+        arenaFieldInnerRing.rotation.z = -nowSec * (field === "feather_updraft" ? 2.4 : 1.15);
+        arenaFieldInnerRing.position.y =
+          field === "feather_updraft" ? 0.25 + ((nowSec * 0.85) % 1) * 1.45 : 0.028;
+      }
+      if (arenaIceSheet?.visible) {
+        arenaIceSheet.material.opacity = 0.42 + Math.sin(nowSec * 2.4) * 0.08;
+      }
+
       if (emberPoints && emberSeeds) {
         const attr = emberPoints.geometry.attributes.position;
         const arr = attr.array;
         const count = emberSeeds.length / 3;
+        const riseMul = field === "blazing_crucible" ? 0.58 : field === "feather_updraft" ? 0.48 : 0.26;
         for (let i = 0; i < count; i += 1) {
-          const t = (nowSec * 0.26 + emberSeeds[i * 3 + 1]) % 1;
+          const t = (nowSec * riseMul + emberSeeds[i * 3 + 1]) % 1;
           arr[i * 3] = emberSeeds[i * 3] + Math.sin(nowSec * 1.4 + i) * 0.22;
-          arr[i * 3 + 1] = 0.15 + t * 3.4;
+          arr[i * 3 + 1] = 0.15 + t * (field === "feather_updraft" ? 4.2 : 3.4);
           arr[i * 3 + 2] = emberSeeds[i * 3 + 2] + Math.cos(nowSec * 1.1 + i) * 0.18;
         }
         attr.needsUpdate = true;
@@ -497,8 +592,9 @@ export function createCombatStageController({
       const midX = c ? (c.playerX + c.enemyX) * 0.5 : 0;
       const distZ = c?.phase === "broken" || c?.phase === "chant" ? 5.55 : 7.15;
       const shake = (c?.shakeAmplitude || 0) * 0.015;
-      tmpCamGoal.set(midX + Math.sin(now * 0.06) * shake, 2.52 + Math.cos(now * 0.075) * shake, distZ);
-      tmpLookGoal.set(midX, 1.2, 0);
+      const liftY = Math.max(0, (c?.playerY || 0) * 0.36);
+      tmpCamGoal.set(midX + Math.sin(now * 0.06) * shake, 2.52 + liftY + Math.cos(now * 0.075) * shake, distZ);
+      tmpLookGoal.set(midX, 1.2 + liftY * 0.55, 0);
     },
   };
 }
