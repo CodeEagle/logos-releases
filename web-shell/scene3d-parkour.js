@@ -441,6 +441,11 @@ export function createParkourAndSecretChests({
     hearthVisuals.push({ flameCone, fireGlow, fireGlowMat, steamPuffs, phase: hIdx * 1.4 });
     root.add(hg);
   }
+  root.traverse((n) => {
+    if (n.isMesh && !n.userData?.dynamicNode && !n.material?.transparent && n.layers?.mask === 1) {
+      n.receiveShadow = !isMobile;
+    }
+  });
   mergeStaticSubtreeByMaterial(THREE, root);
 
   // 异步挂载真实 GLB 描金宝箱与木箱酒桶装饰
@@ -601,6 +606,7 @@ export function buildHorizonVistaAndTerraces({
   const bermInst = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), meadowHillMat, SUBURBAN_BERMS.length);
   bermInst.castShadow = false;
   bermInst.receiveShadow = false;
+  bermInst.userData = { keepUnmerged: true };
   SUBURBAN_BERMS.forEach(([bx, bz, sx, sy, sz, yaw], i) => {
     dummy.position.set(bx, -0.36, bz);
     dummy.rotation.set(0, yaw, 0);

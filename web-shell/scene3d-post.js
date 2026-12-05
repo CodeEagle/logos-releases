@@ -408,7 +408,8 @@ export function createVisualProbeApi(deps) {
       deps.setQualityHigh();
       const eye = cfg.eye || [-6.8, 5.8, 12.6];
       const lookAt = cfg.lookAt || [0.6, 1.15, 1.2];
-      await deps.chunkStreamer.flushForPose(lookAt[0], lookAt[2], 36);
+      const flushR = cfg.flushRadius ?? (Math.abs(lookAt[2]) < 6 && Math.abs(eye[2]) > 20 ? 32 : 28);
+      await deps.chunkStreamer.flushForPose(lookAt[0], lookAt[2], flushR);
       await Promise.all(Array.from(deps.glbPromiseCache.values()));
       const probe = {
         eye,
@@ -428,6 +429,7 @@ export function createVisualProbeApi(deps) {
       deps.applyAtmosphereAndStyle(probe);
       deps.atmosphereBlender.initialized = false;
       deps.resize();
+      deps.renderer.shadowMap.needsUpdate = true;
       const warmupFrames = Math.max(0, Math.min(8, Number(cfg.warmupFrames ?? 2)));
       for (let w = 0; w < warmupFrames; w += 1) {
         deps.renderFrameNow(probe.uTime * 1000, 0.016);

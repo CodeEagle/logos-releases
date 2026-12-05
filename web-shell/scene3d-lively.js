@@ -177,6 +177,7 @@ export function createLivelyTownDetails({
   anvilBase.position.set(0.62, 0.28, 0.28);
   const anvilHorn = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.24, 0.36), ironMat);
   anvilHorn.position.set(0.62, 0.66, 0.28);
+  hearthBase.receiveShadow = anvilBase.receiveShadow = anvilHorn.receiveShadow = !isMobile;
   const hotBlade = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.12), hotSteelMat);
   hotBlade.position.set(0.62, 0.81, 0.28);
 
@@ -382,6 +383,7 @@ export function createLivelyTownDetails({
     clickableTargets.push(wagonHitProxy);
   }
   caravanGroup.add(wagonBed, sideRailL, sideRailR, canopyArch, caravanStripe, caravanLantern, caravanRestHalo, wagonHitProxy);
+  wagonBed.receiveShadow = sideRailL.receiveShadow = sideRailR.receiveShadow = canopyArch.receiveShadow = caravanStripe.receiveShadow = !isMobile;
   mergeStaticSubtreeByMaterial(THREE, caravanGroup);
   caravanGroup.userData = { dynamicNode: true };
 
@@ -531,6 +533,11 @@ export function createLivelyTownDetails({
       g.add(pedestal, armillaryOuter, armillaryInner);
     }
 
+    g.traverse((n) => {
+      if (n.isMesh && !n.userData?.dynamicNode && !n.material?.transparent && n.layers?.mask === 1) {
+        n.receiveShadow = !isMobile;
+      }
+    });
     mergeStaticSubtreeByMaterial(THREE, g);
     g.userData = { dynamicNode: true };
     root.add(g);

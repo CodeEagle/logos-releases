@@ -9,6 +9,7 @@
  */
 
 import { OUTER_CHUNK_SPECS, addInstancedProto, createMergedStaticClone } from "./scene3d-actors.js";
+import { mergeStaticSubtreeByMaterial } from "./scene3d-batch.js";
 import { createStylizedWaterMesh } from "./scene3d-stylized.js";
 
 const CHUNK_SIZE = 24;
@@ -344,20 +345,36 @@ export class ChunkedWorldStreamer {
     this.focusX = 0;
     this.focusZ = 18.0;
 
-    this.waterProto = createStylizedWaterMesh(THREE, CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.32);
+    this.waterProto = createStylizedWaterMesh(THREE, 144.2, CANAL_HALF_W * 2 + 0.32);
+    this.waterProto.mesh.position.set(0, -0.22, 0);
+    parentGroup.add(this.waterProto.mesh);
+
+    const canalBedGeo = new THREE.PlaneGeometry(144.2, CANAL_HALF_W * 2 + 0.4);
+    canalBedGeo.rotateX(-Math.PI / 2);
+    const canalBed = new THREE.Mesh(canalBedGeo, new THREE.MeshBasicMaterial({ color: 0x0d3d3b }));
+    canalBed.position.set(0, -0.78, 0);
+    parentGroup.add(canalBed);
+
+    const canalWallGeo = new THREE.BoxGeometry(144.2, 0.72, 0.24);
+    const canalWallInst = new THREE.InstancedMesh(canalWallGeo, this.stoneMaterial, 2);
+    canalWallInst.receiveShadow = !this.isMobile;
+    this._tmpDummy = new THREE.Object3D();
+    [CANAL_HALF_W, -CANAL_HALF_W].forEach((wz, idx) => {
+      this._tmpDummy.position.set(0, -0.36, wz);
+      this._tmpDummy.rotation.set(0, 0, 0);
+      this._tmpDummy.scale.set(1, 1, 1);
+      this._tmpDummy.updateMatrix();
+      canalWallInst.setMatrixAt(idx, this._tmpDummy.matrix);
+    });
+    canalWallInst.instanceMatrix.needsUpdate = true;
+    parentGroup.add(canalWallInst);
+
     this.sharedLandDepth = CHUNK_SIZE - CANAL_HALF_W;
     this.sharedBankGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, this.sharedLandDepth + 0.08);
     this.sharedBankGeo.rotateX(-Math.PI / 2);
     this.sharedTileGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CHUNK_SIZE + 0.08);
     this.sharedTileGeo.rotateX(-Math.PI / 2);
-    this.sharedCanalWallGeo = new THREE.BoxGeometry(CHUNK_SIZE + 0.06, 0.72, 0.24);
-    this.sharedCanalBedGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.4);
-    this.sharedCanalBedGeo.rotateX(-Math.PI / 2);
-    this.sharedCanalBedMat = new THREE.MeshBasicMaterial({ color: 0x0d3d3b });
-    this.sharedWaterSliceGeo = new THREE.PlaneGeometry(CHUNK_SIZE + 0.08, CANAL_HALF_W * 2 + 0.28, 18, 12);
-    this.sharedWaterSliceGeo.rotateX(-Math.PI / 2);
-    this._tmpDummy = new THREE.Object3D();
-    this.maxResidentChunks = this.isMobile ? 8 : 14;
+    this.maxResidentChunks = this.isMobile ? 8 : 12;
     this.frameSeq = 0;
 
     this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
@@ -469,6 +486,8 @@ export class ChunkedWorldStreamer {
     entry.group.traverse((n) => {
       if (n.isInstancedMesh) {
         n.dispose();
+      } else if (n.isMesh && n.userData?.mergedChunkBatch === true) {
+        n.geometry?.dispose?.();
       }
     });
     entry.group = null;
@@ -549,20 +568,6 @@ export class ChunkedWorldStreamer {
       bank.userData = { walkableGround: true };
       entry.groundMeshes.push(bank);
       group.add(bank);
-
-      const canalWall = new THREE.Mesh(this.sharedCanalWallGeo, this.stoneMaterial);
-      canalWall.position.set(cx, -0.36, entry.cz === 0 ? CANAL_HALF_W : -CANAL_HALF_W);
-      group.add(canalWall);
-
-      if (entry.cz === 0) {
-        const bed = new THREE.Mesh(this.sharedCanalBedGeo, this.sharedCanalBedMat);
-        bed.position.set(cx, -0.78, 0);
-        group.add(bed);
-
-        const waterSlice = new THREE.Mesh(this.sharedWaterSliceGeo, this.waterProto.mesh.material);
-        waterSlice.position.set(cx, -0.22, 0);
-        group.add(waterSlice);
-      }
     } else {
       const tile = new THREE.Mesh(this.sharedTileGeo, this.bankMaterial);
       tile.position.set(cx, 0, cz);
@@ -695,7 +700,7 @@ export class ChunkedWorldStreamer {
       );
       if (!entry.group) return;
 
-      const batchedBuildings = new Map();
+      const staticBatchGroup = new this.THREE.Group();
       buildings.forEach(([glbPath, bx, bz, bScale, bYaw], bIdx) => {
         const proto = loadedMap.get(glbPath);
         if (!proto) return;
@@ -705,51 +710,64 @@ export class ChunkedWorldStreamer {
           glbPath.includes("south_gate");
         const isPrimaryClickable = Boolean(spec.districtId && bIdx === 0);
         const castBldgShadow = !this.isMobile && !glbPath.includes("grain_field") && !glbPath.includes("chest_gold");
-        if (needsCustomNodes || isPrimaryClickable) {
-          let inst;
-          if (needsCustomNodes) {
-            inst = proto.clone(true);
-            this.matPool.applyToObjectTree(inst, { castShadow: castBldgShadow, receiveShadow: !this.isMobile });
-            this._configureSpecialSubmeshes(inst, glbPath);
-          } else {
-            inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
-              castShadow: castBldgShadow,
-              receiveShadow: !this.isMobile,
-            });
-          }
+        if (needsCustomNodes) {
+          const inst = proto.clone(true);
+          this.matPool.applyToObjectTree(inst, { castShadow: castBldgShadow, receiveShadow: !this.isMobile });
+          this._configureSpecialSubmeshes(inst, glbPath);
           inst.scale.setScalar(bScale);
           inst.position.set(bx, 0, bz);
           inst.rotation.y = bYaw || 0;
-          if (isPrimaryClickable) {
-            const hitR = Math.max(2.2, bScale * 0.88);
-            const hitH = Math.max(3.6, bScale * 1.32);
-            const proxy = new this.THREE.Mesh(this.proxyHitGeo, this.proxyHitMat);
-            proxy.position.set(bx, hitH * 0.5, bz);
-            proxy.scale.set(hitR, hitH, hitR);
-            proxy.layers.set(1);
-            proxy.userData = { districtId: spec.districtId };
-            entry.group.add(proxy);
-            entry.clickMeshes.push(proxy);
-            if (entry.mounted) this.clickableTargets.push(proxy);
-          }
           entry.group.add(inst);
         } else {
-          if (!batchedBuildings.has(glbPath)) batchedBuildings.set(glbPath, []);
-          batchedBuildings.get(glbPath).push([bx, 0, bz, bScale, bYaw || 0]);
+          const inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
+            castShadow: castBldgShadow,
+            receiveShadow: !this.isMobile,
+          });
+          inst.scale.setScalar(bScale);
+          inst.position.set(bx, 0, bz);
+          inst.rotation.y = bYaw || 0;
+          staticBatchGroup.add(inst);
+        }
+        if (isPrimaryClickable) {
+          const hitR = Math.max(2.2, bScale * 0.88);
+          const hitH = Math.max(3.6, bScale * 1.32);
+          const proxy = new this.THREE.Mesh(this.proxyHitGeo, this.proxyHitMat);
+          proxy.position.set(bx, hitH * 0.5, bz);
+          proxy.scale.set(hitR, hitH, hitR);
+          proxy.layers.set(1);
+          proxy.userData = { districtId: spec.districtId };
+          entry.group.add(proxy);
+          entry.clickMeshes.push(proxy);
+          if (entry.mounted) this.clickableTargets.push(proxy);
         }
       });
-      for (const [bGlb, bTransforms] of batchedBuildings) {
-        const castBldgShadow = !this.isMobile && !bGlb.includes("grain_field") && !bGlb.includes("chest_gold");
-        addInstancedProto(this.THREE, entry.group, loadedMap.get(bGlb), bTransforms, this.matPool, castBldgShadow);
-      }
 
       for (const [propGlb, transforms] of propEntries) {
         const proto = loadedMap.get(propGlb);
-        if (proto && transforms.length > 0) {
-          const isBigTree = !this.isMobile && propGlb.includes("tree_");
-          const sway = /(?:tree_|bush_|flower_|flag_|waterplant)/.test(propGlb);
-          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree, sway);
+        if (!proto || transforms.length === 0) continue;
+        const isBigTree = !this.isMobile && propGlb.includes("tree_");
+        const sway = /(?:tree_|bush_|flower_|flag_|waterplant)/.test(propGlb);
+        if (sway) {
+          addInstancedProto(this.THREE, entry.group, proto, transforms, this.matPool, isBigTree, true);
+        } else {
+          for (const [px, py, pz, psx, pyaw, psy, psz] of transforms) {
+            const inst = createMergedStaticClone(this.THREE, proto, this.matPool, {
+              castShadow: false,
+              receiveShadow: !this.isMobile,
+            });
+            inst.position.set(px, py, pz);
+            inst.scale.set(psx, psy ?? psx, psz ?? psx);
+            inst.rotation.y = pyaw || 0;
+            staticBatchGroup.add(inst);
+          }
         }
+      }
+      if (staticBatchGroup.children.length > 0) {
+        const { mergedMeshes } = mergeStaticSubtreeByMaterial(this.THREE, staticBatchGroup, { disposeMerged: false });
+        for (const mm of mergedMeshes) {
+          mm.userData = { ...mm.userData, mergedChunkBatch: true };
+        }
+        entry.group.add(staticBatchGroup);
       }
 
       entry.glbPopulated = true;

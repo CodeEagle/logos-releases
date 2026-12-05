@@ -49,6 +49,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = !isMobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
   const postProcessor = createLogosPostProcessor({ THREE, renderer, isMobile });
 
@@ -159,9 +160,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const glbTexDedupCache = new Map();
   let dedupCtx = null;
   const fingerprintTex = (tex) => {
-    const img = tex?.image;
-    const w = img?.width || img?.naturalWidth || 0;
-    const h = img?.height || img?.naturalHeight || 0;
+    const img = tex?.image || tex?.source?.data;
+    const w = img?.width || img?.naturalWidth || img?.videoWidth || 0;
+    const h = img?.height || img?.naturalHeight || img?.videoHeight || 0;
     if (!img || w <= 0 || h <= 0) return null;
     try {
       if (!dedupCtx) {
@@ -412,6 +413,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let lastCssWidth = 1;
   let lastCssHeight = 1;
   let firstFrameRendered = false;
+  let lastShadowSnapX = NaN;
+  let lastShadowSnapZ = NaN;
+  let lastProbeShadowSig = "";
 
   function resolveEffectiveTier(guestTier = "high") {
     if (qualityMode === "eco" || guestTier === "eco" || adaptiveEco) return "eco";
@@ -434,6 +438,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     renderer.setPixelRatio(targetDpr);
     postProcessor.resize(lastCssWidth, lastCssHeight, targetDpr);
     renderer.shadowMap.enabled = useShadows;
+    if (useShadows) renderer.shadowMap.needsUpdate = true;
     sunLight.castShadow = useShadows;
     bridgeWarmLight.visible = useShadows;
     townPlayerActor?.setOutlineVisible(false);
@@ -469,13 +474,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     );
     matPool.uniforms.uMistRadius.value = isDio ? 96.0 : Math.max(58.0, (town.unloadRadius || 36.0) * 1.72);
 
-    spiritOrbs.sync(town.spirits);
+    spiritOrbs.sync(town.spirits, town.playerX, town.playerZ);
     edictVisuals.sync(town);
     mysteryAltars.sync(town.mysteries);
 
     const activeNpcIds = new Set();
     for (const npc of town.npcs || []) {
       activeNpcIds.add(npc.id);
+      const nearPlayer = !visualProbeOverride && Math.hypot(npc.x - town.playerX, npc.z - town.playerZ) <= 24.0;
       let actor = townNpcActors.get(npc.id);
       if (!actor && charProtos.size > 1) {
         const proto = charProtos.get(npc.model) || charProtos.get("ranger") || charProtos.get("knight");
@@ -483,26 +489,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           actor = new RiggedActorInstance(THREE, SkeletonUtils, proto, clipsByName, 0.78, matPool, false);
           const halo = new THREE.Mesh(
             new THREE.RingGeometry(0.42, 0.56, 20),
-            new THREE.MeshBasicMaterial({
-              color: FACTION_HEX[npc.lang] || 0x60a5fa,
-              side: THREE.DoubleSide,
-              transparent: true,
-              opacity: 0.65,
-            }),
+            new THREE.MeshBasicMaterial({ color: FACTION_HEX[npc.lang] || 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
           );
           halo.rotation.x = -Math.PI / 2;
           halo.position.y = 0.04;
           actor.group.add(halo);
           actor.halo = halo;
-          const tagSprite = new THREE.Sprite(
-            getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview),
-          );
-          tagSprite.position.set(0, 2.35, 0);
-          tagSprite.scale.set(2.35, 0.66, 1);
-          tagSprite.userData = { npcId: npc.id };
-          clickableTargets.push(tagSprite);
-          actor.group.add(tagSprite);
-          actor.tagSprite = tagSprite;
+          actor.tagSprite = null;
 
           const npcProxy = new THREE.Mesh(npcProxyHitGeo, npcProxyHitMat);
           npcProxy.position.y = 1.05;
@@ -520,8 +513,21 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         actor.group.position.set(npc.x, npc.y || 0, npc.z);
         actor.group.rotation.y = npc.yaw;
         actor.play(npc.clip || "Idle_A", 0.18);
-        if (actor.tagSprite) {
-          actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview);
+        if (nearPlayer) {
+          if (!actor.tagSprite) {
+            const tagSprite = new THREE.Sprite(getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview));
+            tagSprite.position.set(0, 2.35, 0);
+            tagSprite.scale.set(2.35, 0.66, 1);
+            tagSprite.userData = { npcId: npc.id };
+            clickableTargets.push(tagSprite);
+            actor.group.add(tagSprite);
+            actor.tagSprite = tagSprite;
+          } else {
+            actor.tagSprite.visible = true;
+            actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview);
+          }
+        } else if (actor.tagSprite) {
+          actor.tagSprite.visible = false;
         }
       }
     }
@@ -669,6 +675,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         sunLight.target.position.set(lx, 0, lz);
         sunLight.target.updateMatrixWorld();
         sunLight.position.set(lx - 13, 24, lz + 14);
+        const probeSig = `${ex},${ey},${ez},${lx},${ly},${lz}`;
+        if (probeSig !== lastProbeShadowSig || !firstFrameRendered) {
+          lastProbeShadowSig = probeSig;
+          renderer.shadowMap.needsUpdate = true;
+        }
         for (const dot of guideTrailDots) dot.visible = false;
       } else {
         if (townPlayerActor) {
@@ -691,6 +702,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         sunLight.target.position.set(sx, 0, sz);
         sunLight.target.updateMatrixWorld();
         sunLight.position.set(sx - 13, 24, sz + 14);
+        if (sx !== lastShadowSnapX || sz !== lastShadowSnapZ || !firstFrameRendered) {
+          lastShadowSnapX = sx;
+          lastShadowSnapZ = sz;
+          renderer.shadowMap.needsUpdate = true;
+        }
 
         const px = townPlayerTargetPos.x;
         const pz = townPlayerTargetPos.z;

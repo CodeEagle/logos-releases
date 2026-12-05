@@ -697,7 +697,8 @@ export class WindSpiritOrbsManager {
     this.glowTex = glowTex;
     this.nodes = new Map();
     this.labelMatCache = new Map();
-    this.maxLabelCache = 48;
+    this.maxLabelCache = 8;
+    this._cleanMode = false;
     this.sharedOrbGeo = new THREE.OctahedronGeometry(0.32, 1);
     this.sharedStripGeo = new THREE.PlaneGeometry(0.16, 0.58);
     this.sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 24);
@@ -816,13 +817,17 @@ export class WindSpiritOrbsManager {
     return mat;
   }
 
-  sync(spirits) {
+  sync(spirits, focusX = 0, focusZ = 9.5) {
     if (!Array.isArray(spirits)) return;
     const { THREE } = this;
+    const fx = Number.isFinite(focusX) ? focusX : 0;
+    const fz = Number.isFinite(focusZ) ? focusZ : 9.5;
     const activeIds = new Set();
     for (const sp of spirits) {
       activeIds.add(sp.id);
       const isCollected = Boolean(sp.collected);
+      const showLabel =
+        !isCollected && !this._cleanMode && Math.hypot((sp.x || 0) - fx, (sp.z || 0) - fz) <= 24.0;
       const stateMats = this._getOrbStateMats(sp.lang, isCollected);
       let entry = this.nodes.get(sp.id);
       if (!entry) {
@@ -843,17 +848,6 @@ export class WindSpiritOrbsManager {
         this.clickableTargets.push(proxyHit);
         root.add(proxyHit);
 
-        let labelSprite = null;
-        const lmat = this._getLabelMaterial(sp.label);
-        if (lmat) {
-          labelSprite = new THREE.Sprite(lmat);
-          labelSprite.position.y = 0.78;
-          labelSprite.scale.set(2.35, 0.54, 1);
-          labelSprite.userData = { spiritId: sp.id };
-          this.clickableTargets.push(labelSprite);
-          root.add(labelSprite);
-        }
-
         const halo = new THREE.Sprite(stateMats.haloMat);
         halo.scale.setScalar(1.38);
         root.add(halo);
@@ -864,24 +858,45 @@ export class WindSpiritOrbsManager {
         this.parentGroup.add(groundRing);
 
         this.parentGroup.add(root);
-        entry = { root, core, strip, halo, labelSprite, groundRing, phase: sp.x * 0.7 + sp.z * 0.5, collected: isCollected };
+        entry = {
+          root,
+          core,
+          strip,
+          halo,
+          labelSprite: null,
+          groundRing,
+          phase: sp.x * 0.7 + sp.z * 0.5,
+          collected: isCollected,
+        };
         this.nodes.set(sp.id, entry);
       }
-      entry.root.visible = true;
+      entry.root.visible = !this._cleanMode;
       entry.collected = isCollected;
       const scale = entry.collected ? 0.45 : 1.0;
       entry.root.scale.setScalar(scale);
       entry.core.material = stateMats.coreMat;
       entry.halo.material = stateMats.haloMat;
       entry.groundRing.material = stateMats.ringMat;
-      if (entry.labelSprite) {
-        if (sp.label) {
-          const lmat = this._getLabelMaterial(sp.label);
-          if (lmat) entry.labelSprite.material = lmat;
+      if (showLabel && sp.label) {
+        const lmat = this._getLabelMaterial(sp.label);
+        if (lmat) {
+          if (!entry.labelSprite) {
+            const labelSprite = new THREE.Sprite(lmat);
+            labelSprite.position.y = 0.78;
+            labelSprite.scale.set(2.35, 0.54, 1);
+            labelSprite.userData = { spiritId: sp.id };
+            this.clickableTargets.push(labelSprite);
+            entry.root.add(labelSprite);
+            entry.labelSprite = labelSprite;
+          } else {
+            entry.labelSprite.material = lmat;
+          }
+          entry.labelSprite.visible = true;
         }
-        entry.labelSprite.visible = !entry.collected;
+      } else if (entry.labelSprite) {
+        entry.labelSprite.visible = false;
       }
-      entry.groundRing.visible = !entry.collected;
+      entry.groundRing.visible = !this._cleanMode && !entry.collected;
     }
 
     for (const [id, entry] of this.nodes.entries()) {
@@ -893,9 +908,13 @@ export class WindSpiritOrbsManager {
   }
 
   setDiagnosticCleanMode(clean) {
+    this._cleanMode = Boolean(clean);
     for (const entry of this.nodes.values()) {
-      entry.root.visible = !clean;
-      entry.groundRing.visible = !clean && !entry.collected;
+      entry.root.visible = !this._cleanMode;
+      entry.groundRing.visible = !this._cleanMode && !entry.collected;
+      if (entry.labelSprite && this._cleanMode) {
+        entry.labelSprite.visible = false;
+      }
     }
   }
 

@@ -123,12 +123,14 @@ export function createScenicMasterpieces({
     const vaultGeo = new THREE.CylinderGeometry(3.65, 3.65, 9.15, 20, 1, true, 0, Math.PI);
     const vault = new THREE.Mesh(vaultGeo, mossyStoneMat);
     vault.rotation.z = Math.PI / 2;
-    vault.scale.set(0.34, 1, 1);
-    vault.position.set(0, -0.52, 0);
+    vault.scale.set(0.24, 1, 1);
+    vault.position.set(0, -0.46, 0);
+    vault.receiveShadow = !isMobile;
     brGroup.add(vault);
 
     const voussoirGeo = new THREE.BoxGeometry(0.42, 0.44, 0.72);
     const voussoirInst = new THREE.InstancedMesh(voussoirGeo, warmLimestoneMat, 26);
+    voussoirInst.receiveShadow = !isMobile;
     let vIdx = 0;
     for (const sideX of [-4.56, 4.56]) {
       for (let i = 0; i < 13; i += 1) {
@@ -154,6 +156,8 @@ export function createScenicMasterpieces({
       10,
     );
     const balusterInst = new THREE.InstancedMesh(balusterGeo, warmLimestoneMat, 28);
+    balusterInst.castShadow = false;
+    balusterInst.receiveShadow = !isMobile;
     const railGeo = new THREE.BoxGeometry(0.32, 0.14, 2.95);
     let bIdx = 0;
     for (const sideX of [-4.58, 4.58]) {
@@ -171,6 +175,7 @@ export function createScenicMasterpieces({
         const rail = new THREE.Mesh(railGeo, warmLimestoneMat);
         rail.position.set(sideX, segY, segZ);
         rail.rotation.x = tiltX;
+        rail.receiveShadow = !isMobile;
         brGroup.add(rail);
       }
     }
@@ -179,11 +184,11 @@ export function createScenicMasterpieces({
 
     // 6 座雕花桥头/桥心石望柱与车制锻铁黄铜暖光灯笼
     const bridgeLampPos = [
-      [-4.62, 4.05, 0.55], [4.62, 4.05, 0.55],
-      [-4.62, 0.0, 1.28], [4.62, 0.0, 1.28],
-      [-4.62, -4.05, 0.55], [4.62, -4.05, 0.55],
+      [-4.62, 4.05, 0.55], [4.62, 4.05, 0.55], [-4.62, 0.0, 1.28],
+      [4.62, 0.0, 1.28], [-4.62, -4.05, 0.55], [4.62, -4.05, 0.55],
     ];
     const pierInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 1.05, 0.56), warmLimestoneMat, bridgeLampPos.length);
+    pierInst.receiveShadow = !isMobile;
     const postGeo = mkLathe(
       [[0, -0.46], [0.11, -0.46], [0.09, -0.34], [0.055, -0.22], [0.042, 0.34], [0.095, 0.42], [0, 0.46]],
       8,
@@ -192,11 +197,7 @@ export function createScenicMasterpieces({
     const cageInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.12, 0.32, 6), brassMetalMat, bridgeLampPos.length);
     const capInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.24, 0.22, 6), brassMetalMat, bridgeLampPos.length);
     const coreInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.10, 8, 8), warmLanternCoreMat, bridgeLampPos.length);
-    const setInstAt = (inst, idx, x, y, z) => {
-      dummy.position.set(x, y, z);
-      dummy.updateMatrix();
-      inst.setMatrixAt(idx, dummy.matrix);
-    };
+    const setInstAt = (inst, idx, x, y, z) => { dummy.position.set(x, y, z); dummy.updateMatrix(); inst.setMatrixAt(idx, dummy.matrix); };
     bridgeLampPos.forEach(([px, pz, py], idx) => {
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -215,13 +216,10 @@ export function createScenicMasterpieces({
 
     // 滨河石砌下水阶梯
     const stairStepInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.65, 0.16, 0.38), warmLimestoneMat, 4);
-    for (let st = 0; st < 4; st += 1) {
-      dummy.position.set(-7.4, 0.04 - st * 0.11, 4.18 - st * 0.34);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      stairStepInst.setMatrixAt(st, dummy.matrix);
-    }
+    stairStepInst.receiveShadow = !isMobile;
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    for (let st = 0; st < 4; st += 1) setInstAt(stairStepInst, st, -7.4, 0.04 - st * 0.11, 4.18 - st * 0.34);
     stairStepInst.instanceMatrix.needsUpdate = true;
     brGroup.add(stairStepInst);
   }
@@ -279,7 +277,8 @@ export function createScenicMasterpieces({
     }
 
     const frondInst = new THREE.InstancedMesh(frondGeo, willowLeafMat, frondTransforms.length);
-    frondInst.castShadow = !isMobile;
+    frondInst.castShadow = false;
+    frondInst.receiveShadow = !isMobile;
     frondTransforms.forEach(([fx, fy, fz, sx, sy, yaw], idx) => {
       dummy.position.set(fx, fy, fz);
       dummy.rotation.set(0, yaw, 0);
@@ -307,8 +306,8 @@ export function createScenicMasterpieces({
       pier.position.set(px, 0, pz);
       pier.rotation.y = pyaw;
       const plankInst = new THREE.InstancedMesh(plankGeo, woodMaterial, 7);
-      plankInst.castShadow = !isMobile;
-      plankInst.receiveShadow = true;
+      plankInst.castShadow = false;
+      plankInst.receiveShadow = !isMobile;
       for (let p = 0; p < 7; p += 1) {
         dummy.position.set(0, 0.22, -1.15 + p * 0.38);
         dummy.rotation.set(0, 0, 0);
@@ -467,6 +466,7 @@ export function createScenicMasterpieces({
       cottage.rotation.y = cyaw;
       const plinth = new THREE.Mesh(plinthGeo, warmLimestoneMat);
       plinth.position.y = 0.325;
+      plinth.receiveShadow = !isMobile;
       const lowerWall = new THREE.Mesh(lowerWallGeo, warmLimestoneMat);
       lowerWall.position.y = 1.32;
       lowerWall.castShadow = !isMobile;
@@ -478,21 +478,28 @@ export function createScenicMasterpieces({
       for (const jx of [-1.45, -0.48, 0.48, 1.45]) {
         const corbel = new THREE.Mesh(cottageBeamGeo, darkTimberMat);
         corbel.position.set(jx, 1.92, 1.66);
+        corbel.receiveShadow = !isMobile;
         cottage.add(corbel);
       }
       const doorFrame = new THREE.Mesh(doorFrameGeo, darkTimberMat);
       doorFrame.position.set(-0.88, 1.15, 1.62);
+      doorFrame.receiveShadow = !isMobile;
       const stepStone = new THREE.Mesh(stepStoneGeo, mossyStoneMat);
       stepStone.position.set(-0.88, 0.12, 1.82);
+      stepStone.receiveShadow = !isMobile;
       const pitchedRoof = new THREE.Mesh(cottageGableGeo, roofMat);
       pitchedRoof.position.y = 3.52;
       pitchedRoof.castShadow = !isMobile;
+      pitchedRoof.receiveShadow = !isMobile;
       const ridgeBeam = new THREE.Mesh(ridgeBeamGeo, darkTimberMat);
       ridgeBeam.position.y = 5.36;
+      ridgeBeam.receiveShadow = !isMobile;
       const chimney = new THREE.Mesh(chimneyGeo, warmLimestoneMat);
       chimney.position.set(1.02, 4.35, -0.72);
+      chimney.receiveShadow = !isMobile;
       const chimneyCap = new THREE.Mesh(chimneyCapGeo, darkSlateMat);
       chimneyCap.position.set(1.02, 5.45, -0.72);
+      chimneyCap.receiveShadow = !isMobile;
       cottage.add(plinth, lowerWall, upperJetty, doorFrame, stepStone, pitchedRoof, ridgeBeam, chimney, chimneyCap);
       root.add(cottage);
     }
@@ -589,23 +596,29 @@ export function createScenicMasterpieces({
       pav.rotation.y = pyaw;
       const deck = new THREE.Mesh(pavDeckGeo, warmLimestoneMat);
       deck.position.y = 0.11;
+      deck.receiveShadow = !isMobile;
       pav.add(deck);
       for (const [cx, cz] of [[-1.55, -1.0], [1.55, -1.0], [-1.55, 1.0], [1.55, 1.0]]) {
         const plinth = new THREE.Mesh(pavPlinthGeo, mossyStoneMat);
         plinth.position.set(cx, 0.26, cz);
+        plinth.receiveShadow = !isMobile;
         const col = new THREE.Mesh(pavColGeo, darkTimberMat);
         col.position.set(cx, 1.48, cz);
         col.castShadow = !isMobile;
+        col.receiveShadow = !isMobile;
         const brace = new THREE.Mesh(pavBraceGeo, darkTimberMat);
         brace.position.set(cx * 0.78, 2.28, cz);
         brace.rotation.z = cx > 0 ? 0.68 : -0.68;
+        brace.receiveShadow = !isMobile;
         pav.add(plinth, col, brace);
       }
       const roof = new THREE.Mesh(pavGableGeo, roofMat);
       roof.position.y = 2.68;
       roof.castShadow = !isMobile;
+      roof.receiveShadow = !isMobile;
       const ridge = new THREE.Mesh(pavRidgeGeo, darkTimberMat);
       ridge.position.y = 4.04;
+      ridge.receiveShadow = !isMobile;
       const banner = new THREE.Mesh(pavBannerGeo, bannerMat);
       banner.position.set(0, 1.88, 1.04);
       banner.userData = { keepUnmerged: true };
@@ -631,15 +644,16 @@ export function createScenicMasterpieces({
     const keepNaveRoofGeo = createPitchedRoofGeo(THREE, 7.65, 2.45, 5.85);
     const mainHall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 6.8, 5.4), warmLimestoneMat);
     mainHall.position.y = 3.4;
-    mainHall.castShadow = !isMobile;
+    mainHall.castShadow = mainHall.receiveShadow = !isMobile;
     const mainNaveRoof = new THREE.Mesh(keepNaveRoofGeo, darkSlateMat);
     mainNaveRoof.position.y = 6.75;
-    mainNaveRoof.castShadow = !isMobile;
+    mainNaveRoof.castShadow = mainNaveRoof.receiveShadow = !isMobile;
     const upperKeep = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.2, 3.8), warmLimestoneMat);
     upperKeep.position.y = 8.9;
-    upperKeep.castShadow = !isMobile;
+    upperKeep.castShadow = upperKeep.receiveShadow = !isMobile;
     const centralSpire = new THREE.Mesh(new THREE.ConeGeometry(2.55, 5.6, 8), darkSlateMat);
     centralSpire.position.y = 14.2;
+    centralSpire.castShadow = centralSpire.receiveShadow = !isMobile;
     const spireFinial = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.18, 1.45, 6), brassMetalMat);
     spireFinial.position.y = 17.5;
     keep.add(mainHall, mainNaveRoof, upperKeep, centralSpire, spireFinial);
@@ -650,10 +664,10 @@ export function createScenicMasterpieces({
     for (const wx of [-5.2, 5.2]) {
       const wing = new THREE.Mesh(wingGeo, warmLimestoneMat);
       wing.position.set(wx, 2.3, -0.35);
-      wing.castShadow = !isMobile;
+      wing.castShadow = wing.receiveShadow = !isMobile;
       const wRoof = new THREE.Mesh(wingRoofGeo, darkSlateMat);
       wRoof.position.set(wx, 4.6, -0.35);
-      wRoof.castShadow = !isMobile;
+      wRoof.castShadow = wRoof.receiveShadow = !isMobile;
       keep.add(wing, wRoof);
     }
 
@@ -722,10 +736,13 @@ export function createScenicMasterpieces({
     for (const sx of [-3.4, 3.4]) {
       const turret = new THREE.Mesh(turretGeo, warmLimestoneMat);
       turret.position.set(sx, 4.4, 0.8);
+      turret.castShadow = turret.receiveShadow = !isMobile;
       const corbel = new THREE.Mesh(corbelGeo, mossyStoneMat);
       corbel.position.set(sx, 8.65, 0.8);
+      corbel.receiveShadow = !isMobile;
       const spire = new THREE.Mesh(spireGeo, darkSlateMat);
       spire.position.set(sx, 10.5, 0.8);
+      spire.castShadow = spire.receiveShadow = !isMobile;
       const tFinial = new THREE.Mesh(tFinialGeo, brassMetalMat);
       tFinial.position.set(sx, 12.35, 0.8);
       keep.add(turret, corbel, spire, tFinial);
@@ -740,25 +757,21 @@ export function createScenicMasterpieces({
     // 围绕 hearth_camp (28.2, -39.6) 的三张劈木原木长凳与柴薪堆
     const benchSeatGeo = new THREE.BoxGeometry(1.75, 0.14, 0.44);
     const benchLegGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.38, 7);
-    for (const [bx, bz, byaw] of [
-      [26.35, -38.35, 0.62],
-      [28.2, -37.45, 0.0],
-      [30.05, -38.35, -0.62],
-    ]) {
+    for (const [bx, bz, byaw] of [[26.35, -38.35, 0.62], [28.2, -37.45, 0.0], [30.05, -38.35, -0.62]]) {
       const bench = new THREE.Group();
       bench.position.set(bx, 0, bz);
       bench.rotation.y = byaw;
       const seat = new THREE.Mesh(benchSeatGeo, woodMaterial);
       seat.position.y = 0.42;
-      seat.castShadow = !isMobile;
+      seat.castShadow = seat.receiveShadow = !isMobile;
       const legL = new THREE.Mesh(benchLegGeo, darkTimberMat);
       legL.position.set(-0.62, 0.19, 0);
+      legL.receiveShadow = !isMobile;
       const legR = legL.clone();
       legR.position.x = 0.62;
       bench.add(seat, legL, legR);
       root.add(bench);
     }
-
     if (!isMobile) {
       campFireLight = new THREE.PointLight(0xff9838, 3.8, 16, 1.5);
       campFireLight.position.set(28.2, 1.25, -39.6);
@@ -767,16 +780,9 @@ export function createScenicMasterpieces({
 
     // 两顶内透暖琥珀灯火的 A 字帆布探险帐篷 (24.6, -39.1) & (27.1, -43.5)
     const tentHaloMat = new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xffc46b,
-      transparent: true,
-      opacity: 0.78,
-      blending: THREE.AdditiveBlending,
+      map: glowTex, color: 0xffc46b, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending,
     });
-    for (const [tx, tz, tyaw, sc] of [
-      [24.6, -39.1, 0.52, 1.12],
-      [27.1, -43.5, 0.12, 1.02],
-    ]) {
+    for (const [tx, tz, tyaw, sc] of [[24.6, -39.1, 0.52, 1.12], [27.1, -43.5, 0.12, 1.02]]) {
       const tent = new THREE.Group();
       tent.position.set(tx, 0, tz);
       tent.rotation.y = tyaw;
@@ -784,10 +790,11 @@ export function createScenicMasterpieces({
       prism.position.y = 1.12 * sc;
       prism.rotation.y = Math.PI / 4;
       prism.scale.set(1.05, 1, 1.48);
-      prism.castShadow = !isMobile;
+      prism.castShadow = prism.receiveShadow = !isMobile;
       const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.75 * sc, 6), darkTimberMat);
       ridge.rotation.x = Math.PI / 2;
       ridge.position.y = 2.02 * sc;
+      ridge.receiveShadow = !isMobile;
       const warmDoor = new THREE.Mesh(new THREE.ConeGeometry(0.72 * sc, 1.38 * sc, 3), tentWarmCoreMat);
       warmDoor.position.set(0, 0.68 * sc, 1.18 * sc);
       const lanternHalo = new THREE.Sprite(tentHaloMat);
@@ -802,12 +809,11 @@ export function createScenicMasterpieces({
     dais.position.set(32.2, 0, -40.8);
     const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.75, 0.28, 20), mossyStoneMat);
     tier1.position.y = 0.14;
-    tier1.receiveShadow = !isMobile;
     const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.92, 0.30, 20), warmLimestoneMat);
     tier2.position.y = 0.42;
-    tier2.receiveShadow = !isMobile;
     const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 0.92, 12), warmLimestoneMat);
     pillar.position.y = 1.02;
+    tier1.receiveShadow = tier2.receiveShadow = pillar.receiveShadow = !isMobile;
 
     campArmillaryOuter = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.055, 10, 28), brassMetalMat);
     campArmillaryOuter.position.y = 2.02;
@@ -832,10 +838,8 @@ export function createScenicMasterpieces({
 
     const runeRingGeo = new THREE.TorusGeometry(0.18, 0.026, 6, 16);
     for (const [mx, mz, mh, myaw, isCyan] of [
-      [-1.65, -1.55, 2.95, 0.28, true],
-      [0.35, -2.25, 3.55, -0.15, false],
-      [1.95, -0.85, 3.25, -0.48, true],
-      [1.45, 1.45, 2.65, -0.85, true],
+      [-1.65, -1.55, 2.95, 0.28, true], [0.35, -2.25, 3.55, -0.15, false],
+      [1.95, -0.85, 3.25, -0.48, true], [1.45, 1.45, 2.65, -0.85, true],
     ]) {
       const menhir = new THREE.Group();
       menhir.position.set(mx, 0.14, mz);
@@ -843,10 +847,11 @@ export function createScenicMasterpieces({
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.52, mh, 6), mossyStoneMat);
       body.position.y = mh * 0.5;
       body.scale.set(1.18, 1, 0.76);
-      body.castShadow = !isMobile;
+      body.castShadow = body.receiveShadow = !isMobile;
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.55, 6), mossyStoneMat);
       cap.position.y = mh + 0.26;
       cap.scale.set(1.18, 1, 0.76);
+      cap.receiveShadow = !isMobile;
       menhir.add(body, cap);
 
       const rMat = isCyan ? runeCyanMat : runeGoldMat;
@@ -870,12 +875,7 @@ export function createScenicMasterpieces({
     root.add(dais);
 
     // 观星台背景高耸雪松剪影群（InstancedMesh 合批）
-    const pineSpecs = [
-      [22.2, -41.8, 1.35],
-      [23.8, -45.6, 1.52],
-      [35.8, -44.6, 1.44],
-      [36.6, -39.8, 1.28],
-    ];
+    const pineSpecs = [[22.2, -41.8, 1.35], [23.8, -45.6, 1.52], [35.8, -44.6, 1.44], [36.6, -39.8, 1.28]];
     const pTrunkInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 2.2, 7), darkTimberMat, pineSpecs.length);
     const pConeInst = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 8), pineLeafMat, pineSpecs.length * 3);
     pConeInst.castShadow = !isMobile;

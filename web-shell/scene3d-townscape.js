@@ -804,6 +804,11 @@ export function createTownscapeInfrastructure({
   buildRealisticUrbanQuarter({
     THREE, root, dummy, stoneMaterial, tudorUpperMat, slateRoofMat, terraRoofMat, awningStripeMat, woodMaterial, isMobile,
   });
+  root.traverse((n) => {
+    if (n.isMesh && !n.userData?.dynamicNode && !n.userData?.keepUnmerged && !n.material?.transparent && !n.material?.vertexColors && n.layers?.mask === 1) {
+      n.receiveShadow = !isMobile;
+    }
+  });
   mergeStaticSubtreeByMaterial(THREE, root);
   buildSculptedGlbTownscape();
 

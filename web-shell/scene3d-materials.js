@@ -544,7 +544,7 @@ function roundRectFill(ctx, x, y, w, h, r) {
 }
 
 const npcBillboardCache = new Map();
-const MAX_NPC_BILLBOARD_CACHE = 64;
+const MAX_NPC_BILLBOARD_CACHE = 8;
 const LANG_TAG_STYLE = {
   en: { badge: "EN", bg: "#854d0e" },
   yue: { badge: "粤", bg: "#9a3412" },
