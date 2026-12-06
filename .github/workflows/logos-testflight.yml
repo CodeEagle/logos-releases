@@ -193,7 +193,7 @@ jobs:
 
           src_png, iconset_dir = sys.argv[1], sys.argv[2]
           contents_path = os.path.join(iconset_dir, "Contents.json")
-          contents = json.load(open(contents_path, "utf-8"))
+          contents = json.load(open(contents_path, "r", encoding="utf-8"))
 
           try:
               from PIL import Image
@@ -253,10 +253,8 @@ jobs:
           const pbxPath = "flutter/ios/Runner.xcodeproj/project.pbxproj";
           let pbx = readFileSync(pbxPath, "utf8");
           pbx = pbx
-            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logosHost\.RunnerTests;/g, "__LOGOS_TESTS_BID__")
-            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logos_host\.RunnerTests;/g, "__LOGOS_TESTS_BID__")
-            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logosHost;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`)
-            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logos_host;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`)
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]*\.RunnerTests;/gi, "__LOGOS_TESTS_BID__")
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`)
             .replace(/__LOGOS_TESTS_BID__/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId}.RunnerTests;`)
             .replace(/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/g, "IPHONEOS_DEPLOYMENT_TARGET = 13.0;");
 
