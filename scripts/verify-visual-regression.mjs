@@ -343,9 +343,10 @@ try {
   const sampleHudCanvasMetrics = () => {
     const p = document.getElementById("pocket");
     const stick = document.getElementById("virtual-stick-root");
+    const padEl = document.getElementById("vstick-pad");
     const actions = document.getElementById("vstick-actions");
     const ctx2d = p?.getContext?.("2d");
-    const stickRect = stick?.getBoundingClientRect?.()?.toJSON?.() || null;
+    const stickRect = (padEl || stick)?.getBoundingClientRect?.()?.toJSON?.() || null;
     const actionsRect = actions?.getBoundingClientRect?.()?.toJSON?.() || null;
     if (!p || !ctx2d || p.width <= 0 || p.height <= 0) {
       return {

@@ -451,7 +451,11 @@
       }
 
       const isStickOrOverlayTarget = (target) =>
-        Boolean(target && typeof target.closest === "function" && target.closest("#virtual-stick-root, #vstick-actions, #satchel-root, #boot-overlay"));
+        Boolean(
+          target &&
+            typeof target.closest === "function" &&
+            (target.closest("#virtual-stick-root, #boot-overlay") || target.closest("#vstick-actions, #satchel-root")),
+        );
 
       const viewportPointers = new Map();
       let orbitPointerId = null;

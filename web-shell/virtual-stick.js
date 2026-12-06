@@ -14,9 +14,11 @@ export function createVirtualStickController(stageWrap) {
       #virtual-stick-root {
         position: absolute;
         left: 16px;
+        right: 16px;
         bottom: calc(64px + env(safe-area-inset-bottom, 0px));
         z-index: 12;
         display: flex;
+        justify-content: space-between;
         align-items: flex-end;
         opacity: 0;
         pointer-events: none;
@@ -26,9 +28,14 @@ export function createVirtualStickController(stageWrap) {
         -webkit-user-select: none;
         -webkit-touch-callout: none;
       }
-      #virtual-stick-root.visible,
-      #vstick-actions.visible {
+      #virtual-stick-root.visible {
         opacity: 1;
+        pointer-events: none;
+      }
+      #virtual-stick-root.visible #vstick-pad,
+      #virtual-stick-root.visible #vstick-actions,
+      #virtual-stick-root.visible #vstick-sprint,
+      #virtual-stick-root.visible #vstick-jump {
         pointer-events: auto;
       }
       #vstick-pad {
@@ -85,17 +92,11 @@ export function createVirtualStickController(stageWrap) {
         transition: none;
       }
       #vstick-actions {
-        position: absolute;
-        right: 16px;
-        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-        z-index: 12;
         display: flex;
         flex-direction: row;
         align-items: flex-end;
         gap: 10px;
-        opacity: 0;
         pointer-events: none;
-        transition: opacity 0.18s ease;
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
@@ -140,11 +141,10 @@ export function createVirtualStickController(stageWrap) {
       @media (max-width: 640px) {
         #virtual-stick-root {
           left: 14px;
+          right: 14px;
           bottom: calc(64px + env(safe-area-inset-bottom, 0px));
         }
         #vstick-actions {
-          right: 14px;
-          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
           gap: 8px;
         }
         #vstick-pad {
@@ -172,20 +172,17 @@ export function createVirtualStickController(stageWrap) {
     <div id="vstick-pad" aria-label="漫游摇杆">
       <div id="vstick-knob"></div>
     </div>
-  `;
-  const actions = document.createElement("div");
-  actions.id = "vstick-actions";
-  actions.innerHTML = `
-    <button id="vstick-sprint" type="button" title="按住或切换疾行">疾</button>
-    <button id="vstick-jump" type="button" title="腾空跳跃 (Space)">跃</button>
+    <div id="vstick-actions">
+      <button id="vstick-sprint" type="button" title="按住或切换疾行">疾</button>
+      <button id="vstick-jump" type="button" title="腾空跳跃 (Space)">跃</button>
+    </div>
   `;
   stageWrap.appendChild(root);
-  stageWrap.appendChild(actions);
 
   const pad = root.querySelector("#vstick-pad");
   const knob = root.querySelector("#vstick-knob");
-  const sprintBtn = actions.querySelector("#vstick-sprint");
-  const jumpBtn = actions.querySelector("#vstick-jump");
+  const sprintBtn = root.querySelector("#vstick-sprint");
+  const jumpBtn = root.querySelector("#vstick-jump");
 
   let activePointerId = null;
   let activeTouchId = null;
@@ -344,9 +341,7 @@ export function createVirtualStickController(stageWrap) {
 
   return {
     setVisible(show) {
-      const vis = Boolean(show);
-      root.classList.toggle("visible", vis);
-      actions.classList.toggle("visible", vis);
+      root.classList.toggle("visible", Boolean(show));
       if (!show && (activePointerId !== null || activeTouchId !== null)) {
         resetStick();
       }
