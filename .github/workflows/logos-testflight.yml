@@ -1,0 +1,394 @@
+name: Logos iOS TestFlight Release (Flutter)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "logos-releases Release Tag (留空默认取最新 Release)"
+        required: false
+        default: ""
+      source_sha:
+        description: "CodeEagle/Logos commit SHA (留空默认读取 source-target.json)"
+        required: false
+        default: ""
+      marketing_version:
+        description: "对外版本号 (MARKETING_VERSION)"
+        required: false
+        default: "1.0.0"
+      bundle_id:
+        description: "iOS Bundle Identifier"
+        required: false
+        default: "Fun.SelfStudio.Logos"
+      development_team:
+        description: "Apple Developer Team ID"
+        required: false
+        default: "L5W9FHSX92"
+      dry_run_archive_only:
+        description: "仅验证签名 Archive 与 IPA 导出（不调用 altool 上传 TestFlight）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logos-ios-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-ios-testflight:
+    name: Build & Upload Flutter iOS TestFlight (Fun.SelfStudio.Logos)
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
+      HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
+      HAS_ASC_KEY: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_PRIVATE_KEY_BASE64 != '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout CI runner repository
+        uses: actions/checkout@v4
+        with:
+          path: ci-repo
+
+      - name: Select latest non-beta Xcode
+        run: |
+          BEST_XCODE="$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | grep -v -i beta | sort -V | tail -n 1 || true)"
+          if [[ -n "$BEST_XCODE" && -d "$BEST_XCODE" ]]; then
+            sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Setup Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve target SHA, release tag & build number
+        id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          INPUT_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          target_sha="$INPUT_SHA"
+          if [[ -z "$target_sha" ]]; then
+            target_sha="$(python3 -c 'import json; d=json.load(open("ci-repo/source-target.json")); print(d.get("source_sha",""))')"
+          fi
+          if [[ ! "$target_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid 40-char source_sha: $target_sha"
+            exit 1
+          fi
+          rel_tag="$INPUT_TAG"
+          if [[ -z "$rel_tag" ]]; then
+            rel_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          if [[ -z "$rel_tag" ]]; then
+            echo "::error::Could not resolve release_tag"
+            exit 1
+          fi
+          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$rel_tag" >> "$GITHUB_OUTPUT"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout CodeEagle/Logos via SSH Key
+        if: env.HAS_SSH_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ steps.resolve.outputs.target_sha }}
+          path: logos-source
+          ssh-key: ${{ secrets.LOGOS_SOURCE_KEY }}
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 0
+
+      - name: Checkout CodeEagle/Logos via Read-Only Token
+        if: env.HAS_SSH_KEY != 'true' && env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ steps.resolve.outputs.target_sha }}
+          path: logos-source
+          token: ${{ secrets.LOGOS_SOURCE_TOKEN }}
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 0
+
+      - name: Download pocket-guest bundle from release
+        env:
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guest-zip" "$RUNNER_TEMP/pocket-guest"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'logos-pocket-guest-*.zip' --dir "$RUNNER_TEMP/guest-zip"
+          ZIP_FILE="$(find "$RUNNER_TEMP/guest-zip" -maxdepth 1 -name 'logos-pocket-guest-*.zip' | head -n 1)"
+          if [[ -z "$ZIP_FILE" || ! -f "$ZIP_FILE" ]]; then
+            echo "::error::Missing logos-pocket-guest-*.zip in release ${RELEASE_TAG}"
+            exit 1
+          fi
+          unzip -o "$ZIP_FILE" -d "$RUNNER_TEMP/pocket-guest"
+          for req in app.qjbc app.pak app.bytecode.json guest-manifest.json; do
+            if [[ ! -f "$RUNNER_TEMP/pocket-guest/$req" ]]; then
+              echo "::error::Missing ${req} inside ${ZIP_FILE}"
+              exit 1
+            fi
+          done
+          ls -lh "$RUNNER_TEMP/pocket-guest"
+
+      - name: Assemble Flutter iOS shell, opaque AppIcons & Xcode configuration
+        working-directory: logos-source
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id || 'Fun.SelfStudio.Logos' }}
+          TEAM_ID: ${{ inputs.development_team || 'L5W9FHSX92' }}
+          MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
+          BUILD_NUMBER: ${{ steps.resolve.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/flutter-ios-backup"
+          cp flutter/pubspec.yaml flutter/analysis_options.yaml "$RUNNER_TEMP/flutter-ios-backup/"
+          cp -R flutter/lib "$RUNNER_TEMP/flutter-ios-backup/lib"
+
+          (cd flutter && flutter create --platforms=ios --org Fun.SelfStudio --project-name logos_host .)
+
+          cp "$RUNNER_TEMP/flutter-ios-backup/pubspec.yaml" "$RUNNER_TEMP/flutter-ios-backup/analysis_options.yaml" flutter/
+          rm -rf flutter/lib flutter/test
+          cp -R "$RUNNER_TEMP/flutter-ios-backup/lib" flutter/lib
+
+          mkdir -p flutter/assets/models3d
+          cp "$RUNNER_TEMP/pocket-guest/"* flutter/assets/
+          cp -R models3d/world models3d/chars flutter/assets/models3d/
+
+          # Patch Runner Info.plist metadata & required usage descriptions
+          PLIST="flutter/ios/Runner/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 言灵大陆" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 言灵大陆" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName 言灵大陆" "$PLIST" 2>/dev/null || \
+            /usr/libexec/PlistBuddy -c "Add :CFBundleName string 言灵大陆" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :ITSAppUsesNonExemptEncryption" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSMicrophoneUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 用于言灵大陆语音口语演武与跟读识别" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSSpeechRecognitionUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string 用于言灵大陆四语口语发音评分与听音试剑" "$PLIST"
+
+          # Generate opaque RGB PNG AppIcons composited on #14100C for every entry in Contents.json
+          python3 - "../ci-repo/web-shell/icon-512.png" "flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import tempfile
+
+          src_png, iconset_dir = sys.argv[1], sys.argv[2]
+          contents_path = os.path.join(iconset_dir, "Contents.json")
+          contents = json.load(open(contents_path, "utf-8"))
+
+          try:
+              from PIL import Image
+              base_rgba = Image.open(src_png).convert("RGBA")
+              use_pil = True
+          except Exception:
+              use_pil = False
+
+          for item in contents.get("images", []):
+              fn = item.get("filename")
+              size_str = str(item.get("size", ""))
+              scale_str = str(item.get("scale", "1x"))
+              if not fn or "x" not in size_str:
+                  continue
+              w_pt = float(size_str.split("x")[0])
+              scale = int(scale_str.rstrip("x") or "1")
+              px = max(1, int(round(w_pt * scale)))
+              out_path = os.path.join(iconset_dir, fn)
+              if use_pil:
+                  bg = Image.new("RGB", (px, px), (0x14, 0x10, 0x0C))
+                  fg = base_rgba.resize((px, px), Image.Resampling.LANCZOS)
+                  bg.paste(fg, (0, 0), fg)
+                  bg.save(out_path, format="PNG")
+              else:
+                  # CoreGraphics / Swift fallback guarantees opaque RGB PNG with #14100C matte
+                  swift_code = f'''
+          import Foundation
+          import CoreGraphics
+          import ImageIO
+          import UniformTypeIdentifiers
+          let srcUrl = URL(fileURLWithPath: "{os.path.abspath(src_png)}")
+          let dstUrl = URL(fileURLWithPath: "{os.path.abspath(out_path)}")
+          guard let src = CGImageSourceCreateWithURL(srcUrl as CFURL, nil),
+                let cgSrc = CGImageSourceCreateImageAtIndex(src, 0, nil) else {{ exit(1) }}
+          let cs = CGColorSpaceCreateDeviceRGB()
+          let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)
+          guard let ctx = CGContext(data: nil, width: {px}, height: {px}, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: bitmapInfo.rawValue) else {{ exit(1) }}
+          ctx.setFillColor(red: 20.0/255.0, green: 16.0/255.0, blue: 12.0/255.0, alpha: 1.0)
+          ctx.fill(CGRect(x: 0, y: 0, width: {px}, height: {px}))
+          ctx.interpolationQuality = .high
+          ctx.draw(cgSrc, in: CGRect(x: 0, y: 0, width: {px}, height: {px}))
+          guard let outImg = ctx.makeImage(),
+                let dest = CGImageDestinationCreateWithURL(dstUrl as CFURL, UTType.png.identifier as CFString, 1, nil) else {{ exit(1) }}
+          CGImageDestinationAddImage(dest, outImg, nil)
+          if !CGImageDestinationFinalize(dest) {{ exit(1) }}
+          '''
+                  subprocess.check_call(["swift", "-e", swift_code])
+          print("Generated opaque RGB AppIcons:", len(contents.get("images", [])))
+          PY
+
+          # Patch Runner.xcodeproj & Podfile cleanly without altering CocoaPods targets on CLI
+          node --input-type=module - <<'EOF'
+          import { existsSync, readFileSync, writeFileSync } from "node:fs";
+
+          const bundleId = process.env.BUNDLE_ID;
+          const teamId = process.env.TEAM_ID;
+          const pbxPath = "flutter/ios/Runner.xcodeproj/project.pbxproj";
+          let pbx = readFileSync(pbxPath, "utf8");
+          pbx = pbx
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logosHost\.RunnerTests;/g, "__LOGOS_TESTS_BID__")
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logos_host\.RunnerTests;/g, "__LOGOS_TESTS_BID__")
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logosHost;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`)
+            .replace(/PRODUCT_BUNDLE_IDENTIFIER = Fun\.SelfStudio\.logos_host;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`)
+            .replace(/__LOGOS_TESTS_BID__/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId}.RunnerTests;`)
+            .replace(/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/g, "IPHONEOS_DEPLOYMENT_TARGET = 13.0;");
+
+          pbx = pbx.replace(
+            /(PRODUCT_BUNDLE_IDENTIFIER = [^;]+;\n)/g,
+            `$1\t\t\t\tDEVELOPMENT_TEAM = ${teamId};\n\t\t\t\tCODE_SIGN_STYLE = Automatic;\n`,
+          );
+          writeFileSync(pbxPath, pbx);
+
+          const podfilePath = "flutter/ios/Podfile";
+          if (existsSync(podfilePath)) {
+            let pod = readFileSync(podfilePath, "utf8").replace(
+              /^#?\s*platform\s*:ios,\s*'[^']+'/m,
+              "platform :ios, '13.0'",
+            );
+            pod = pod.replace(
+              /flutter_additional_ios_build_settings\(target\)/g,
+              "flutter_additional_ios_build_settings(target)\n    target.build_configurations.each { |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '13.0' }",
+            );
+            writeFileSync(podfilePath, pod);
+          }
+          EOF
+
+          (cd flutter && flutter pub get && flutter analyze --no-fatal-infos && \
+            flutter build ios --release --no-codesign --no-tree-shake-icons \
+              --build-name="$MARKETING_VERSION" --build-number="$BUILD_NUMBER")
+
+      - name: Signed Archive, Export IPA & Upload to TestFlight
+        id: tf_run
+        working-directory: logos-source
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+          BUNDLE_ID: ${{ inputs.bundle_id || 'Fun.SelfStudio.Logos' }}
+          TEAM_ID: ${{ inputs.development_team || 'L5W9FHSX92' }}
+          MARKETING_VERSION: ${{ inputs.marketing_version || '1.0.0' }}
+          BUILD_NUMBER: ${{ steps.resolve.outputs.build_number }}
+          DRY_RUN: ${{ inputs.dry_run_archive_only }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAS_ASC_KEY" != "true" ]]; then
+            echo "::error::Missing ASC_KEY_ID / ASC_ISSUER_ID / ASC_PRIVATE_KEY_BASE64 secrets"
+            exit 1
+          fi
+
+          KEY_DIR="$RUNNER_TEMP/asc"
+          OUT_ROOT="$RUNNER_TEMP/logos-ios-export"
+          ARCHIVE_PATH="$RUNNER_TEMP/Logos-iOS.xcarchive"
+          EXPORT_PLIST="$KEY_DIR/ExportOptions-ios.plist"
+          mkdir -p "$KEY_DIR" "$OUT_ROOT"
+
+          P8_PATH="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$P8_PATH"
+          chmod 600 "$P8_PATH"
+
+          xcodebuild -workspace flutter/ios/Runner.xcworkspace -scheme Runner -configuration Release \
+            -sdk iphoneos -destination "generic/platform=iOS" \
+            -archivePath "$ARCHIVE_PATH" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" MARKETING_VERSION="$MARKETING_VERSION" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$P8_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            archive
+
+          cat > "$EXPORT_PLIST" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>destination</key><string>export</string>
+            <key>method</key><string>app-store-connect</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportOptionsPlist "$EXPORT_PLIST" \
+            -exportPath "$OUT_ROOT" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$P8_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+          IPA_FILE="$(find "$OUT_ROOT" -maxdepth 1 -name '*.ipa' | head -n 1)"
+          if [[ -z "$IPA_FILE" || ! -s "$IPA_FILE" ]]; then
+            echo "::error::Failed to export signed iOS IPA"
+            exit 1
+          fi
+          echo "Exported IPA: $IPA_FILE ($(du -h "$IPA_FILE" | awk '{print $1}'))"
+
+          # Validate IPA structure & embedded bytecode + CFBundleIdentifier
+          mkdir -p "$RUNNER_TEMP/ipa-verify"
+          unzip -q "$IPA_FILE" "Payload/*.app/Info.plist" -d "$RUNNER_TEMP/ipa-verify"
+          APP_DIR="$(find "$RUNNER_TEMP/ipa-verify/Payload" -maxdepth 1 -name '*.app' | head -n 1)"
+          ACTUAL_BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_DIR/Info.plist")"
+          echo "Verified CFBundleIdentifier=$ACTUAL_BID"
+          if [[ "$ACTUAL_BID" != "$BUNDLE_ID" ]]; then
+            echo "::error::Expected CFBundleIdentifier=$BUNDLE_ID, got $ACTUAL_BID"
+            exit 1
+          fi
+          unzip -l "$IPA_FILE" | grep -q "Payload/.*\.app/Frameworks/App\.framework/flutter_assets/assets/app\.qjbc"
+
+          if [[ "$DRY_RUN" != "true" ]]; then
+            export API_PRIVATE_KEYS_DIR="$KEY_DIR"
+            xcrun altool --upload-app --type ios --file "$IPA_FILE" \
+              --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+            echo "🎉 Uploaded iOS Logos (${MARKETING_VERSION} b${BUILD_NUMBER}) to TestFlight!"
+          else
+            echo "✅ Dry-run complete: signed .ipa validated without uploading to TestFlight."
+          fi
+
+      - name: Upload iOS TestFlight IPA artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logos-ios-testflight-ipa
+          path: ${{ runner.temp }}/logos-ios-export/*.ipa
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Wipe private checkout, signing key & build artifacts
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          rm -rf -- logos-source "$RUNNER_TEMP/asc" "$RUNNER_TEMP/Logos-iOS.xcarchive" \
+            "$RUNNER_TEMP/logos-ios-export" "$RUNNER_TEMP/ipa-verify" "$RUNNER_TEMP/flutter-ios-backup" \
+            "$RUNNER_TEMP/pocket-guest" "$RUNNER_TEMP/guest-zip"
