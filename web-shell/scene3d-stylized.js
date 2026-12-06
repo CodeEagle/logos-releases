@@ -181,7 +181,7 @@ export class StylizedMaterialPool {
       polygonOffsetUnits: polyOffset !== 0 ? polyOffset * 2 : (srcMat.polygonOffsetUnits || 0),
     });
     if (pbr.normalMap) {
-      pbr.normalScale.set(0.65, 0.65);
+      pbr.normalScale.set(0.76, 0.76);
     }
 
     const foliageSss = phys.foliageSss;
@@ -340,7 +340,7 @@ export class StylizedMaterialPool {
 
             // 墙根接触 AO 与运河岸线毛细湿润渐变，增强微缩沙盘接地感
             float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(frontWorldN.y));
-            float baseContactAo = mix(0.72, 1.03, smoothstep(0.0, 2.0, vLogosWorldPos.y));
+            float baseContactAo = mix(0.66, 1.03, smoothstep(0.0, 2.2, vLogosWorldPos.y));
             outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.88);
             outgoingLight *= mix(1.0, 0.66, clamp(canalWetSkirt, 0.0, 1.0));
 

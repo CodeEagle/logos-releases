@@ -56,17 +56,20 @@
         display: flex; flex-direction: row; align-items: center; gap: 8px;
       }
       #satchel-toggle {
-        appearance: none; width: 36px; height: 36px; border: 2px solid #d4a84c;
-        background: linear-gradient(180deg, #4b2f1c 0%, #24150c 100%); color: #fef08a;
-        font-size: 15px; font-weight: 700; padding: 0;
-        clip-path: polygon(28% 0%, 72% 0%, 100% 28%, 100% 72%, 72% 100%, 28% 100%, 0% 72%, 0% 28%);
-        cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+        appearance: none; width: 38px; height: 38px; border: 1.2px solid rgba(212, 175, 106, 0.72);
+        border-radius: 50%;
+        background: rgba(20, 16, 13, 0.84);
+        backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        color: #fef08a; font-size: 15px; font-weight: 700; padding: 0;
+        cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
       }
-      #satchel-toggle:hover { background: linear-gradient(180deg, #684126 0%, #331e11 100%); }
+      #satchel-toggle:hover { background: rgba(38, 28, 20, 0.94); border-color: #fef08a; }
       #satchel-drawer {
         display: none; flex-direction: column; gap: 8px; min-width: 236px; padding: 13px;
-        background: linear-gradient(180deg, #331f12 0%, #1b1009 100%); border: 2px solid #d4a84c; border-radius: 4px;
-        box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.35), 0 18px 44px rgba(0, 0, 0, 0.72);
+        background: rgba(18, 14, 11, 0.90);
+        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(200, 164, 93, 0.55); border-radius: 16px;
+        box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.2), 0 18px 44px rgba(0, 0, 0, 0.72);
       }
       #satchel-drawer.open { display: flex; }
       .satchel-header {
@@ -76,15 +79,15 @@
       }
       .satchel-row { display: flex; flex-wrap: wrap; gap: 5px; }
       .btn {
-        appearance: none; border-top: 1.5px solid #9a6d38; border-left: 1.5px solid #9a6d38;
-        border-right: 1.5px solid #180e07; border-bottom: 1.5px solid #180e07;
-        background: linear-gradient(180deg, #4b2e1b 0%, #2d1a0f 100%); color: #fef3c7;
-        font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 2px; cursor: pointer; text-decoration: none;
+        appearance: none; border: 1px solid rgba(184, 147, 82, 0.58);
+        background: linear-gradient(180deg, rgba(46, 34, 25, 0.92) 0%, rgba(24, 17, 12, 0.96) 100%);
+        color: #fef3c7; font-size: 11px; font-weight: 700; padding: 4px 10px;
+        border-radius: 8px; cursor: pointer; text-decoration: none;
       }
-      .btn:hover { background: linear-gradient(180deg, #633d24 0%, #3d2415 100%); }
+      .btn:hover { background: linear-gradient(180deg, rgba(66, 48, 34, 0.95) 0%, rgba(36, 24, 16, 0.98) 100%); }
       .btn.active {
-        background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
-        border-top-color: #fef08a; border-left-color: #fef08a; color: #fef9c3;
+        background: linear-gradient(180deg, #9e5718 0%, #61310b 100%);
+        border-color: #e8c574; color: #fef9c3;
       }
       #speech-status { font-size: 11px; color: #d6c4a8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #scene3d { position: absolute; inset: 0; display: block; width: 100%; height: 100%; z-index: 1; }

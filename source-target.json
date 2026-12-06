@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "9eb08cac9fece1cdd654aa772ef61140fb8ac40c",
-  "note": "Wave 3 City polish: DoubleSide architectural winding & backface normal flip, mountain vertexColors, fountain/camp collision cleanup & botanical grass tufts",
-  "updated_at": "2026-12-06T12:35:00.000Z"
+  "source_sha": "e68c10cd59613ecbaffe750c90581c9f18fa9169",
+  "note": "Wave 4: AAA obsidian-gold vector glass UI overhaul, city master planning, Mistbridge/Citadel geometry completion & atmosphere polish",
+  "updated_at": "2026-12-06T16:40:00.000Z"
 }

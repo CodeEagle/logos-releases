@@ -33,14 +33,14 @@ export function createVirtualStickController(stageWrap) {
       }
       #vstick-pad {
         position: relative;
-        width: 98px;
-        height: 98px;
+        width: 96px;
+        height: 96px;
         border-radius: 50%;
-        background:
-          radial-gradient(circle at 50% 50%, rgba(58, 36, 20, 0.72) 0%, rgba(24, 14, 8, 0.9) 72%),
-          conic-gradient(from 0deg, #b48335, #422512, #d9a84e, #422512, #b48335);
-        border: 2.5px solid #d4a359;
-        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(42, 24, 12, 0.88), inset 0 0 16px rgba(253, 224, 71, 0.2);
+        background: radial-gradient(circle at 50% 50%, rgba(28, 22, 17, 0.56) 0%, rgba(16, 12, 9, 0.84) 76%);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1.5px solid rgba(212, 175, 106, 0.65);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(212, 175, 106, 0.14);
         touch-action: none;
         cursor: grab;
       }
@@ -91,21 +91,21 @@ export function createVirtualStickController(stageWrap) {
       }
       #vstick-sprint, #vstick-jump {
         appearance: none;
-        width: 48px;
-        height: 48px;
-        clip-path: polygon(22% 0%, 78% 0%, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0% 78%, 0% 22%);
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
         font-family: "STKaiti", "Kaiti SC", "PingFang SC", serif;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 700;
         cursor: pointer;
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
-        filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.58));
+        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
       }
       #vstick-sprint {
-        background: linear-gradient(160deg, #92400e 0%, #451a03 100%);
-        border: 2px solid #f59e0b;
+        background: linear-gradient(160deg, rgba(130, 62, 14, 0.92) 0%, rgba(52, 22, 6, 0.95) 100%);
+        border: 1.5px solid rgba(232, 197, 116, 0.78);
         color: #fef3c7;
       }
       #vstick-sprint.active {
@@ -114,8 +114,8 @@ export function createVirtualStickController(stageWrap) {
         color: #fffbeb;
       }
       #vstick-jump {
-        background: linear-gradient(160deg, #0ea5e9 0%, #0f3d5e 58%, #172554 100%);
-        border: 2px solid #bae6fd;
+        background: linear-gradient(160deg, rgba(16, 118, 158, 0.9) 0%, rgba(12, 46, 74, 0.95) 100%);
+        border: 1.5px solid rgba(147, 197, 253, 0.82);
         color: #f0f9ff;
       }
       #vstick-jump:active {

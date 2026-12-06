@@ -306,7 +306,7 @@ export function createTownscapeInfrastructure({
 
     const garlandLanterns = [];
     const garlandFlags = [];
-    for (const gz of [36.5, 45.8]) {
+    for (const gz of [26.8, 36.5, 45.8]) {
       for (let gi = 0; gi < 9; gi += 1) {
         const t = gi / 8;
         const gx = -5.8 + t * 11.6;
@@ -435,6 +435,26 @@ export function createTownscapeInfrastructure({
       }
       root.add(pier);
     }
+
+    // 运河两岸对称绿化花坛灌木带 (2 个 InstancedMesh 共 12 组，强化滨河林荫长街层次)
+    const bankXs = [8.4, 16.5, 22.8, -19.8, -24.8, 34.5];
+    const bankBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.55, 0.36, 0.74), stoneMaterial, bankXs.length * 2);
+    const bankHedgeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1.32, 0.38, 0.54), meadowHillMat, bankXs.length * 2);
+    let bIdx = 0;
+    for (const rz of [-5.05, 5.05]) {
+      for (const rx of bankXs) {
+        dummy.position.set(rx, 0.18, rz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        bankBoxInst.setMatrixAt(bIdx, dummy.matrix);
+        dummy.position.set(rx, 0.44, rz);
+        dummy.updateMatrix();
+        bankHedgeInst.setMatrixAt(bIdx++, dummy.matrix);
+      }
+    }
+    bankBoxInst.instanceMatrix.needsUpdate = bankHedgeInst.instanceMatrix.needsUpdate = true;
+    root.add(bankBoxInst, bankHedgeInst);
   }
 
   function buildFourRealmLandmarksAndSmoke() {

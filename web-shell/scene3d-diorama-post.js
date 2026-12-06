@@ -255,8 +255,8 @@ const COMPOSITE_FRAG = `
     vec3 mapped = agxToneMap(hdr * uExposure);
     if (uSplitTone > 0.001) {
       float lum = dot(mapped, LUMA_W);
-      vec3 coolShadow = vec3(0.94, 0.97, 1.04);
-      vec3 warmHigh = vec3(1.03, 1.01, 0.96);
+      vec3 coolShadow = vec3(0.93, 0.96, 1.05);
+      vec3 warmHigh = vec3(1.04, 1.01, 0.95);
       vec3 toned = mapped * mix(coolShadow, warmHigh, smoothstep(0.18, 0.85, lum));
       mapped = clamp(mix(mapped, toned, uSplitTone), 0.0, 1.0);
     }

@@ -149,6 +149,27 @@ export function createScenicMasterpieces({
     }
     stairStepInst.instanceMatrix.needsUpdate = true;
     brGroup.add(stairStepInst);
+
+    // 实体暖灰岩拱券腹墙托座：紧贴 hero 拱桥两侧翼面承托拱顶楔石
+    const spandrelInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 1, 0.92), warmLimestoneMat, 18);
+    spandrelInst.castShadow = !isMobile;
+    spandrelInst.receiveShadow = !isMobile;
+    let spIdx = 0;
+    for (const sx of [-3.82, 3.82]) {
+      for (let i = 0; i < 9; i += 1) {
+        const z = -3.4 + i * 0.85;
+        const t = 1.0 - Math.min(1, Math.abs(z) / 3.9);
+        const h = 0.72 - t * 0.30;
+        const cy = 0.24 * Math.sin(t * Math.PI * 0.5) + 0.06;
+        dummy.position.set(sx, cy, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, h, 1);
+        dummy.updateMatrix();
+        spandrelInst.setMatrixAt(spIdx++, dummy.matrix);
+      }
+    }
+    spandrelInst.instanceMatrix.needsUpdate = true;
+    brGroup.add(spandrelInst);
   }
 
   // =========================================================================
@@ -411,7 +432,7 @@ export function createScenicMasterpieces({
       root.add(pav);
     }
 
-    // 北岸中轴五级礼仪青石大台阶（公会城堡由高精度 GLB guild_citadel_hero.glb 挂载）
+    // 北岸中轴五级礼仪青石大台阶 + 王城主堡三角山墙实体填充 + 礼仪石栏花坛护廊
     const stepInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.14, 1.45), warmLimestoneMat, 5);
     stepInst.receiveShadow = !isMobile;
     for (let s = 0; s < 5; s += 1) {
@@ -423,6 +444,49 @@ export function createScenicMasterpieces({
     }
     stepInst.instanceMatrix.needsUpdate = true;
     root.add(stepInst);
+
+    const keepGable = new THREE.Mesh(createPitchedRoofGeo(THREE, 6.8, 2.55, 4.6), warmLimestoneMat);
+    keepGable.position.set(0, 7.55, -27.7);
+    const keepCornice = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 4.9), darkSlateMat);
+    keepCornice.position.set(0, 7.48, -27.7);
+    root.add(keepGable, keepCornice);
+
+    const balRailInst = new THREE.InstancedMesh(new THREE.BoxGeometry(5.2, 0.56, 0.36), warmLimestoneMat, 2);
+    const balHedgeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.8, 0.42, 0.58), willowLeafMat, 2);
+    [[-7.6, -16.8], [7.6, -16.8]].forEach(([bx, bz], i) => {
+      dummy.position.set(bx, 0.32, bz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      balRailInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(bx, 0.24, bz + 0.58);
+      dummy.updateMatrix();
+      balHedgeInst.setMatrixAt(i, dummy.matrix);
+    });
+    balRailInst.instanceMatrix.needsUpdate = balHedgeInst.instanceMatrix.needsUpdate = true;
+    root.add(balRailInst, balHedgeInst);
+
+    const plazaCorners = [[-5.8, 12.6], [5.8, 12.6], [-5.8, 23.4], [5.8, 23.4]];
+    const cPlanterInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.42, 0.95), warmLimestoneMat, 4);
+    const cShrubInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.36, 8, 6), willowLeafMat, 4);
+    const cBloomInst = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.15, 0), flowerGoldMat, 4);
+    plazaCorners.forEach(([px, pz], i) => {
+      dummy.position.set(px, 0.21, pz);
+      dummy.rotation.set(0, Math.PI / 4, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cPlanterInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(px, 0.50, pz);
+      dummy.scale.set(1.15, 0.72, 1.15);
+      dummy.updateMatrix();
+      cShrubInst.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(px, 0.68, pz);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cBloomInst.setMatrixAt(i, dummy.matrix);
+    });
+    cPlanterInst.instanceMatrix.needsUpdate = cShrubInst.instanceMatrix.needsUpdate = cBloomInst.instanceMatrix.needsUpdate = true;
+    root.add(cPlanterInst, cShrubInst, cBloomInst);
   }
 
   // =========================================================================
@@ -550,6 +614,28 @@ export function createScenicMasterpieces({
       dais.add(campRuneLight);
     }
     root.add(dais);
+
+    // 观星北崖低矮青苔矮墙与火塘劈木柴薪垛
+    const campWallInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.55, 0.56, 0.44), mossyStoneMat, 5);
+    for (let w = 0; w < 5; w += 1) {
+      dummy.position.set(24.0 + w * 2.85, 0.28, -50.8 + Math.abs(w - 2) * 0.35);
+      dummy.rotation.set(0, (w - 2) * 0.08, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      campWallInst.setMatrixAt(w, dummy.matrix);
+    }
+    campWallInst.instanceMatrix.needsUpdate = true;
+    const logGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.72, 6);
+    const logInst = new THREE.InstancedMesh(logGeo, darkTimberMat, 3);
+    [[29.8, 0.09, -40.2, 0.4], [29.92, 0.09, -40.38, 0.5], [29.86, 0.22, -40.29, 0.45]].forEach(([lx, ly, lz, ry], i) => {
+      dummy.position.set(lx, ly, lz);
+      dummy.rotation.set(Math.PI / 2, ry, 0.2);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      logInst.setMatrixAt(i, dummy.matrix);
+    });
+    logInst.instanceMatrix.needsUpdate = true;
+    root.add(campWallInst, logInst);
   }
 
   buildMistbridgeArchAndBalusters();
@@ -624,6 +710,10 @@ export function createScenicMasterpieces({
             [-17.4, 0, -4.95, 1.08, 1.85, 0.95, 1.08],
             [-12.8, 0, 4.95, 1.10, -0.55, 0.96, 1.10],
             [11.4, 0, 4.95, 1.06, 2.35, 0.94, 1.06],
+            [18.5, 0, -4.95, 1.05, 0.8, 0.94, 1.05],
+            [23.8, 0, 4.95, 1.02, 2.1, 0.92, 1.02],
+            [34.2, 0, -4.95, 1.12, 1.4, 0.98, 1.12],
+            [38.5, 0, 4.95, 1.06, -0.7, 0.94, 1.06],
           ],
           matPool,
           false,
@@ -640,6 +730,9 @@ export function createScenicMasterpieces({
             [26.2, 0, -52.6, 1.48, 1.1],
             [35.8, 0, -44.6, 1.44, 2.2],
             [36.6, 0, -39.8, 1.28, 0.7],
+            [16.5, 0, -54.2, 1.65, 0.5],
+            [29.5, 0, -56.4, 1.72, 1.8],
+            [40.8, 0, -52.8, 1.58, 2.5],
           ],
           matPool,
           false,

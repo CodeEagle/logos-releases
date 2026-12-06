@@ -108,7 +108,7 @@ const EAVE_SPECS = [
   { id: "guild", x: -8.6, z: -20.8, yaw: 0.18, roofHex: 0x1d4ed8, glb: "crest_sword_shield", extraGlb: "banner_azure", theme: "bounty" },
   { id: "apothecary", x: -24.8, z: -22.6, yaw: 0.28, roofHex: 0x15803d, glb: "sack", extraGlb: "table_study", theme: "herbs" },
   { id: "cathedral", x: 24.6, z: -22.4, yaw: -0.28, roofHex: 0xb91c1c, glb: "shelf_candles", extraGlb: "candle_cluster", theme: "ema" },
-  { id: "camp", x: 19.6, z: -38.8, yaw: 0.48, roofHex: 0x0f766e, glb: "candle_cluster", extraGlb: "table_study", theme: "armillary" },
+  { id: "camp", x: 36.6, z: -45.2, yaw: -0.68, roofHex: 0x0f766e, glb: "candle_cluster", extraGlb: "table_study", theme: "armillary" },
   { id: "outpost", x: -6.2, z: -48.4, yaw: 0.24, roofHex: 0x374151, glb: "torch_lit", extraGlb: "crest_sword_shield", theme: "war_map" },
 ];
 
@@ -832,10 +832,6 @@ export function buildRealisticUrbanQuarter({
   for (let x = -28; x <= 28; x += 2.2) {
     if (Math.abs(x) < 3.6) continue;
     wallMerlons.push([x, 4.05, 53.6], [x, 4.05, 54.4]);
-  }
-  for (let x = -16; x <= 16; x += 2.4) {
-    if (Math.abs(x) < 3.4) continue;
-    wallMerlons.push([x, 4.05, -55.2]);
   }
   const wallMerlonInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.72, 0.42), stoneMaterial, wallMerlons.length);
   wallMerlons.forEach(([mx, my, mz], idx) => {
