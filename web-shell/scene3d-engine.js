@@ -650,14 +650,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     combatGroup.visible = isCombat;
 
     if (isCombat) {
-      rainCurtain.mesh.visible = false;
-      snowfall.mesh.visible = false;
-      soaringBirds.mesh.visible = false;
-      petalBreeze.mesh.visible = false;
-      sunbeamShafts.mesh.visible = false;
+      rainCurtain.mesh.visible = snowfall.mesh.visible = soaringBirds.mesh.visible = false;
+      petalBreeze.mesh.visible = sunbeamShafts.mesh.visible = false;
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
       matPool.uniforms.uMistRadius.value = 42.0;
       combatStage.step(rawDt, now, nowSec, tmpCamGoal, tmpLookGoal);
+      const combatFov = camera.aspect < 1.0 ? 50.0 : 38.0;
+      if (Math.abs(camera.fov - combatFov) > 0.05) { camera.fov += (combatFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
+      if (camera.aspect < 1.05) { tmpCamGoal.z *= Math.min(1.95, 1.05 / Math.max(0.45, camera.aspect)); tmpCamGoal.y += 0.45; }
       smoothCamPos.lerp(tmpCamGoal, 0.14);
       smoothCamLook.lerp(tmpLookGoal, 0.18);
       camera.position.copy(smoothCamPos);
@@ -763,15 +763,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
         updateGuideTrailDots(guideTrailDots, latestSnapshot, px, pz, nowSec);
         const t = latestSnapshot?.town;
-        const targetFov =
-          latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso"
-            ? 27.0
-            : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
-        if (Math.abs(camera.fov - targetFov) > 0.05) {
-          camera.fov += (targetFov - camera.fov) * 0.14;
-          camera.updateProjectionMatrix();
-        }
-        const fovDistComp = Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
+        const aspect = camera.aspect || 1;
+        const portraitBoost = aspect < 0.85 ? Math.min(14.0, (0.85 - aspect) * 34.0) : 0.0;
+        const baseFov = latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso" ? 27.0 : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
+        const targetFov = baseFov + portraitBoost;
+        if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
+        const fovDistComp = aspect < 0.85 ? 1.04 : Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
 
         if (latestSnapshot?.stageMode === "diorama") {
           const orbit = now * 0.00014 + 0.38;
@@ -786,6 +783,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           const horiz = Math.cos(pitch) * dist;
           const camY = Math.max(1.35, t.playerY + 1.45 + Math.sin(pitch) * dist);
           tmpCamGoal.set(t.playerX + Math.sin(yaw) * horiz, camY, t.playerZ + Math.cos(yaw) * horiz);
+          if (Math.abs(tmpCamGoal.x) < 16 && tmpCamGoal.z > 50.6 && t.playerZ < 52.5) {
+            tmpCamGoal.z = 50.6;
+            tmpCamGoal.y = Math.max(tmpCamGoal.y, t.playerY + 4.2);
+          }
           const lookAhead = optics?.cameraPreset === "close_duel" ? 1.95 : 1.45;
           tmpLookGoal.set(
             t.playerX - Math.sin(yaw) * lookAhead,

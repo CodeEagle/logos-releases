@@ -71,6 +71,7 @@ function attachNetworkAudit(page) {
 }
 
 const pageErrors = [];
+const consoleWarnings = [];
 const mobilePageErrors = [];
 let browser = null;
 
@@ -95,6 +96,8 @@ try {
     if (msg.type() === "error") {
       const txt = msg.text();
       if (!txt.includes("favicon")) pageErrors.push(txt);
+    } else if (msg.type() === "warning") {
+      consoleWarnings.push(msg.text());
     }
   });
   const desktopAudit = attachNetworkAudit(page);
@@ -320,10 +323,10 @@ try {
     undefined,
     { timeout: 15000 },
   );
-  await mobilePage.waitForTimeout(600);
+  await mobilePage.waitForTimeout(2200);
   await mobilePage.screenshot({ path: join(outDir, "09_mobile_390x844_ingame_hud.png") });
 
-  const mobileHudMetrics = await mobilePage.evaluate(() => {
+  const sampleHudCanvasMetrics = () => {
     const p = document.getElementById("pocket");
     const stick = document.getElementById("virtual-stick-root");
     const ctx2d = p?.getContext?.("2d");
@@ -398,13 +401,28 @@ try {
       stickHudOverlapRatio: overlapTotal > 0 ? Number((overlapOpaque / overlapTotal).toFixed(4)) : 1,
       topBandEdgeClipRatio: edgeTotal > 0 ? Number((edgeOpaque / edgeTotal).toFixed(4)) : 1,
     };
-  });
+  };
+
+  const mobileHudMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
+
+  // Switch to 4th dock tab ("听音演武") to verify settled Mobile 3D Combat Arena
+  await mobilePage.mouse.click(335, 815);
+  await mobilePage.waitForFunction(
+    () => !document.getElementById("virtual-stick-root")?.classList.contains("visible"),
+    undefined,
+    { timeout: 10000 },
+  );
+  await mobilePage.waitForTimeout(1800);
+  await mobilePage.screenshot({ path: join(outDir, "10_mobile_390x844_combat.png") });
+  const mobileCombatMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
   await mobileContext.close();
 
   const telemetryPayload = {
     capturedAt: new Date().toISOString(),
     wallBootMs,
     pageErrors,
+    consoleWarningsCount: consoleWarnings.length,
+    consoleWarningsSample: [...new Set(consoleWarnings)].slice(0, 10),
     bootMetrics,
     postCycleMetrics,
     memoryLeakDelta,
@@ -418,13 +436,18 @@ try {
       ...mobileHudMetrics,
       bootFile: "08_mobile_390x844_boot.png",
       ingameFile: "09_mobile_390x844_ingame_hud.png",
+      combatFile: "10_mobile_390x844_combat.png",
+      combatMetrics: {
+        topBandEdgeClipRatio: mobileCombatMetrics.topBandEdgeClipRatio,
+        centerWindowTransparentRatio: mobileCombatMetrics.centerWindowTransparentRatio,
+      },
       pageErrors: mobilePageErrors,
     },
   };
   writeFileSync(join(outDir, "probe_telemetry.json"), JSON.stringify(telemetryPayload, null, 2));
   const totalFrames = 2 + plates.length + dioramaPlates.length;
   console.log(
-    `[visual-regression] Captured ${totalFrames} desktop frames + 2 mobile 390x844 HUD frames (wallBootMs=${wallBootMs}ms)`,
+    `[visual-regression] Captured ${totalFrames} desktop frames + 3 mobile 390x844 HUD/combat frames (wallBootMs=${wallBootMs}ms)`,
   );
 
   if (pageErrors.length > 0 || mobilePageErrors.length > 0) {

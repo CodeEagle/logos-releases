@@ -133,6 +133,15 @@
       #boot-msg { font-size: 13px; color: #e2e8f0; max-width: 380px; line-height: 1.5; }
       #boot-sub { font-size: 11px; color: #fcd34d; }
       #boot-retry { display: none; margin-top: 4px; }
+      #update-toast {
+        position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+        z-index: 25; display: none; align-items: center; gap: 6px; padding: 6px 14px;
+        background: linear-gradient(180deg, #992b15 0%, #58160a 100%);
+        border: 1.5px solid #fde047; border-radius: 999px; color: #fef9c3;
+        font-size: 12px; font-weight: 700; cursor: pointer;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58); white-space: nowrap;
+      }
+      #update-toast.visible { display: flex; }
     </style>
   </head>
   <body data-viewport="full">
@@ -156,6 +165,7 @@
       </div>
     </main>
 
+    <button id="update-toast" type="button" title="发现新版本，点击刷新"></button>
     <div id="satchel-root">
       <div id="satchel-drawer">
         <div class="satchel-header">
@@ -248,6 +258,7 @@
       const saveImportInput = document.getElementById("save-import-input");
       const btnReset = document.getElementById("btn-reset");
       const releaseLink = document.getElementById("release-link");
+      const updateToast = document.getElementById("update-toast");
 
       const opticsEls = {
         root: document.getElementById("optics-overlay"),
@@ -745,6 +756,27 @@
               if (meta?.release_url) releaseLink.href = meta.release_url;
             })
             .catch(() => {});
+
+          if (IS_STAMPED && updateToast) {
+            const checkForNewRelease = () => {
+              fetch(`./release-meta.json?t=${Date.now()}`, { cache: "no-store" })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((meta) => {
+                  if (meta?.release_tag && meta.release_tag !== RAW_REV) {
+                    updateToast.textContent = `✨ 发现新版本 ${meta.release_tag} · 点此立即更新`;
+                    updateToast.classList.add("visible");
+                  }
+                })
+                .catch(() => {});
+            };
+            updateToast.addEventListener("click", () => {
+              location.href = `${location.pathname}?r=${Date.now()}`;
+            });
+            setTimeout(checkForNewRelease, 4000);
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState === "visible") checkForNewRelease();
+            });
+          }
         } catch (err) {
           spinner.style.display = "none";
           bootMsg.textContent = `启动失败：${err instanceof Error ? err.message : String(err)}`;

@@ -291,10 +291,10 @@ def build_diorama_sheet(out_dir: Path, summary: dict) -> Path:
 
 
 def build_mobile_hud_sheet(out_dir: Path, g9_summary: dict) -> Path:
-    tile_w, tile_h = 360, 780
-    pad = 18
+    tile_w, tile_h = 330, 715
+    pad = 16
     banner_h = 68
-    sheet_w = pad + 2 * (tile_w + pad)
+    sheet_w = pad + 3 * (tile_w + pad)
     sheet_h = banner_h + pad + tile_h + 28 + pad
     sheet = Image.new("RGB", (sheet_w, sheet_h), (14, 18, 25))
     draw = ImageDraw.Draw(sheet)
@@ -304,7 +304,7 @@ def build_mobile_hud_sheet(out_dir: Path, g9_summary: dict) -> Path:
     status_col = (110, 231, 183) if g9_summary["passed"] else (252, 165, 165)
     draw.text(
         (pad, 12),
-        f"G9 Mobile 390x844 DPR=3 & Cache-Busting Acceptance [{status_tag}]",
+        f"G9 Mobile 390x844 DPR=3 (Town + Combat) & Cache-Busting Acceptance [{status_tag}]",
         fill=status_col,
     )
     draw.text(
@@ -313,17 +313,19 @@ def build_mobile_hud_sheet(out_dir: Path, g9_summary: dict) -> Path:
             f"unver={g9_summary['unversioned_total']} | qjbc={g9_summary['mobile_qjbc']} | "
             f"transp={g9_summary['pocket_transparent_ratio']} | cTransp={g9_summary['center_window_transparent_ratio']} | "
             f"stickOv={g9_summary['stick_hud_overlap_ratio']} | edgeClip={g9_summary['top_band_edge_clip_ratio']} | "
-            f"3dLuma={g9_summary['center_3d_luma']}"
+            f"townStd={g9_summary['center_3d_std']} | combatStd={g9_summary['combat_3d_std']}"
         ),
         fill=(226, 232, 240),
     )
 
     m_boot = out_dir / "08_mobile_390x844_boot.png"
     m_ingame = out_dir / "09_mobile_390x844_ingame_hud.png"
+    m_combat = out_dir / "10_mobile_390x844_combat.png"
     for c_idx, (p, cap) in enumerate(
         [
             (m_boot, "08 Mobile 390x844 Splash & Language Select"),
-            (m_ingame, "09 Mobile 390x844 In-Game HUD + 3D Punch-Through + VStick"),
+            (m_ingame, "09 Mobile 390x844 Settled South Gate Town + VStick"),
+            (m_combat, "10 Mobile 390x844 Combat Arena + Dual Fighters"),
         ]
     ):
         x0 = pad + c_idx * (tile_w + pad)
@@ -597,17 +599,32 @@ def main() -> int:
 
     m_boot_path = out_dir / "08_mobile_390x844_boot.png"
     m_ingame_path = out_dir / "09_mobile_390x844_ingame_hud.png"
+    m_combat_path = out_dir / "10_mobile_390x844_combat.png"
     center_3d_stats = {"luma": 0.0, "std_luma": 0.0}
+    combat_3d_stats = {"luma": 0.0, "std_luma": 0.0}
     if not m_boot_path.exists():
         failures.append("G9_missing_mobile_boot_frame")
     if not m_ingame_path.exists():
         failures.append("G9_missing_mobile_ingame_frame")
     else:
         center_3d_stats = crop_stats(Image.open(m_ingame_path).convert("RGB"), [0.15, 0.28, 0.85, 0.62])
-        if center_3d_stats["luma"] < 35.0 or center_3d_stats["std_luma"] < 8.0:
+        if center_3d_stats["luma"] < 35.0 or center_3d_stats["std_luma"] < 15.0:
             failures.append(
-                f"G9_mobile_center_3d_blank_or_dark: luma={center_3d_stats['luma']}, std={center_3d_stats['std_luma']}"
+                f"G9_mobile_center_3d_blank_or_occluded: luma={center_3d_stats['luma']}, std={center_3d_stats['std_luma']}"
             )
+    if not m_combat_path.exists():
+        failures.append("G9_missing_mobile_combat_frame")
+    else:
+        combat_3d_stats = crop_stats(Image.open(m_combat_path).convert("RGB"), [0.08, 0.30, 0.92, 0.72])
+        if combat_3d_stats["luma"] < 35.0 or combat_3d_stats["std_luma"] < 14.0:
+            failures.append(
+                f"G9_mobile_combat_3d_blank_or_occluded: luma={combat_3d_stats['luma']}, std={combat_3d_stats['std_luma']}"
+            )
+    combat_metrics = mobile_hud.get("combatMetrics") or {}
+    if float(combat_metrics.get("topBandEdgeClipRatio", 1.0)) > 0.05:
+        failures.append(f"G9_mobile_combat_top_hud_edge_clip: {combat_metrics.get('topBandEdgeClipRatio')} > 0.05")
+    if float(combat_metrics.get("centerWindowTransparentRatio", 0.0)) < 0.70:
+        failures.append(f"G9_mobile_combat_center_occluded: {combat_metrics.get('centerWindowTransparentRatio')} < 0.70")
 
     mobile_sheet_path = build_mobile_hud_sheet(
         out_dir,
@@ -620,6 +637,8 @@ def main() -> int:
             "stick_hud_overlap_ratio": stick_overlap,
             "top_band_edge_clip_ratio": edge_clip,
             "center_3d_luma": center_3d_stats["luma"],
+            "center_3d_std": center_3d_stats["std_luma"],
+            "combat_3d_std": combat_3d_stats["std_luma"],
         },
     )
 
@@ -675,7 +694,8 @@ def main() -> int:
         "diorama_sheet": diorama_sheet_path.name if diorama_sheet_path else None,
         "mobile_hud_sheet": mobile_sheet_path.name,
         "network_audit": net_audit,
-        "mobile_hud": {**mobile_hud, "center_3d_stats": center_3d_stats},
+        "mobile_hud": {**mobile_hud, "center_3d_stats": center_3d_stats, "combat_3d_stats": combat_3d_stats},
+        "console_warnings_count": telemetry.get("consoleWarningsCount", 0),
         "views": views_report,
         "diorama_views": diorama_report,
         "failures": failures,

@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "a44f0c9e398baa41a4af9972614cd17da44a3ba1",
-  "note": "Route B Photorealistic PBR Overhaul + Safari cache-busting fix & responsive 390x844 mobile portrait HUD + G9 visual gate",
-  "updated_at": "2026-12-06T07:32:00.000Z"
+  "source_sha": "a40964c6dbf39436cf6a12ef59df1f07080bad29",
+  "note": "Web polish pass: South Gate camera clearance, portrait combat framing, HUD refinements, zero normalMap warnings & PWA auto-update prompt",
+  "updated_at": "2026-12-06T09:35:00.000Z"
 }

@@ -394,9 +394,9 @@ export function createLivelyTownDetails({
       Object.assign(
         new THREE.MeshBasicMaterial({
           color: spec.roofHex,
-          ...(archTex?.terracottaRoofMap ? { map: archTex.terracottaRoofMap, normalMap: archTex.roofShingleNormal } : {}),
+          ...(archTex?.terracottaRoofMap ? { map: archTex.terracottaRoofMap } : {}),
         }),
-        { userData: { matClass: "roof" } },
+        { ...(archTex?.roofShingleNormal ? { normalMap: archTex.roofShingleNormal } : {}), userData: { matClass: "roof" } },
       ),
     );
     const roof = new THREE.Mesh(roofGeo, roofMat);
