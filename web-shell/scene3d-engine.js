@@ -42,7 +42,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = isMobile ? Math.min(1.75, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
+  const maxNativeDpr = isMobile ? Math.min(1.5, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture), powerPreference: "high-performance" });
   renderer.setPixelRatio(maxNativeDpr);
@@ -91,7 +91,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
   sunLight.position.set(-14, 24, 15);
   sunLight.castShadow = true;
-  const shadowRes = isSoftwareGl ? 1024 : (isMobile ? 1024 : 1536);
+  const shadowRes = isSoftwareGl ? 1024 : (isMobile ? 768 : 1536);
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   Object.assign(sunLight.shadow.camera, { near: 2, far: 90, left: -22, right: 22, top: 22, bottom: -22 });
   sunLight.shadow.bias = -0.0005;

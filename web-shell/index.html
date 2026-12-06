@@ -52,16 +52,18 @@
         .hide-mobile { display: none; }
       }
       #satchel-root {
-        position: fixed; right: 10px; top: 46%; transform: translateY(-50%); z-index: 16;
-        display: flex; flex-direction: row; align-items: center; gap: 8px;
+        position: fixed; right: 10px; top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 16;
+        display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+        transition: opacity 0.16s ease;
       }
+      #satchel-root.sheet-open { opacity: 0; pointer-events: none; }
       #satchel-toggle {
-        appearance: none; width: 38px; height: 38px; border: 1.2px solid rgba(212, 175, 106, 0.72);
+        appearance: none; width: 34px; height: 34px; border: 1px solid rgba(184, 147, 82, 0.72);
         border-radius: 50%;
-        background: rgba(20, 16, 13, 0.84);
+        background: rgba(16, 13, 10, 0.84);
         backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-        color: #fef08a; font-size: 15px; font-weight: 700; padding: 0;
-        cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        color: #fef08a; font-size: 14px; font-weight: 700; padding: 0;
+        cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
       }
       #satchel-toggle:hover { background: rgba(38, 28, 20, 0.94); border-color: #fef08a; }
       #satchel-drawer {
@@ -170,6 +172,7 @@
 
     <button id="update-toast" type="button" title="发现新版本，点击刷新"></button>
     <div id="satchel-root">
+      <button id="satchel-toggle" type="button" title="系统与存档匣">⚙</button>
       <div id="satchel-drawer">
         <div class="satchel-header">
           <span>🧭 旅人行囊与存档匣</span>
@@ -193,7 +196,6 @@
           <a id="release-link" class="btn" href="./build-info.json" target="_blank" rel="noopener noreferrer">版本产物页</a>
         </div>
       </div>
-      <button id="satchel-toggle" type="button" title="系统与存档匣">⚙</button>
     </div>
 
     <script>
@@ -449,7 +451,7 @@
       }
 
       const isStickOrOverlayTarget = (target) =>
-        Boolean(target && typeof target.closest === "function" && target.closest("#virtual-stick-root, #boot-overlay"));
+        Boolean(target && typeof target.closest === "function" && target.closest("#virtual-stick-root, #vstick-actions, #satchel-root, #boot-overlay"));
 
       const viewportPointers = new Map();
       let orbitPointerId = null;
@@ -612,7 +614,18 @@
                 window.__logosBootTelemetry.scene3dReadyMs = Math.round(performance.now() - window.__logosBootTelemetry.t0);
               }
             })
-            .catch((err) => console.warn("[Logos Scene3D fallback]", err));
+            .catch((err) => {
+              console.warn("[Logos Scene3D fallback]", err);
+              const detail = err instanceof Error ? err.message : String(err || "WebGL");
+              if (speechStatus) speechStatus.textContent = `⚠ 3D 视口受限 (${detail})`;
+              if (updateToast && !updateToast.classList.contains("visible")) {
+                updateToast.textContent = "⚠ 3D 渲染初始化受限 · 点击刷新重试";
+                updateToast.classList.add("visible");
+                updateToast.addEventListener("click", () => {
+                  location.href = `${location.pathname}?r=${Date.now()}`;
+                }, { once: true });
+              }
+            });
 
           let qjbcFrac = 0;
           let pakFrac = 0;
@@ -650,6 +663,7 @@
           registerCapability("scene3d.sync", async (params) => {
             desiredStickVisible = Boolean(params?.stageMode === "town" && !params?.stickHidden);
             virtualStick?.setVisible?.(desiredStickVisible);
+            document.getElementById("satchel-root")?.classList.toggle("sheet-open", Boolean(params?.stickHidden));
             const out = scene3dEngine
               ? scene3dEngine.syncFromGuest(params)
               : { backend: "正在流式展开山谷…", loadedGlbCount: 0, moveX: 0, moveZ: 0, sprint: false };

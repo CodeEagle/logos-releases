@@ -300,7 +300,16 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
   const dbg = gl?.getExtension?.("WEBGL_debug_renderer_info");
   const gpuStr = String((dbg && gl?.getParameter?.(dbg.UNMASKED_RENDERER_WEBGL)) || "");
   const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(gpuStr);
-  const rtType = isSoftwareGl ? THREE.UnsignedByteType : (THREE.HalfFloatType || THREE.UnsignedByteType);
+  const hasHalfFloatRt = Boolean(
+    gl?.getExtension?.("EXT_color_buffer_half_float") ||
+      gl?.getExtension?.("EXT_color_buffer_float"),
+  );
+  const rtType =
+    isSoftwareGl || isMobile || !hasHalfFloatRt
+      ? THREE.UnsignedByteType
+      : (THREE.HalfFloatType || THREE.UnsignedByteType);
+  let checkedRtFbo = false;
+  let postFallbackDirect = false;
 
   let internalW = 0;
   let internalH = 0;
@@ -512,7 +521,7 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
         sharpness = isMobile ? 0.34 : 0.42,
       } = {},
     ) {
-      if (!enabled || !sceneRt) {
+      if (!enabled || !sceneRt || postFallbackDirect) {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         return;
@@ -522,6 +531,15 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
       const camFar = camera?.far || 285.0;
 
       renderer.setRenderTarget(sceneRt);
+      if (!checkedRtFbo && gl) {
+        checkedRtFbo = true;
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          postFallbackDirect = true;
+          renderer.setRenderTarget(null);
+          renderer.render(scene, camera);
+          return;
+        }
+      }
       renderer.render(scene, camera);
       const sceneDrawCalls = renderer.info.render.calls;
       const sceneTriangles = renderer.info.render.triangles;

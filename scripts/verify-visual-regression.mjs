@@ -343,14 +343,17 @@ try {
   const sampleHudCanvasMetrics = () => {
     const p = document.getElementById("pocket");
     const stick = document.getElementById("virtual-stick-root");
+    const actions = document.getElementById("vstick-actions");
     const ctx2d = p?.getContext?.("2d");
     const stickRect = stick?.getBoundingClientRect?.()?.toJSON?.() || null;
+    const actionsRect = actions?.getBoundingClientRect?.()?.toJSON?.() || null;
     if (!p || !ctx2d || p.width <= 0 || p.height <= 0) {
       return {
         enteredGameplay: Boolean(stick?.classList.contains("visible")),
         pocketTransparentRatio: 0,
         centerWindowTransparentRatio: 0,
         stickRect,
+        actionsRect,
         stickHudOverlapRatio: 1,
         topBandEdgeClipRatio: 1,
       };
@@ -384,15 +387,18 @@ try {
 
     let overlapOpaque = 0;
     let overlapTotal = 0;
-    if (stickRect && pRect.width > 0 && pRect.height > 0) {
-      const sx0 = Math.max(0, Math.floor(((stickRect.left - pRect.left) / pRect.width) * w));
-      const sx1 = Math.min(w, Math.ceil(((stickRect.right - pRect.left) / pRect.width) * w));
-      const sy0 = Math.max(0, Math.floor(((stickRect.top - pRect.top) / pRect.height) * h));
-      const sy1 = Math.min(h, Math.ceil(((stickRect.bottom - pRect.top) / pRect.height) * h));
-      for (let yy = sy0; yy < sy1; yy += 2) {
-        for (let xx = sx0; xx < sx1; xx += 2) {
-          overlapTotal += 1;
-          if (img[(yy * w + xx) * 4 + 3] > 180) overlapOpaque += 1;
+    if (pRect.width > 0 && pRect.height > 0) {
+      for (const boxRect of [stickRect, actionsRect]) {
+        if (!boxRect || boxRect.width <= 0 || boxRect.height <= 0) continue;
+        const sx0 = Math.max(0, Math.floor(((boxRect.left - pRect.left) / pRect.width) * w));
+        const sx1 = Math.min(w, Math.ceil(((boxRect.right - pRect.left) / pRect.width) * w));
+        const sy0 = Math.max(0, Math.floor(((boxRect.top - pRect.top) / pRect.height) * h));
+        const sy1 = Math.min(h, Math.ceil(((boxRect.bottom - pRect.top) / pRect.height) * h));
+        for (let yy = sy0; yy < sy1; yy += 2) {
+          for (let xx = sx0; xx < sx1; xx += 2) {
+            overlapTotal += 1;
+            if (img[(yy * w + xx) * 4 + 3] > 180) overlapOpaque += 1;
+          }
         }
       }
     }
@@ -412,6 +418,7 @@ try {
       pocketTransparentRatio: Number((transp / Math.max(1, totalGrid)).toFixed(4)),
       centerWindowTransparentRatio: Number((cTransp / Math.max(1, cTotal)).toFixed(4)),
       stickRect,
+      actionsRect,
       stickHudOverlapRatio: overlapTotal > 0 ? Number((overlapOpaque / overlapTotal).toFixed(4)) : 1,
       topBandEdgeClipRatio: edgeTotal > 0 ? Number((edgeOpaque / edgeTotal).toFixed(4)) : 1,
     };
@@ -419,8 +426,41 @@ try {
 
   const mobileHudMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
 
-  // Open bottom NPC dialogue sheet via nearby encounter chip ("拜访【守门卫兵雷恩】") to verify portrait + bottom sheet
-  await mobilePage.mouse.click(195, 765);
+  // Locate and tap the bottom-right Portrait NPC Interact Card above #vstick-actions
+  const npcCardPt = await mobilePage.evaluate(() => {
+    const p = document.getElementById("pocket");
+    const actions = document.getElementById("vstick-actions");
+    const ctx2d = p?.getContext?.("2d");
+    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 295, y: 695 };
+    const rect = p.getBoundingClientRect();
+    const actTop = actions?.getBoundingClientRect?.()?.top ?? rect.top + rect.height * 0.86;
+    const yMax = Math.max(0, Math.min(p.height - 1, Math.floor(((actTop - rect.top - 4) / rect.height) * p.height)));
+    const yMin = Math.max(0, Math.floor(yMax - p.height * 0.08));
+    const xMin = Math.floor(p.width * 0.48);
+    const xMax = Math.floor(p.width * 0.97);
+    const rw = Math.max(1, xMax - xMin);
+    const rh = Math.max(1, yMax - yMin);
+    const data = ctx2d.getImageData(xMin, yMin, rw, rh).data;
+    let sumX = 0;
+    let sumY = 0;
+    let cnt = 0;
+    for (let yy = 0; yy < rh; yy += 2) {
+      for (let xx = 0; xx < rw; xx += 2) {
+        if (data[(yy * rw + xx) * 4 + 3] > 180) {
+          sumX += xMin + xx;
+          sumY += yMin + yy;
+          cnt += 1;
+        }
+      }
+    }
+    if (cnt === 0) return { x: 295, y: 695 };
+    return {
+      x: rect.left + (sumX / cnt / p.width) * rect.width,
+      y: rect.top + (sumY / cnt / p.height) * rect.height,
+    };
+  });
+
+  await mobilePage.mouse.click(npcCardPt.x, npcCardPt.y);
   await mobilePage.waitForTimeout(450);
   await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(8, 0.05));
   await mobilePage.screenshot({ path: join(outDir, "11_mobile_390x844_dialogue.png") });

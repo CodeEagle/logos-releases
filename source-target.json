@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "e14d0fe7d06c717283619c379185b5c18964679a",
-  "note": "Wave 5: 8 cohesive character bust portraits, bottom-anchored splash card, and bottom-docked obsidian-gold mobile JRPG dialogue sheets",
-  "updated_at": "2026-12-06T17:15:00.000Z"
+  "source_sha": "dfc616147a0e621f883152ec6ebba5133560a386",
+  "note": "Wave 6: AAA mobile ARPG HUD overhaul, crisp dock icons, two-thumb controls & iOS Safari WebGL2 blank-canvas fix",
+  "updated_at": "2026-12-07T06:08:00.000Z"
 }

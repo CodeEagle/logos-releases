@@ -13,12 +13,11 @@ export function createVirtualStickController(stageWrap) {
     <style>
       #virtual-stick-root {
         position: absolute;
-        left: 18px;
-        bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+        left: 16px;
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
         z-index: 12;
         display: flex;
         align-items: flex-end;
-        gap: 10px;
         opacity: 0;
         pointer-events: none;
         transition: opacity 0.18s ease;
@@ -27,20 +26,21 @@ export function createVirtualStickController(stageWrap) {
         -webkit-user-select: none;
         -webkit-touch-callout: none;
       }
-      #virtual-stick-root.visible {
+      #virtual-stick-root.visible,
+      #vstick-actions.visible {
         opacity: 1;
         pointer-events: auto;
       }
       #vstick-pad {
         position: relative;
-        width: 96px;
-        height: 96px;
+        width: 92px;
+        height: 92px;
         border-radius: 50%;
-        background: radial-gradient(circle at 50% 50%, rgba(28, 22, 17, 0.56) 0%, rgba(16, 12, 9, 0.84) 76%);
+        background: radial-gradient(circle at 50% 50%, rgba(26, 20, 15, 0.50) 0%, rgba(14, 10, 8, 0.78) 76%);
         backdrop-filter: blur(8px);
         -webkit-backdrop-filter: blur(8px);
-        border: 1.5px solid rgba(212, 175, 106, 0.65);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(212, 175, 106, 0.14);
+        border: 1.3px solid rgba(212, 175, 106, 0.62);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(212, 175, 106, 0.12);
         touch-action: none;
         cursor: grab;
       }
@@ -50,8 +50,8 @@ export function createVirtualStickController(stageWrap) {
         top: 3px;
         left: 50%;
         transform: translateX(-50%);
-        font-size: 10px;
-        color: rgba(254, 240, 138, 0.72);
+        font-size: 9px;
+        color: rgba(254, 240, 138, 0.68);
         pointer-events: none;
       }
       #vstick-pad::after {
@@ -59,7 +59,7 @@ export function createVirtualStickController(stageWrap) {
         position: absolute;
         inset: 14px;
         border-radius: 50%;
-        border: 1.2px dashed rgba(212, 163, 89, 0.42);
+        border: 1px dashed rgba(212, 163, 89, 0.36);
         pointer-events: none;
       }
       #vstick-pad.dragging {
@@ -70,32 +70,41 @@ export function createVirtualStickController(stageWrap) {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 42px;
-        height: 42px;
-        margin-left: -21px;
-        margin-top: -21px;
+        width: 40px;
+        height: 40px;
+        margin-left: -20px;
+        margin-top: -20px;
         border-radius: 50%;
         background: radial-gradient(circle at 34% 30%, #fef08a 0%, #d99b38 48%, #7c2d12 88%, #3b1408 100%);
-        border: 2px solid #fef3c7;
-        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65), inset 0 -3px 6px rgba(60, 18, 8, 0.6);
+        border: 1.8px solid #fef3c7;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.62), inset 0 -3px 5px rgba(60, 18, 8, 0.55);
         pointer-events: none;
         transition: transform 0.1s ease-out;
       }
       #vstick-pad.dragging #vstick-knob {
         transition: none;
       }
-      .vstick-btn-col {
+      #vstick-actions {
+        position: absolute;
+        right: 16px;
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        z-index: 12;
         display: flex;
-        flex-direction: column;
-        gap: 9px;
+        flex-direction: row;
+        align-items: flex-end;
+        gap: 10px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       #vstick-sprint, #vstick-jump {
         appearance: none;
-        width: 44px;
-        height: 44px;
         border-radius: 50%;
         font-family: "STKaiti", "Kaiti SC", "PingFang SC", serif;
-        font-size: 11px;
         font-weight: 700;
         cursor: pointer;
         touch-action: none;
@@ -104,8 +113,11 @@ export function createVirtualStickController(stageWrap) {
         box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
       }
       #vstick-sprint {
-        background: linear-gradient(160deg, rgba(130, 62, 14, 0.92) 0%, rgba(52, 22, 6, 0.95) 100%);
-        border: 1.5px solid rgba(232, 197, 116, 0.78);
+        width: 42px;
+        height: 42px;
+        font-size: 13px;
+        background: linear-gradient(160deg, rgba(110, 56, 16, 0.86) 0%, rgba(42, 19, 7, 0.92) 100%);
+        border: 1.4px solid rgba(232, 197, 116, 0.72);
         color: #fef3c7;
       }
       #vstick-sprint.active {
@@ -114,8 +126,11 @@ export function createVirtualStickController(stageWrap) {
         color: #fffbeb;
       }
       #vstick-jump {
-        background: linear-gradient(160deg, rgba(16, 118, 158, 0.9) 0%, rgba(12, 46, 74, 0.95) 100%);
-        border: 1.5px solid rgba(147, 197, 253, 0.82);
+        width: 50px;
+        height: 50px;
+        font-size: 15px;
+        background: linear-gradient(160deg, rgba(16, 108, 146, 0.88) 0%, rgba(10, 42, 68, 0.94) 100%);
+        border: 1.5px solid rgba(147, 197, 253, 0.78);
         color: #f0f9ff;
       }
       #vstick-jump:active {
@@ -124,9 +139,13 @@ export function createVirtualStickController(stageWrap) {
       }
       @media (max-width: 640px) {
         #virtual-stick-root {
-          left: 10px;
-          bottom: calc(106px + env(safe-area-inset-bottom, 0px));
-          gap: 6px;
+          left: 14px;
+          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        }
+        #vstick-actions {
+          right: 14px;
+          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+          gap: 8px;
         }
         #vstick-pad {
           width: 78px;
@@ -138,30 +157,35 @@ export function createVirtualStickController(stageWrap) {
           margin-left: -17px;
           margin-top: -17px;
         }
-        .vstick-btn-col {
-          gap: 6px;
-        }
-        #vstick-sprint, #vstick-jump {
+        #vstick-sprint {
           width: 38px;
           height: 38px;
-          font-size: 11px;
+          font-size: 12px;
+        }
+        #vstick-jump {
+          width: 46px;
+          height: 46px;
+          font-size: 14px;
         }
       }
     </style>
     <div id="vstick-pad" aria-label="漫游摇杆">
       <div id="vstick-knob"></div>
     </div>
-    <div class="vstick-btn-col">
-      <button id="vstick-jump" type="button" title="腾空跳跃 (Space)">🪽跳</button>
-      <button id="vstick-sprint" type="button" title="按住或切换疾行">⚡疾</button>
-    </div>
+  `;
+  const actions = document.createElement("div");
+  actions.id = "vstick-actions";
+  actions.innerHTML = `
+    <button id="vstick-sprint" type="button" title="按住或切换疾行">疾</button>
+    <button id="vstick-jump" type="button" title="腾空跳跃 (Space)">跃</button>
   `;
   stageWrap.appendChild(root);
+  stageWrap.appendChild(actions);
 
   const pad = root.querySelector("#vstick-pad");
   const knob = root.querySelector("#vstick-knob");
-  const sprintBtn = root.querySelector("#vstick-sprint");
-  const jumpBtn = root.querySelector("#vstick-jump");
+  const sprintBtn = actions.querySelector("#vstick-sprint");
+  const jumpBtn = actions.querySelector("#vstick-jump");
 
   let activePointerId = null;
   let activeTouchId = null;
@@ -320,7 +344,9 @@ export function createVirtualStickController(stageWrap) {
 
   return {
     setVisible(show) {
-      root.classList.toggle("visible", Boolean(show));
+      const vis = Boolean(show);
+      root.classList.toggle("visible", vis);
+      actions.classList.toggle("visible", vis);
       if (!show && (activePointerId !== null || activeTouchId !== null)) {
         resetStick();
       }
