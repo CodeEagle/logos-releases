@@ -403,6 +403,25 @@ export function createVisualProbeApi(deps) {
       if (hud && hud.width > 0) ctx.drawImage(hud, 0, 0, comp.width, comp.height);
       return comp.toDataURL("image/png");
     },
+    async advanceLiveFrames(count = 16, dt = 0.05) {
+      deps.releaseWorldGate?.();
+      deps.setVisualProbeOverride(null);
+      const pPos = deps.getTownPlayerActor?.()?.group?.position;
+      if (pPos && deps.chunkStreamer?.flushForPose) {
+        await deps.chunkStreamer.flushForPose(pPos.x, pPos.z, 34);
+      }
+      deps.renderFrameNow(performance.now(), dt);
+      await Promise.all([
+        ...Array.from(deps.glbPromiseCache.values()),
+        deps.waitForPbrTexturesReady ? deps.waitForPbrTexturesReady() : Promise.resolve(),
+      ]);
+      deps.flushStaticHeroBatch?.();
+      const steps = Math.max(1, Number(count) || 16);
+      for (let i = 0; i < steps; i += 1) {
+        deps.renderFrameNow(performance.now(), dt);
+      }
+      deps.renderer.getContext?.()?.finish?.();
+    },
     async captureMasterView(cfg = {}) {
       deps.releaseWorldGate?.();
       deps.setPauseAutoLoop(true);
