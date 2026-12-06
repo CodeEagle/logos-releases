@@ -1,0 +1,49 @@
+{
+  "appId": "com.codeeagle.logos",
+  "tickHz": 60,
+  "rasterDensity": 1,
+  "enginePath": "engine/pocketjs.wasm",
+  "qjbcUrl": "app.qjbc",
+  "pakUrl": "app.pak",
+  "bindingGeneration": 12,
+  "requires": [
+    "text.layout.native"
+  ],
+  "optional": [
+    "platform.systemUi.set",
+    "platform.haptics.perform",
+    "platform.links.initial",
+    "platform.links.latest",
+    "platform.links.events",
+    "platform.storage.get",
+    "platform.storage.set",
+    "platform.storage.remove",
+    "platform.storage.keys",
+    "platform.storage.batch",
+    "plugins.packageInfo",
+    "logos.speech.speak",
+    "logos.speech.listen",
+    "scene3d.configure",
+    "scene3d.sync",
+    "scene3d.command"
+  ],
+  "metadata": {
+    "bindingGeneration": 12,
+    "bytecodeBytes": 1328869,
+    "engineAbi": "5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+    "entryFormat": "quickjs-bytecode",
+    "formatVersion": 1,
+    "headerBytes": 124,
+    "kind": "script",
+    "payloadSha256": "63cd5cb8ba832ec6a3a7d5c415f858d7a113b36cf8104fddb7e79a24d2c5a62d",
+    "runtimeAbi": "quickjs-bytecode-v1:5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+    "sourceSha256": "e7db9b0052f413208d99613f469b953caa311f8bf58300ea6538bef0039e6d04",
+    "tickHz": 60,
+    "version": "1.0.0",
+    "build": 1,
+    "fonts": "host",
+    "imageDelivery": "pak",
+    "buildFingerprint": "7b70868177f2395a8d271554dcfb1adadb4c8f6afe7b3fc0124d439296d3bd2b"
+  },
+  "renderWorker": false
+}

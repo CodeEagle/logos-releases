@@ -1,0 +1,11 @@
+{
+  "target": "web-host-qjbc",
+  "appId": "com.codeeagle.logos",
+  "hostRuntime": "WebAssembly + Canvas2D",
+  "enginePath": "engine/pocketjs.wasm",
+  "qjbc": "app.qjbc",
+  "pak": "app.pak",
+  "bindingGeneration": 12,
+  "tickHz": 60,
+  "wasmBytes": 2861708
+}

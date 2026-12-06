@@ -1,0 +1,35 @@
+{
+  "$schema": "https://pocketjs.dev/schema/pocket-guest-manifest.json",
+  "protocolVersion": 1,
+  "capabilities": {
+    "requires": [
+      "text.layout.native"
+    ],
+    "optional": [
+      "platform.systemUi.set",
+      "platform.haptics.perform",
+      "platform.links.initial",
+      "platform.links.latest",
+      "platform.links.events",
+      "platform.storage.get",
+      "platform.storage.set",
+      "platform.storage.remove",
+      "platform.storage.keys",
+      "platform.storage.batch",
+      "plugins.packageInfo",
+      "logos.speech.speak",
+      "logos.speech.listen",
+      "scene3d.configure",
+      "scene3d.sync",
+      "scene3d.command"
+    ]
+  },
+  "permissions": {
+    "optional": [
+      "network"
+    ]
+  },
+  "version": "1.0.0",
+  "build": 1,
+  "fonts": "host"
+}
