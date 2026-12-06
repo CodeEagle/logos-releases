@@ -58,11 +58,18 @@ function createFallbackDetailMap(THREE) {
   return tex;
 }
 
-function classifyPhysicalSurface(THREE, srcMat, windSway) {
+function classifyPhysicalSurface(THREE, srcMat, windSway, isCharacter = false) {
   const explicit = srcMat.userData?.matClass || "";
   const col = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
   const hsl = { h: 0, s: 0, l: 1 };
   col.getHSL(hsl);
+
+  if (isCharacter || explicit === "character") {
+    if (typeof srcMat.metalness === "number" && srcMat.metalness > 0.35) {
+      return { color: col, roughness: 0.44, metalness: 0.48, envMapIntensity: 0.42, foliageSss: 0.0, microNormalStrength: 0.0, cls: "c" };
+    }
+    return { color: col, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.22, foliageSss: 0.0, microNormalStrength: 0.0, cls: "c" };
+  }
 
   // 压制 KayKit 高饱和塑料原色，向自然矿物/植物颜料靠拢
   if (hsl.s > 0.56 && explicit !== "emissive") {
@@ -135,12 +142,13 @@ export class StylizedMaterialPool {
       return srcMat.map((m) => this.getStylizedMaterial(m, opts));
     }
     const { THREE, uniforms } = this;
+    const isCharacter = Boolean(opts?.isCharacter || srcMat.userData?.matClass === "character");
     const windSway = Boolean(opts?.windSway || srcMat.userData?.windSway);
     const polyOffset = Number(opts?.polygonOffsetFactor ?? srcMat.userData?.polygonOffsetFactor ?? 0);
     const worldMap = srcMat.userData?.worldMap || null;
     const worldNormalMap = srcMat.userData?.worldNormalMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
-    const phys = classifyPhysicalSurface(THREE, srcMat, windSway);
+    const phys = classifyPhysicalSurface(THREE, srcMat, windSway, isCharacter);
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
     const colKey = phys.color.getHexString();
@@ -155,8 +163,16 @@ export class StylizedMaterialPool {
     if (hit) return hit;
 
     const isCutout = (srcMat.alphaTest || 0) > 0.05;
-    if (srcMat.map && this.maxAnisotropy > 1) {
-      srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);
+    if (srcMat.map) {
+      if (this.maxAnisotropy > 1) {
+        srcMat.map.anisotropy = Math.max(srcMat.map.anisotropy || 1, this.maxAnisotropy);
+      }
+      if (!srcMat.map.isDataTexture && (srcMat.map.minFilter !== THREE.LinearMipmapLinearFilter || srcMat.map.magFilter !== THREE.LinearFilter)) {
+        srcMat.map.minFilter = THREE.LinearMipmapLinearFilter;
+        srcMat.map.magFilter = THREE.LinearFilter;
+        srcMat.map.generateMipmaps = true;
+        srcMat.map.needsUpdate = true;
+      }
     }
     if (srcMat.normalMap && this.maxAnisotropy > 1) {
       srcMat.normalMap.anisotropy = Math.max(srcMat.normalMap.anisotropy || 1, this.maxAnisotropy);
@@ -167,7 +183,11 @@ export class StylizedMaterialPool {
       map: worldMap ? null : srcMat.map || null,
       normalMap: worldNormalMap ? null : srcMat.normalMap || null,
       vertexColors: useVertexColors,
-      roughness: isCutout ? 0.78 : (opts?.roughness ?? srcMat.userData?.roughness ?? (srcMat.roughness != null && srcMat.roughness < 0.35 ? srcMat.roughness : phys.roughness)),
+      roughness: isCutout
+        ? 0.78
+        : isCharacter
+          ? (opts?.roughness ?? srcMat.userData?.roughness ?? phys.roughness)
+          : (opts?.roughness ?? srcMat.userData?.roughness ?? (srcMat.roughness != null && srcMat.roughness < 0.35 ? srcMat.roughness : phys.roughness)),
       metalness: opts?.metalness ?? srcMat.userData?.metalness ?? (typeof srcMat.metalness === "number" && srcMat.metalness > 0.15 ? srcMat.metalness : phys.metalness),
       envMapIntensity: phys.envMapIntensity,
       emissive: srcMat.emissive ? srcMat.emissive.clone() : new THREE.Color(0x000000),
@@ -187,6 +207,7 @@ export class StylizedMaterialPool {
     const foliageSss = phys.foliageSss;
     const microNormalStrength = phys.microNormalStrength;
     const isMetalClass = phys.cls === "m" ? 1.0 : 0.0;
+    const isCharCls = phys.cls === "c";
     pbr.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = uniforms.uTime;
       shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
@@ -240,7 +261,8 @@ export class StylizedMaterialPool {
             logosLocalNormal = mat3( instanceMatrix ) * logosLocalNormal;
           #endif
           vLogosWorldPos = ( modelMatrix * logosLocalPos ).xyz;
-          vLogosWorldNormal = normalize( mat3( modelMatrix ) * logosLocalNormal );
+          vec3 logosWorldN = mat3( modelMatrix ) * logosLocalNormal;
+          vLogosWorldNormal = normalize( logosWorldN + vec3( 0.0, 1e-5, 0.0 ) );
           `,
         );
 
@@ -257,35 +279,9 @@ export class StylizedMaterialPool {
         `
         : "#include <map_fragment>";
 
-      shader.fragmentShader =
-        worldHeader +
-        `
-        uniform float uTime;
-        uniform vec3 uPlayerPos;
-        uniform float uMistRadius;
-        uniform vec3 uMistColor;
-        uniform vec3 uSunTint;
-        uniform vec3 uShadowTint;
-        uniform vec3 uRimTint;
-        uniform float uSaturation;
-        uniform float uStylizedMix;
-        uniform float uWindowGlow;
-        uniform float uSnowAmount;
-        uniform float uRainWetness;
-        uniform vec3 uSkyZenithColor;
-        uniform vec3 uSkyHorizonColor;
-        uniform sampler2D uDetailMap;
-        uniform float uFoliageSss;
-        uniform float uMicroNormalStrength;
-        uniform float uIsMetal;
-        varying vec3 vLogosWorldPos;
-        varying vec3 vLogosWorldNormal;
-        ` +
-        shader.fragmentShader
-          .replace("#include <map_fragment>", mapFragmentPatch)
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `
+      const roughnessPatch = isCharCls
+        ? "#include <roughnessmap_fragment>"
+        : `
             #include <roughnessmap_fragment>
             vec2 triCoordBase = vLogosWorldPos.xz + vec2(vLogosWorldPos.y * 0.67, -vLogosWorldPos.y * 0.53);
             mat2 rotA = mat2(0.9171, -0.3986, 0.3986, 0.9171);
@@ -318,20 +314,42 @@ export class StylizedMaterialPool {
             float rainRoughPool = clamp(uRainWetness * (0.25 + 0.75 * puddleMask) * upSurfRough, 0.0, 0.88);
             float wetMod = clamp(max(canalWetSkirt * 0.68, rainRoughPool), 0.0, 0.90);
             roughnessFactor = mix(roughnessFactor, mix(0.52, 0.26, puddleMask), wetMod * 0.72);
-            `,
-          )
-          .replace(
-            "#include <normal_fragment_maps>",
-            `
+            `;
+
+      const normalPatch = isCharCls
+        ? "#include <normal_fragment_maps>"
+        : `
             #include <normal_fragment_maps>
             vec2 microN = ((detA.xy * 2.0 - 1.0) * 0.62 + (detB.xy * 2.0 - 1.0) * 0.38) * uMicroNormalStrength;
             ${worldNormalMap ? "microN += (wnSample.xy * 2.0 - 1.0) * (uMicroNormalStrength * 1.15);" : ""}
             normal = normalize(normal + vec3(microN.x, microN.y, 0.0));
-            `,
-          )
-          .replace(
-            "#include <opaque_fragment>",
+            `;
+
+      const opaquePatch = isCharCls
+        ? `
+            vec3 frontWorldN = normalize(vLogosWorldNormal + vec3(0.0, 1e-5, 0.0)) * (gl_FrontFacing ? 1.0 : -1.0);
+            float lumaBase = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.06);
+            float lumaOut = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+            float lightRatio = clamp(lumaOut / lumaBase, 0.0, 1.55);
+            float celRamp = smoothstep(0.18, 0.86, lightRatio);
+            vec3 shadowCel = diffuseColor.rgb * mix(vec3(1.0), uShadowTint, 0.55);
+            vec3 litCel = diffuseColor.rgb * uSunTint * 1.03;
+            vec3 warmCoolWash = mix(shadowCel, litCel, celRamp);
+            vec3 viewDirW = normalize(cameraPosition - vLogosWorldPos);
+            float fresnelSoft = pow(clamp(1.0 - max(dot(frontWorldN, viewDirW), 0.0), 0.0, 1.0), 4.0);
+            warmCoolWash += uRimTint * fresnelSoft * smoothstep(0.32, 1.05, lightRatio) * 0.05;
+            float skyBounce = smoothstep(0.0, 0.85, frontWorldN.y) * (1.0 - smoothstep(0.32, 0.88, lightRatio));
+            warmCoolWash += uSkyHorizonColor * skyBounce * 0.04;
+            vec3 blended = mix(outgoingLight, mix(outgoingLight, warmCoolWash, 0.36) + totalEmissiveRadiance * 0.35, uStylizedMix * 0.75);
+            float gray = dot(blended, vec3(0.2126, 0.7152, 0.0722));
+            blended = mix(vec3(gray), blended, uSaturation);
+            float chunkDist = length(vLogosWorldPos.xz - uPlayerPos.xz);
+            float aerialMist = smoothstep(uMistRadius * 0.88, uMistRadius * 1.62, chunkDist);
+            float horizonMist = smoothstep(68.0, 142.0, chunkDist);
+            outgoingLight = mix(blended, uMistColor, max(aerialMist * 0.30, horizonMist * 0.68));
+            #include <opaque_fragment>
             `
+        : `
             vec3 frontWorldN = normalize(vLogosWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
             float grainA = detA.a;
             float grainB = detB.a;
@@ -407,11 +425,40 @@ export class StylizedMaterialPool {
             float horizonMist = smoothstep(68.0, 142.0, chunkDist);
             outgoingLight = mix(blended, uMistColor, max(aerialMist * 0.36, horizonMist * 0.72));
             #include <opaque_fragment>
-            `,
-          );
+            `;
+
+      shader.fragmentShader =
+        worldHeader +
+        `
+        uniform float uTime;
+        uniform vec3 uPlayerPos;
+        uniform float uMistRadius;
+        uniform vec3 uMistColor;
+        uniform vec3 uSunTint;
+        uniform vec3 uShadowTint;
+        uniform vec3 uRimTint;
+        uniform float uSaturation;
+        uniform float uStylizedMix;
+        uniform float uWindowGlow;
+        uniform float uSnowAmount;
+        uniform float uRainWetness;
+        uniform vec3 uSkyZenithColor;
+        uniform vec3 uSkyHorizonColor;
+        uniform sampler2D uDetailMap;
+        uniform float uFoliageSss;
+        uniform float uMicroNormalStrength;
+        uniform float uIsMetal;
+        varying vec3 vLogosWorldPos;
+        varying vec3 vLogosWorldNormal;
+        ` +
+        shader.fragmentShader
+          .replace("#include <map_fragment>", mapFragmentPatch)
+          .replace("#include <roughnessmap_fragment>", roughnessPatch)
+          .replace("#include <normal_fragment_maps>", normalPatch)
+          .replace("#include <opaque_fragment>", opaquePatch);
     };
     pbr.customProgramCacheKey = () =>
-      `logos-pbr-v71-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}-${useVertexColors ? 1 : 0}`;
+      `logos-pbr-v72-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}-${useVertexColors ? 1 : 0}`;
     this.cache.set(key, pbr);
     return pbr;
   }

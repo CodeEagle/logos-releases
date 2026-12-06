@@ -43,7 +43,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = isMobile ? Math.min(1.5, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
+  const maxNativeDpr = isMobile ? Math.min(1.85, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture), powerPreference: "high-performance" });
   renderer.setPixelRatio(maxNativeDpr);
@@ -450,6 +450,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const smoothCamLook = new THREE.Vector3(0, 1.1, 8);
   const tmpCamGoal = new THREE.Vector3();
   const tmpLookGoal = new THREE.Vector3();
+  const tmpHeroProj = new THREE.Vector3();
 
   let fpsFrameCount = 0;
   let fpsWindowStart = performance.now();
@@ -788,28 +789,39 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const ap = optics?.aperture || "f4.0";
     const isDioOptic =
       latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso" || currentArtStyle === "miniature_pbr";
+    const liveMobileGameplay = !visualProbeOverride && isMobile && !isDioOptic && ap !== "f1.8";
+    const liveMobilePost = !visualProbeOverride && isMobile;
     const tiltShiftStrength = typeof visualProbeOverride?.tiltShiftStrength === "number"
       ? visualProbeOverride.tiltShiftStrength
-      : ap === "f1.8" ? (isDioOptic ? 0.95 : 0.85) : ap === "f4.0" ? (isDioOptic ? 0.68 : 0.42) : 0.0;
+      : (isCombat || liveMobileGameplay) ? 0.0
+        : ap === "f1.8" ? (isDioOptic ? 0.95 : 0.85)
+          : ap === "f4.0" ? (isDioOptic ? 0.68 : (!visualProbeOverride && camera.aspect < 0.85 ? 0.0 : !visualProbeOverride ? 0.18 : 0.42)) : 0.0;
     const activeLookTarget = visualProbeOverride ? tmpLookGoal.set(...visualProbeOverride.lookAt) : smoothCamLook;
     const focusDepth = typeof visualProbeOverride?.focusDepth === "number"
       ? visualProbeOverride.focusDepth
       : camera.position.distanceTo(activeLookTarget);
+    let focusY = 0.48;
+    if (!visualProbeOverride && !isCombat && townPlayerActor && tiltShiftStrength > 0.01) {
+      tmpHeroProj.set(townPlayerActor.group.position.x, townPlayerActor.group.position.y + 1.0, townPlayerActor.group.position.z).project(camera);
+      focusY = Math.max(0.24, Math.min(0.62, tmpHeroProj.y * 0.5 + 0.5));
+    }
     const nightOrRainBoost =
       atmosphereBlender.windowGlow * 0.14 + atmosphereBlender.rainIntensity * 0.06 + (isCombat ? 0.05 : 0);
     const isSoftwareBootFast = isSoftwareGl && !visualProbeOverride && !window.__logosBootTelemetry?.hudReadyMs;
     if (!isSoftwareBootFast) ensureSkyPmrem();
     postProcessor.render(scene, camera, {
       enabled: !isEco && !isSoftwareBootFast,
-      bloomStrength: Math.min(0.42, 0.20 + nightOrRainBoost),
-      threshold: atmosphereBlender.windowGlow > 0.3 ? 0.88 : 0.94,
+      bloomStrength: liveMobilePost ? Math.min(0.26, 0.12 + nightOrRainBoost * 0.72) : Math.min(0.42, 0.20 + nightOrRainBoost),
+      threshold: liveMobilePost ? (atmosphereBlender.windowGlow > 0.3 ? 0.91 : 0.97) : (atmosphereBlender.windowGlow > 0.3 ? 0.88 : 0.94),
+      knee: liveMobilePost ? 0.15 : 0.30,
       exposure: 1.04,
       vignette: isCombat ? 0.14 : 0.08,
       tiltShiftStrength,
       focusDepth,
+      focusY,
       tiltBand: ap === "f1.8" ? 0.25 : 0.31,
-      aoStrength: ap === "f11" ? 0.36 : (currentArtStyle === "miniature_pbr" ? 0.50 : 0.44),
-      sharpness: currentArtStyle === "miniature_pbr" ? 0.64 : 0.58,
+      aoStrength: liveMobilePost ? 0.26 : (ap === "f11" ? 0.36 : (currentArtStyle === "miniature_pbr" ? 0.50 : 0.44)),
+      sharpness: liveMobilePost ? 0.34 : (currentArtStyle === "miniature_pbr" ? 0.64 : 0.58),
     });
     measuredDrawCalls = renderer.info.render.calls;
     if (!firstFrameRendered) {

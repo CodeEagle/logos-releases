@@ -17,7 +17,7 @@ export class RiggedActorInstance {
     this.modelRoot = SkeletonUtils.clone(protoScene);
     this.modelRoot.scale.setScalar(scale);
     this.outlineMeshes = [];
-    this.outlineVisible = withInkOutline;
+    this.outlineVisible = false;
     this.sharedOutlineMat = matPool?.sharedOutlineMat || null;
     this.flashOutlineMat = withInkOutline
       ? new THREE.MeshBasicMaterial({
@@ -37,9 +37,9 @@ export class RiggedActorInstance {
     this.modelRoot.traverse((n) => {
       if (n.isMesh) {
         n.castShadow = true;
-        n.receiveShadow = true;
+        n.receiveShadow = false;
         if (matPool) {
-          n.material = matPool.getStylizedMaterial(n.material);
+          n.material = matPool.getStylizedMaterial(n.material, { isCharacter: true });
         }
         if (withInkOutline && this.flashOutlineMat) {
           sourceMeshes.push(n);
@@ -111,8 +111,9 @@ export class RiggedActorInstance {
     clone.traverse((m) => {
       if (m.isMesh) {
         m.castShadow = true;
+        m.receiveShadow = false;
         if (this.matPool) {
-          m.material = this.matPool.getStylizedMaterial(m.material);
+          m.material = this.matPool.getStylizedMaterial(m.material, { isCharacter: true });
         }
       }
     });

@@ -211,6 +211,20 @@ assert.match(
   "scene3d-diorama-post.js must explicitly set samples: 0 on sceneRt",
 );
 
+// 5. 角色材质与阴影防护：禁止 SkinnedMesh 接收自阴影闪烁，必须启用 cls: "c" 哑光手绘皮肤材质分支
+const actorsSrc = readFileSync(join(webShellDir, "scene3d-actors.js"), "utf8");
+const stylizedSrc = readFileSync(join(webShellDir, "scene3d-stylized.js"), "utf8");
+assert.match(
+  actorsSrc,
+  /n\.receiveShadow\s*=\s*false[\s\S]*isCharacter\s*:\s*true/,
+  "scene3d-actors.js must disable self receiveShadow and pass isCharacter: true",
+);
+assert.match(
+  stylizedSrc,
+  /cls\s*:\s*"c"/,
+  "scene3d-stylized.js must define dedicated character PBR class 'c'",
+);
+
 console.log(
   `[rendering-static-gate] PASS: ${jsFiles.length} web-shell JS modules <= 1000 lines, node --check clean, CI shellFiles complete (${scene3dFilesOnDisk.length} scene3d-* modules), GLSL balanced, sceneRt samples=0 safe.`,
 );

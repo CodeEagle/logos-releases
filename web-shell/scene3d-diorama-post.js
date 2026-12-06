@@ -490,9 +490,9 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
     resize(cssWidth, cssHeight, dpr = 1) {
       const ow = Math.max(2, Math.round(cssWidth * dpr));
       const oh = Math.max(2, Math.round(cssHeight * dpr));
-      const scale = dpr >= 1.5
-        ? (isMobile ? 0.68 : 0.72)
-        : (isSoftwareGl ? 0.85 : 0.80);
+      const scale = isMobile
+        ? (dpr >= 1.5 ? 0.90 : 0.95)
+        : (dpr >= 1.5 ? 0.72 : (isSoftwareGl ? 0.85 : 0.80));
       const iw = Math.max(64, Math.round(ow * scale));
       const ih = Math.max(64, Math.round(oh * scale));
       if (iw === internalW && ih === internalH && ow === outputW && oh === outputH && sceneRt) return;
@@ -511,6 +511,7 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
         enabled = true,
         bloomStrength = 0.24,
         threshold = 0.94,
+        knee = 0.30,
         exposure = 1.04,
         vignette = 0.08,
         tiltShiftStrength = 0.0,
@@ -546,6 +547,7 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
 
       thresholdAoMat.uniforms.uSource.value = sceneRt.texture;
       thresholdAoMat.uniforms.uThreshold.value = threshold;
+      thresholdAoMat.uniforms.uKnee.value = knee;
       thresholdAoMat.uniforms.uCameraNear.value = camNear;
       thresholdAoMat.uniforms.uCameraFar.value = camFar;
       thresholdAoMat.uniforms.uAoStrength.value = aoStrength;
