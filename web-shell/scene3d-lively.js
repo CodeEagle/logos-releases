@@ -108,7 +108,7 @@ const EAVE_SPECS = [
   { id: "guild", x: -8.6, z: -20.8, yaw: 0.18, roofHex: 0x1d4ed8, glb: "crest_sword_shield", extraGlb: "banner_azure", theme: "bounty" },
   { id: "apothecary", x: -24.8, z: -22.6, yaw: 0.28, roofHex: 0x15803d, glb: "sack", extraGlb: "table_study", theme: "herbs" },
   { id: "cathedral", x: 24.6, z: -22.4, yaw: -0.28, roofHex: 0xb91c1c, glb: "shelf_candles", extraGlb: "candle_cluster", theme: "ema" },
-  { id: "camp", x: 32.2, z: -42.8, yaw: -0.42, roofHex: 0x0f766e, glb: "candle_cluster", extraGlb: "tent", theme: "armillary" },
+  { id: "camp", x: 19.6, z: -38.8, yaw: 0.48, roofHex: 0x0f766e, glb: "candle_cluster", extraGlb: "table_study", theme: "armillary" },
   { id: "outpost", x: -6.2, z: -48.4, yaw: 0.24, roofHex: 0x374151, glb: "torch_lit", extraGlb: "crest_sword_shield", theme: "war_map" },
 ];
 

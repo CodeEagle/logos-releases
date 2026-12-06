@@ -171,7 +171,6 @@ const CHUNK_LANDMARK_SPECS = {
   "0,0": {
     districtId: "well_plaza",
     buildings: [
-      ["world/well_yellow.glb", -5.2, 18.4, 3.65, 0.35, false],
       ["world/home_red_b.glb", 9.8, 14.6, 4.45, -1.52, true],
       ["world/home_yellow_b.glb", -10.2, 14.2, 4.45, 1.52, true],
       ["world/home_wayfarer.glb", -9.6, 23.6, 4.35, 1.28, true],
@@ -396,21 +395,45 @@ export class ChunkedWorldStreamer {
     this.maxResidentChunks = this.isMobile ? 7 : 10;
     this.frameSeq = 0;
 
-    this.sharedGrassGeo = new THREE.ConeGeometry(0.14, 0.58, 3);
-    this.sharedGrassGeo.translate(0, 0.29, 0);
+    const gPos = [];
+    const gNorm = [];
+    for (let b = 0; b < 5; b += 1) {
+      const a = (b / 5) * Math.PI * 2 + (b % 2) * 0.18;
+      const bw = 0.044 + (b % 2) * 0.012;
+      const bh = 0.28 + (b % 3) * 0.08;
+      const lean = 0.09 + (b % 2) * 0.05;
+      const ox = Math.cos(a) * 0.05;
+      const oz = Math.sin(a) * 0.05;
+      const tx = -Math.sin(a) * bw;
+      const tz = Math.cos(a) * bw;
+      const ax = ox + Math.cos(a) * lean;
+      const az = oz + Math.sin(a) * lean;
+      const midX = ox + Math.cos(a) * lean * 0.35;
+      const midZ = oz + Math.sin(a) * lean * 0.35;
+      gPos.push(
+        ox - tx, 0, oz - tz, ox + tx, 0, oz + tz, midX + tx * 0.55, bh * 0.55, midZ + tz * 0.55,
+        ox - tx, 0, oz - tz, midX + tx * 0.55, bh * 0.55, midZ + tz * 0.55, midX - tx * 0.55, bh * 0.55, midZ - tz * 0.55,
+        midX - tx * 0.55, bh * 0.55, midZ - tz * 0.55, midX + tx * 0.55, bh * 0.55, midZ + tz * 0.55, ax, bh, az,
+      );
+      for (let k = 0; k < 9; k += 1) gNorm.push(Math.cos(a) * 0.25, 0.94, Math.sin(a) * 0.25);
+    }
+    this.sharedGrassGeo = new THREE.BufferGeometry();
+    this.sharedGrassGeo.setAttribute("position", new THREE.Float32BufferAttribute(gPos, 3));
+    this.sharedGrassGeo.setAttribute("normal", new THREE.Float32BufferAttribute(gNorm, 3));
     this.grassUniforms = {
       uTime: { value: 0 },
       uTipColor: { value: new THREE.Color(0x8cb84b) },
       uBaseColor: { value: new THREE.Color(0x2b5929) },
     };
     this.sharedGrassMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
       uniforms: this.grassUniforms,
       vertexShader: `
         uniform float uTime;
         varying float vH;
         varying float vSeed;
         void main() {
-          vH = clamp(position.y / 0.58, 0.0, 1.0);
+          vH = clamp(position.y / 0.44, 0.0, 1.0);
           vec4 wb = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           vSeed = fract(sin(wb.x * 12.9898 + wb.z * 78.233) * 43758.5453);
           vec3 p = position;
@@ -449,7 +472,11 @@ export class ChunkedWorldStreamer {
 
   _buildGlobalGrassInst() {
     const { THREE } = this;
-    const grassPerChunk = this.isMobile ? 22 : 42;
+    const grassPerChunk = this.isMobile ? 32 : 58;
+    const pavedCircles = [
+      [0, 18, 9.8], [0, 40, 8.0], [28, 18.5, 8.8], [-26, 18.5, 8.6], [-38, 40, 8.0],
+      [0, -20, 9.6], [-28, -20, 8.2], [28, -20, 8.4], [30, -44, 8.8], [0, -48, 8.6],
+    ];
     const dummy = this._tmpDummy;
     const matrices = [];
     for (const entry of this.chunks.values()) {
@@ -460,11 +487,14 @@ export class ChunkedWorldStreamer {
       };
       let placed = 0;
       let guard = 0;
-      while (placed < grassPerChunk && guard < 140) {
+      while (placed < grassPerChunk && guard < 220) {
         guard += 1;
         const gx = entry.minX + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
         const gz = entry.minZ + 1.1 + rnd() * (CHUNK_SIZE - 2.2);
-        if (Math.abs(gz) < 8.2 || (Math.abs(gx) < 3.8 && Math.abs(gz) < 55.0)) continue;
+        if (Math.abs(gz) < 8.2 || (Math.abs(gx) < 3.6 && Math.abs(gz) < 55.0)) continue;
+        if (Math.abs(gz - 18.5) < 2.6 && Math.abs(gx) < 30.0) continue;
+        if (Math.abs(gz + 20.0) < 2.6 && Math.abs(gx) < 30.0) continue;
+        if (pavedCircles.some(([px, pz, pr]) => (gx - px) ** 2 + (gz - pz) ** 2 < pr * pr)) continue;
         dummy.position.set(gx, 0, gz);
         dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
         const sc = 0.86 + rnd() * 0.72;

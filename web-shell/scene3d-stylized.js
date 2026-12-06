@@ -146,8 +146,11 @@ export class StylizedMaterialPool {
     const colKey = phys.color.getHexString();
     const emKey = srcMat.emissive ? srcMat.emissive.getHexString() : "000000";
     const alphaKey = Math.round((srcMat.alphaTest || 0) * 100);
-    const sideKey = srcMat.side === THREE.DoubleSide ? "ds" : "fs";
-    const key = `${mapKey}_${wnKey}_${colKey}_${emKey}_${phys.cls}_${srcMat.transparent ? "t" : "o"}_${alphaKey}_${sideKey}_${windSway ? "w" : "s"}_${polyOffset}`;
+    const isDoubleSide = Boolean(opts?.doubleSide || srcMat.side === THREE.DoubleSide);
+    const useVertexColors = Boolean(opts?.vertexColors || srcMat.vertexColors);
+    const sideKey = isDoubleSide ? "ds" : "fs";
+    const vcKey = useVertexColors ? "vc" : "nc";
+    const key = `${mapKey}_${wnKey}_${colKey}_${emKey}_${phys.cls}_${srcMat.transparent ? "t" : "o"}_${alphaKey}_${sideKey}_${vcKey}_${windSway ? "w" : "s"}_${polyOffset}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
 
@@ -163,6 +166,7 @@ export class StylizedMaterialPool {
       color: phys.color,
       map: worldMap ? null : srcMat.map || null,
       normalMap: worldNormalMap ? null : srcMat.normalMap || null,
+      vertexColors: useVertexColors,
       roughness: isCutout ? 0.78 : (opts?.roughness ?? srcMat.userData?.roughness ?? (srcMat.roughness != null && srcMat.roughness < 0.35 ? srcMat.roughness : phys.roughness)),
       metalness: opts?.metalness ?? srcMat.userData?.metalness ?? (typeof srcMat.metalness === "number" && srcMat.metalness > 0.15 ? srcMat.metalness : phys.metalness),
       envMapIntensity: phys.envMapIntensity,
@@ -171,7 +175,7 @@ export class StylizedMaterialPool {
       transparent: Boolean(srcMat.transparent),
       opacity: srcMat.opacity ?? 1,
       alphaTest: srcMat.alphaTest ?? 0,
-      side: srcMat.side ?? THREE.FrontSide,
+      side: isDoubleSide ? THREE.DoubleSide : (srcMat.side ?? THREE.FrontSide),
       polygonOffset: polyOffset !== 0 || Boolean(srcMat.polygonOffset),
       polygonOffsetFactor: polyOffset !== 0 ? polyOffset : (srcMat.polygonOffsetFactor || 0),
       polygonOffsetUnits: polyOffset !== 0 ? polyOffset * 2 : (srcMat.polygonOffsetUnits || 0),
@@ -310,7 +314,7 @@ export class StylizedMaterialPool {
               float dryCrevice = mix(0.94, clamp(roughnessFactor - 0.22, 0.52, 0.78), seamMask * (0.45 + 0.55 * facetWear));
               roughnessFactor = mix(roughnessFactor, dryCrevice, 0.88);
             }
-            float upSurfRough = smoothstep(0.55, 0.92, vLogosWorldNormal.y);
+            float upSurfRough = smoothstep(0.55, 0.92, vLogosWorldNormal.y * (gl_FrontFacing ? 1.0 : -1.0));
             float rainRoughPool = clamp(uRainWetness * (0.25 + 0.75 * puddleMask) * upSurfRough, 0.0, 0.88);
             float wetMod = clamp(max(canalWetSkirt * 0.68, rainRoughPool), 0.0, 0.90);
             roughnessFactor = mix(roughnessFactor, mix(0.52, 0.26, puddleMask), wetMod * 0.72);
@@ -328,13 +332,14 @@ export class StylizedMaterialPool {
           .replace(
             "#include <opaque_fragment>",
             `
+            vec3 frontWorldN = normalize(vLogosWorldNormal) * (gl_FrontFacing ? 1.0 : -1.0);
             float grainA = detA.a;
             float grainB = detB.a;
             float mineralGrain = mix(0.94, 1.06, grainA * 0.62 + grainB * 0.38);
             outgoingLight *= mineralGrain;
 
             // 墙根接触 AO 与运河岸线毛细湿润渐变，增强微缩沙盘接地感
-            float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(vLogosWorldNormal.y));
+            float vertFace = 1.0 - smoothstep(0.35, 0.78, abs(frontWorldN.y));
             float baseContactAo = mix(0.72, 1.03, smoothstep(0.0, 2.0, vLogosWorldPos.y));
             outgoingLight *= mix(1.0, baseContactAo, vertFace * 0.88);
             outgoingLight *= mix(1.0, 0.66, clamp(canalWetSkirt, 0.0, 1.0));
@@ -343,12 +348,12 @@ export class StylizedMaterialPool {
               worldNormalMap
                 ? `
             vec2 wnPerturb = (wnSample.xy * 2.0 - 1.0) * 0.28;
-            vec3 perturbedWorldN = normalize(vec3(vLogosWorldNormal.x + wnPerturb.x, vLogosWorldNormal.y, vLogosWorldNormal.z + wnPerturb.y));
+            vec3 perturbedWorldN = normalize(vec3(frontWorldN.x + wnPerturb.x, frontWorldN.y, frontWorldN.z + wnPerturb.y));
             float mortarShade = mix(0.82, 1.04, smoothstep(0.22, 0.78, 1.0 - puddleMask));
             outgoingLight *= mortarShade;
             `
                 : `
-            vec3 perturbedWorldN = vLogosWorldNormal;
+            vec3 perturbedWorldN = frontWorldN;
             `
             }
 
@@ -388,8 +393,8 @@ export class StylizedMaterialPool {
             }
 
             // 傍晚屋舍窗户暖琥珀透光
-            float winBlueMask = step(diffuseColor.r * 1.06, diffuseColor.b) * (1.0 - smoothstep(0.13, 0.34, lumaBase));
-            float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(vLogosWorldNormal.y)));
+            float winBlueMask = step(diffuseColor.r * 1.03, diffuseColor.b) * (1.0 - smoothstep(0.16, 0.42, lumaBase));
+            float winWallMask = smoothstep(0.65, 1.15, vLogosWorldPos.y) * (1.0 - step(0.58, abs(frontWorldN.y)));
             float winFlicker = 0.94 + 0.06 * sin(uTime * 3.1 + vLogosWorldPos.x * 1.9 + vLogosWorldPos.z * 1.7);
             vec3 winRadiance = vec3(1.0, 0.76, 0.32) * (uWindowGlow * winBlueMask * winWallMask * winFlicker * 1.55);
 
@@ -406,7 +411,7 @@ export class StylizedMaterialPool {
           );
     };
     pbr.customProgramCacheKey = () =>
-      `logos-pbr-v70-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}`;
+      `logos-pbr-v71-${phys.cls}-${worldMap ? 1 : 0}-${worldNormalMap ? 1 : 0}-${windSway ? 1 : 0}-${useVertexColors ? 1 : 0}`;
     this.cache.set(key, pbr);
     return pbr;
   }

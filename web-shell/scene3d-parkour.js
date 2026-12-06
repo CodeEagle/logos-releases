@@ -161,14 +161,14 @@ export function createParkourAndSecretChests({
   const proxyMat = new THREE.MeshBasicMaterial();
   const haloGeo = new THREE.RingGeometry(0.58, 0.86, 28);
   haloGeo.rotateX(-Math.PI / 2);
-  const beamGeo = new THREE.CylinderGeometry(0.22, 0.48, 3.6, 14, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.08, 0.34, 2.35, 14, 1, true);
   const plinthGeo = new THREE.BoxGeometry(1.16, 0.12, 0.88);
   const fallbackChestGeo = new THREE.BoxGeometry(0.76, 0.52, 0.54);
   const sharedHaloMat = new THREE.MeshBasicMaterial({
     color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending,
   });
   const sharedBeamMat = new THREE.MeshBasicMaterial({
-    color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const chestHaloInst = new THREE.InstancedMesh(haloGeo, sharedHaloMat, ROOFTOP_SECRET_CHESTS.length);
   const chestBeamInst = new THREE.InstancedMesh(beamGeo, sharedBeamMat, ROOFTOP_SECRET_CHESTS.length);
@@ -219,7 +219,7 @@ export function createParkourAndSecretChests({
     instDummy.updateMatrix();
     chestHaloInst.setMatrixAt(idx, instDummy.matrix);
     chestHaloInst.setColorAt(idx, haloGoldCol);
-    instDummy.position.set(spec.x, spec.y + 1.9, spec.z);
+    instDummy.position.set(spec.x, spec.y + 1.32, spec.z);
     instDummy.updateMatrix();
     chestBeamInst.setMatrixAt(idx, instDummy.matrix);
 
@@ -531,7 +531,7 @@ export function createParkourAndSecretChests({
         instDummy.updateMatrix();
         chestHaloInst.setMatrixAt(ent.idx, instDummy.matrix);
 
-        instDummy.position.set(ent.spec.x, ent.spec.y + 1.9, ent.spec.z);
+        instDummy.position.set(ent.spec.x, ent.spec.y + 1.32, ent.spec.z);
         instDummy.rotation.set(0, nowSec * 0.9, 0);
         instDummy.scale.setScalar(ent.solved ? 0 : 1);
         instDummy.updateMatrix();
@@ -539,7 +539,7 @@ export function createParkourAndSecretChests({
       }
       chestHaloInst.instanceMatrix.needsUpdate = true;
       chestBeamInst.instanceMatrix.needsUpdate = true;
-      sharedBeamMat.opacity = 0.18 + (0.5 + 0.5 * Math.sin(nowSec * 3.2)) * 0.14;
+      sharedBeamMat.opacity = 0.11 + (0.5 + 0.5 * Math.sin(nowSec * 3.2)) * 0.08;
 
       for (const fv of fishingVisuals) {
         fv.pierGlow.visible = windowGlow > 0.04;
@@ -601,9 +601,9 @@ export function buildHorizonVistaAndTerraces({
   bermInst.receiveShadow = false;
   bermInst.userData = { keepUnmerged: true };
   SUBURBAN_BERMS.forEach(([bx, bz, sx, sy, sz, yaw], i) => {
-    dummy.position.set(bx, -0.36, bz);
+    dummy.position.set(bx, -0.58, bz);
     dummy.rotation.set(0, yaw, 0);
-    dummy.scale.set(sx, sy, sz);
+    dummy.scale.set(sx, sy * 0.64, sz);
     dummy.updateMatrix();
     bermInst.setMatrixAt(i, dummy.matrix);
   });
@@ -630,15 +630,15 @@ export function buildHorizonVistaAndTerraces({
   const mtnColors = [];
   const mtnIndices = [];
   const tmpCol = new THREE.Color();
-  const valleyGrass = new THREE.Color(0x4c7450);
-  const alpineSlope = new THREE.Color(0x526b68);
-  const rockyMid = new THREE.Color(0x647882);
-  const mistPeak = new THREE.Color(0x9eb4c0);
-  const snowCapCol = new THREE.Color(0xedf4f8);
+  const valleyGrass = new THREE.Color(0x567654);
+  const alpineSlope = new THREE.Color(0x5d7878);
+  const rockyMid = new THREE.Color(0x748ca0);
+  const mistPeak = new THREE.Color(0xb0c6d6);
+  const snowCapCol = new THREE.Color(0xf0f6fa);
 
   for (let rIdx = 0; rIdx <= rings; rIdx += 1) {
     const rv = rIdx / rings;
-    const rad = 92.0 + rv * 72.0;
+    const rad = 80.0 + rv * 80.0;
     const ridgeEnv = Math.pow(Math.sin(rv * Math.PI), 0.72);
     for (let aIdx = 0; aIdx <= radialSegs; aIdx += 1) {
       const a = (aIdx / radialSegs) * Math.PI * 2;
@@ -654,10 +654,12 @@ export function buildHorizonVistaAndTerraces({
       mtnVerts.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
 
       const normH = Math.max(0, Math.min(1, (y + 1.2) / 23.0 + (n4 - 0.5) * 0.08));
+      const ridgeShade = 0.88 + 0.16 * Math.cos(a - 0.85) + (n3 - 0.5) * 0.10;
       if (normH < 0.28) tmpCol.copy(valleyGrass).lerp(alpineSlope, normH / 0.28);
       else if (normH < 0.52) tmpCol.copy(alpineSlope).lerp(rockyMid, (normH - 0.28) / 0.24);
       else if (normH < 0.76) tmpCol.copy(rockyMid).lerp(mistPeak, (normH - 0.52) / 0.24);
       else tmpCol.copy(mistPeak).lerp(snowCapCol, (normH - 0.76) / 0.24);
+      tmpCol.multiplyScalar(ridgeShade);
       mtnColors.push(tmpCol.r, tmpCol.g, tmpCol.b);
     }
   }
@@ -686,33 +688,25 @@ export function buildHorizonVistaAndTerraces({
   alpineMesh.receiveShadow = false;
   root.add(alpineMesh);
 
-  const spans = 9;
   const distantStoneMat = matPool.getStylizedMaterial(
-    Object.assign(new THREE.MeshBasicMaterial({ color: 0x9aa9b2 }), { userData: { matClass: "stone" } }),
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0x8fa0aa }), { userData: { matClass: "stone" } }),
   );
-  const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), distantStoneMat, spans + 4);
+  const bastionSpecs = [
+    [-78.0, 2.2, -94.0, 3.2, 8.8, 3.2, 0.28],
+    [-72.5, 1.4, -91.5, 9.6, 5.2, 1.8, -0.14],
+    [74.5, 2.6, -92.5, 3.0, 9.4, 3.0, 0.35],
+    [68.5, 1.4, -89.5, 9.2, 5.0, 1.8, 0.18],
+    [-92.5, 2.4, -58.5, 3.0, 8.8, 3.0, 0.42],
+    [-89.5, 1.3, -52.5, 1.8, 4.8, 8.6, 0.05],
+  ];
+  const aqBoxInst = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), distantStoneMat, bastionSpecs.length);
   aqBoxInst.castShadow = false;
-  for (let s = 0; s <= spans; s += 1) {
-    dummy.position.set(-86 + s * 6.2, 5.4, -88.5 - s * 0.65);
-    dummy.rotation.set(0, -0.12, 0);
-    dummy.scale.set(0.95, 11.8, 1.25);
+  bastionSpecs.forEach(([bx, by, bz, sx, sy, sz, yaw], idx) => {
+    dummy.position.set(bx, by, bz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
-    aqBoxInst.setMatrixAt(s, dummy.matrix);
-  }
-  dummy.position.set(-58.0, 11.4, -91.5);
-  dummy.rotation.set(0, -0.12, 0);
-  dummy.scale.set(56.5, 1.15, 1.55);
-  dummy.updateMatrix();
-  aqBoxInst.setMatrixAt(spans + 1, dummy.matrix);
-  [
-    [74.5, 6.8, -92.5, 2.4, 14.5],
-    [-92.5, 6.2, -58.5, 2.2, 13.0],
-  ].forEach(([tx, ty, tz, tw, th], idx) => {
-    dummy.position.set(tx, ty, tz);
-    dummy.rotation.set(0, 0.35, 0);
-    dummy.scale.set(tw, th, tw);
-    dummy.updateMatrix();
-    aqBoxInst.setMatrixAt(spans + 2 + idx, dummy.matrix);
+    aqBoxInst.setMatrixAt(idx, dummy.matrix);
   });
   aqBoxInst.instanceMatrix.needsUpdate = true;
   root.add(aqBoxInst);

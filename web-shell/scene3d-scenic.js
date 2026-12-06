@@ -259,7 +259,7 @@ export function createScenicMasterpieces({
     }
 
     buildDetailedCampfireHearth({ x: -11.4, z: 4.45, cookingSpotId: "hearth_south" });
-    buildDetailedCampfireHearth({ x: 2.15, z: 6.95, cookingSpotId: "hearth_south" });
+    buildDetailedCampfireHearth({ x: 5.45, z: 6.95, cookingSpotId: "hearth_south" });
   }
 
   function buildDetailedCampfireHearth({ x, z, cookingSpotId }) {
@@ -590,7 +590,7 @@ export function createScenicMasterpieces({
         asyncHeroGroup.add(c);
       }
       if (hearthG?.scene) {
-        for (const [hx, hz, hyaw] of [[-11.4, 4.45, 0.3], [2.15, 6.95, 1.1]]) {
+        for (const [hx, hz, hyaw] of [[-11.4, 4.45, 0.3], [5.45, 6.95, 1.1]]) {
           const h = createMergedStaticClone(THREE, hearthG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
           h.position.set(hx, 0, hz);
           h.rotation.y = hyaw;
@@ -636,8 +636,8 @@ export function createScenicMasterpieces({
           root,
           pineG.scene,
           [
-            [22.2, 0, -41.8, 1.35, 0.2],
-            [23.8, 0, -45.6, 1.52, 1.1],
+            [18.2, 0, -44.6, 1.35, 0.2],
+            [26.2, 0, -52.6, 1.48, 1.1],
             [35.8, 0, -44.6, 1.44, 2.2],
             [36.6, 0, -39.8, 1.28, 0.7],
           ],

@@ -581,9 +581,12 @@ export function bakeAndGroupGeometries(THREE, proto, matPool, windSway = false) 
 
   proto.traverse((n) => {
     if (!n.isMesh || !n.geometry || n.isSkinnedMesh) return;
-    const styledMat = matPool
-      ? matPool.getStylizedMaterial(n.material, windSway ? { windSway: true } : null)
-      : n.material;
+    const forceDoubleSide = /^(KeepRoof|MainRoof|BridgeMasonry|SkiffHull|SkiffCanopy)$/.test(n.name || "");
+    const matOpts =
+      windSway || forceDoubleSide
+        ? { ...(windSway ? { windSway: true } : {}), ...(forceDoubleSide ? { doubleSide: true } : {}) }
+        : null;
+    const styledMat = matPool ? matPool.getStylizedMaterial(n.material, matOpts) : n.material;
     relMat.multiplyMatrices(invRoot, n.matrixWorld);
     if (Array.isArray(styledMat)) {
       n.geometry.userData = { ...n.geometry.userData, sharedGeo: true };
@@ -725,12 +728,12 @@ export const OUTER_CHUNK_SPECS = {
     buildings: [
       ["world/temple_shenzhou.glb", 31.8, -48.6, 4.35, -0.45, true],
       ["world/clinic_green.glb", 22.4, -49.2, 4.05, 0.35, true],
-      ["world/well_yellow.glb", 26.4, -42.4, 3.25, 0.4, false],
+      ["world/well_yellow.glb", 21.2, -43.8, 3.25, 0.4, false],
     ],
     props: {
-      "world/tent.glb": [[23.6, 0, -39.4, 3.45, 0.6], [36.8, 0, -39.8, 3.3, -0.6]],
+      "world/tent.glb": [[21.4, 0, -36.2, 3.3, 0.65], [36.8, 0, -39.8, 3.3, -0.6]],
       "world/crate_big.glb": [[34.6, 0, -41.8, 3.0, 0.3]],
-      "world/flag_gold.glb": [[28.4, 0, -38.4, 5.0, -0.3]],
+      "world/flag_gold.glb": [[21.8, 0, -41.6, 5.0, -0.3]],
       "world/flower_blue.glb": [[25.4, 0, -46.8, 1.38, 0.3], [35.8, 0, -46.4, 1.38, 1.4]],
     },
   },

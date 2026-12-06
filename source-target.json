@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "e08e3fc3e957b0d33fe99c1b57c83bab30ba8aac",
-  "note": "Wave 2 Web polish: collapsible activity drawer, open 3D HUD viewport, zero caravan overlap, mobile shadows & contact grounding",
-  "updated_at": "2026-12-06T09:58:00.000Z"
+  "source_sha": "9eb08cac9fece1cdd654aa772ef61140fb8ac40c",
+  "note": "Wave 3 City polish: DoubleSide architectural winding & backface normal flip, mountain vertexColors, fountain/camp collision cleanup & botanical grass tufts",
+  "updated_at": "2026-12-06T12:35:00.000Z"
 }

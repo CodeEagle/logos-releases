@@ -140,7 +140,9 @@ export function createTownscapeInfrastructure({
     : matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
   const ironMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x292524 }));
   const awningAmberMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
-  const meadowHillMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x4f8f46 }));
+  const meadowHillMat = matPool.getStylizedMaterial(
+    Object.assign(new THREE.MeshBasicMaterial({ color: 0x627c50 }), { userData: { matClass: "foliage" } }),
+  );
   const sailClothMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xfffbeb }));
 
   const nightLampBulbMat = new THREE.MeshBasicMaterial({
