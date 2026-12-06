@@ -270,19 +270,19 @@ try {
   });
   const mobileAudit = attachNetworkAudit(mobilePage);
 
-  await mobilePage.goto(`http://localhost:${port}/index.html?visualProbe=1`, {
+  await mobilePage.goto(`http://localhost:${port}/index.html`, {
     waitUntil: "domcontentloaded",
     timeout: 45000,
   });
   await mobilePage.waitForFunction(
     () => {
       const ov = document.getElementById("boot-overlay");
-      return Boolean(ov && ov.classList.contains("hidden") && window.__logosVisualProbe?.isReady?.());
+      return Boolean(ov && ov.classList.contains("hidden") && (window.__logosBootTelemetry?.first3dFrameMs || 0) > 0);
     },
     undefined,
     { timeout: 45000 },
   );
-  await mobilePage.waitForTimeout(400);
+  await mobilePage.waitForTimeout(900);
   await mobilePage.screenshot({ path: join(outDir, "08_mobile_390x844_boot.png") });
 
   const startBtnPt = await mobilePage.evaluate(() => {
@@ -336,7 +336,7 @@ try {
     undefined,
     { timeout: 15000 },
   );
-  await mobilePage.waitForTimeout(2200);
+  await mobilePage.waitForTimeout(2800);
   await mobilePage.screenshot({ path: join(outDir, "09_mobile_390x844_ingame_hud.png") });
 
   const sampleHudCanvasMetrics = () => {
@@ -425,7 +425,7 @@ try {
     undefined,
     { timeout: 10000 },
   );
-  await mobilePage.waitForTimeout(1800);
+  await mobilePage.waitForTimeout(2800);
   await mobilePage.screenshot({ path: join(outDir, "10_mobile_390x844_combat.png") });
   const mobileCombatMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
   await mobileContext.close();

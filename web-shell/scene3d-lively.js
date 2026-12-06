@@ -17,7 +17,7 @@ export const MAIN_WATERMILL_POS = { x: -21.6, y: 1.85, z: -3.95, radius: 2.15, r
 export const LUMBER_WHEEL_POS = { x: -48.6, y: 1.55, z: 49.4, radius: 1.65, radPerSec: 0.72 };
 
 const CARAVAN_NODES = [
-  { x: 0.0, z: 44.5, districtId: "south_gate", pauseSec: 2.4 },
+  { x: 0.0, z: 36.5, districtId: "south_gate", pauseSec: 2.4 },
   { x: 0.0, z: 18.0, districtId: "well_plaza", pauseSec: 9.0 },
   { x: 0.0, z: 8.5, districtId: "well_plaza", pauseSec: 0 },
   { x: 28.0, z: 8.5, districtId: "east_market", pauseSec: 0 },

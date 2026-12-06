@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "a40964c6dbf39436cf6a12ef59df1f07080bad29",
-  "note": "Web polish pass: South Gate camera clearance, portrait combat framing, HUD refinements, zero normalMap warnings & PWA auto-update prompt",
-  "updated_at": "2026-12-06T09:35:00.000Z"
+  "source_sha": "e08e3fc3e957b0d33fe99c1b57c83bab30ba8aac",
+  "note": "Wave 2 Web polish: collapsible activity drawer, open 3D HUD viewport, zero caravan overlap, mobile shadows & contact grounding",
+  "updated_at": "2026-12-06T09:58:00.000Z"
 }

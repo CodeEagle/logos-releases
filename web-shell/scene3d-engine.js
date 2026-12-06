@@ -49,7 +49,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping || THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
-  renderer.shadowMap.enabled = !isMobile;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const maxAniso = Math.min(16, renderer.capabilities?.getMaxAnisotropy?.() || 8);
@@ -90,7 +90,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
   const sunLight = new THREE.DirectionalLight(0xfff4d6, 2.75);
   sunLight.position.set(-14, 24, 15);
-  sunLight.castShadow = !isMobile;
+  sunLight.castShadow = true;
   const shadowRes = isSoftwareGl ? 1024 : (isMobile ? 1024 : 1536);
   sunLight.shadow.mapSize.set(shadowRes, shadowRes);
   Object.assign(sunLight.shadow.camera, { near: 2, far: 90, left: -22, right: 22, top: 22, bottom: -22 });
@@ -115,6 +115,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const walkableMeshes = [];
   const npcProxyHitGeo = new THREE.CylinderGeometry(0.54, 0.54, 2.15, 8);
   const npcProxyHitMat = new THREE.MeshBasicMaterial();
+  const charShadowGeo = new THREE.PlaneGeometry(1.45, 1.45); charShadowGeo.rotateX(-Math.PI / 2);
+  const charShadowMat = new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity: 0.56, depthWrite: false });
 
   const bridgeWarmLight = new THREE.PointLight(0xffb454, 3.6, 22, 1.5);
   bridgeWarmLight.position.set(0, 3.4, 0);
@@ -345,6 +347,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
       townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
       townPlayerActor.play("Idle_A", 0.05);
+      const pShadow = new THREE.Mesh(charShadowGeo, charShadowMat); pShadow.position.y = 0.03; townPlayerActor.group.add(pShadow);
       townGroup.add(townPlayerActor.group);
     }
     coreHeroReady = true;
@@ -473,7 +476,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const key = `${eff}_${artStyle}`;
     if (key === currentPerfTier) return;
     currentPerfTier = key;
-    const useShadows = eff === "high" && (!isMobile || qualityMode === "high");
+    const useShadows = eff !== "eco";
     const targetDpr =
       eff === "eco"
         ? Math.min(1.4, rawDeviceDpr)
@@ -526,7 +529,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const activeNpcIds = new Set();
     for (const npc of town.npcs || []) {
       activeNpcIds.add(npc.id);
-      const nearPlayer = !visualProbeOverride && Math.hypot(npc.x - town.playerX, npc.z - town.playerZ) <= 24.0;
+      const nearPlayer = !visualProbeOverride && Math.hypot(npc.x - town.playerX, npc.z - town.playerZ) <= 14.0;
       let actor = townNpcActors.get(npc.id);
       if (!actor && charProtos.size > 1) {
         const proto = charProtos.get(npc.model) || charProtos.get("ranger") || charProtos.get("knight");
@@ -536,21 +539,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
             new THREE.RingGeometry(0.42, 0.56, 20),
             new THREE.MeshBasicMaterial({ color: FACTION_HEX[npc.lang] || 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
           );
-          halo.rotation.x = -Math.PI / 2;
-          halo.position.y = 0.04;
-          actor.group.add(halo);
-          actor.halo = halo;
-          actor.tagSprite = null;
+          halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04;
+          const npcShadow = new THREE.Mesh(charShadowGeo, charShadowMat); npcShadow.position.y = 0.03;
+          actor.group.add(halo, npcShadow);
+          actor.halo = halo; actor.tagSprite = null;
 
           const npcProxy = new THREE.Mesh(npcProxyHitGeo, npcProxyHitMat);
-          npcProxy.position.y = 1.05;
-          npcProxy.layers.set(1);
-          npcProxy.userData = { npcId: npc.id };
-          clickableTargets.push(npcProxy);
-          actor.group.add(npcProxy);
-
-          townGroup.add(actor.group);
-          townNpcActors.set(npc.id, actor);
+          npcProxy.position.y = 1.05; npcProxy.layers.set(1); npcProxy.userData = { npcId: npc.id };
+          clickableTargets.push(npcProxy); actor.group.add(npcProxy);
+          townGroup.add(actor.group); townNpcActors.set(npc.id, actor);
         }
       }
       if (actor) {
@@ -558,22 +555,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         actor.group.position.set(npc.x, npc.y || 0, npc.z);
         actor.group.rotation.y = npc.yaw;
         actor.play(npc.clip || "Idle_A", 0.18);
-        if (nearPlayer) {
+        const cdx = actor.group.position.x - camera.position.x, cdz = actor.group.position.z - camera.position.z;
+        if (nearPlayer && (cdx * cdx + cdz * cdz) >= 10.24) {
           if (!actor.tagSprite) {
             const tagSprite = new THREE.Sprite(getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview));
-            tagSprite.position.set(0, 2.35, 0);
-            tagSprite.scale.set(2.35, 0.66, 1);
-            tagSprite.userData = { npcId: npc.id };
-            clickableTargets.push(tagSprite);
-            actor.group.add(tagSprite);
-            actor.tagSprite = tagSprite;
-          } else {
-            actor.tagSprite.visible = true;
-            actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview);
-          }
-        } else if (actor.tagSprite) {
-          actor.tagSprite.visible = false;
-        }
+            tagSprite.position.set(0, 2.15, 0); tagSprite.scale.set(1.38, 0.39, 1);
+            tagSprite.userData = { npcId: npc.id }; clickableTargets.push(tagSprite);
+            actor.group.add(tagSprite); actor.tagSprite = tagSprite;
+          } else { actor.tagSprite.visible = true; actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview); }
+        } else if (actor.tagSprite) actor.tagSprite.visible = false;
       }
     }
 
@@ -655,9 +645,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       matPool.uniforms.uPlayerPos.value.set(0, 0, 0);
       matPool.uniforms.uMistRadius.value = 42.0;
       combatStage.step(rawDt, now, nowSec, tmpCamGoal, tmpLookGoal);
-      const combatFov = camera.aspect < 1.0 ? 50.0 : 38.0;
+      const combatFov = camera.aspect < 1.0 ? 52.0 : 38.0;
       if (Math.abs(camera.fov - combatFov) > 0.05) { camera.fov += (combatFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
-      if (camera.aspect < 1.05) { tmpCamGoal.z *= Math.min(1.95, 1.05 / Math.max(0.45, camera.aspect)); tmpCamGoal.y += 0.45; }
+      if (camera.aspect < 1.05) { tmpCamGoal.z *= Math.min(1.95, 1.05 / Math.max(0.45, camera.aspect)); tmpCamGoal.y += 0.65; }
       smoothCamPos.lerp(tmpCamGoal, 0.14);
       smoothCamLook.lerp(tmpLookGoal, 0.18);
       camera.position.copy(smoothCamPos);
