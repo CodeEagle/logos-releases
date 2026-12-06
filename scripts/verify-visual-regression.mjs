@@ -288,12 +288,12 @@ try {
   const startBtnPt = await mobilePage.evaluate(() => {
     const p = document.getElementById("pocket");
     const ctx2d = p?.getContext?.("2d");
-    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 195, y: 525 };
+    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 195, y: 690 };
     const rect = p.getBoundingClientRect();
     const x0 = Math.floor(p.width * 0.15);
     const x1 = Math.floor(p.width * 0.85);
-    const y0 = Math.floor(p.height * 0.5);
-    const y1 = Math.floor(p.height * 0.76);
+    const y0 = Math.floor(p.height * 0.45);
+    const y1 = Math.floor(p.height * 0.92);
     const rw = x1 - x0;
     const rh = y1 - y0;
     const data = ctx2d.getImageData(x0, y0, rw, rh).data;
@@ -418,6 +418,12 @@ try {
   };
 
   const mobileHudMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
+
+  // Open bottom NPC dialogue sheet via nearby encounter chip ("拜访【守门卫兵雷恩】") to verify portrait + bottom sheet
+  await mobilePage.mouse.click(195, 765);
+  await mobilePage.waitForTimeout(450);
+  await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(8, 0.05));
+  await mobilePage.screenshot({ path: join(outDir, "11_mobile_390x844_dialogue.png") });
 
   // Switch to 4th dock tab ("听音演武") to verify settled Mobile 3D Combat Arena
   await mobilePage.mouse.click(335, 815);
