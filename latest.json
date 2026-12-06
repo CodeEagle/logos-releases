@@ -1,0 +1,570 @@
+{
+  "status": "passed",
+  "stage": "all_gates_green",
+  "source_sha": "e14d0fe7d06c717283619c379185b5c18964679a",
+  "run_url": "https://github.com/CodeEagle/logos-releases/actions/runs/47631833986",
+  "release_tag": "v1.0.101-e14d0fe",
+  "release_url": "https://github.com/CodeEagle/logos-releases/releases/tag/v1.0.101-e14d0fe",
+  "pages_url": "https://codeeagle.github.io/logos-releases/",
+  "sdk_version": "0.1.44",
+  "open_sdk_ref": "sdk-v0.1.35",
+  "bytecode_abi": "quickjs-bytecode-v1:5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+  "safari_stack_budget_kb": 176,
+  "gates": [
+    "check:compliance",
+    "check",
+    "lint",
+    "test",
+    "build",
+    "build:mobile",
+    "build:web",
+    "wasm:safari-stack-gate",
+    "web:virtual-stick-gate",
+    "web:rendering-static-gate",
+    "webgl2:nano-banana2-1to1-visual-regression"
+  ],
+  "artifact_sizes": {
+    "app_qjbc_bytes": 1328869,
+    "app_pak_bytes": 2996912,
+    "pocketjs_wasm_bytes": 2861708,
+    "models3d_glb_count": 104
+  },
+  "visual_regression": {
+    "status": "passed",
+    "overall_18zone_rgb_dist": 21.44,
+    "parallax_yaw30_mad": 35.35,
+    "wall_boot_ms": 4938,
+    "scene_triangles": 547776,
+    "scene_draw_calls": 157,
+    "geometries": 164,
+    "textures": 42,
+    "est_rt_vram_mb": 8.02,
+    "focal_micro_grad": 6.58,
+    "focal_to_edge_ratio": 5.64,
+    "tilt_edge_mad": 11
+  },
+  "gh_pages_sha": "dd0dbf78d1879828b3c17df8872626b9f7968be7",
+  "pages_deployed": true,
+  "safari_176kb_verified": true,
+  "visual_regression_full": {
+    "status": "passed",
+    "overall_18zone_rgb_dist": 21.44,
+    "parallax_yaw30_mad": 35.35,
+    "wall_boot_ms": 4938,
+    "boot_telemetry": {
+      "t0": 17.400000000001455,
+      "hudReadyMs": 4453,
+      "scene3dReadyMs": 489,
+      "first3dFrameMs": 2959
+    },
+    "loaded_glb_count": 77,
+    "scene_triangles": 547776,
+    "scene_draw_calls": 157,
+    "geometries": 164,
+    "textures": 42,
+    "est_rt_vram_mb": 8.02,
+    "focal_micro_grad": 6.58,
+    "focal_to_edge_ratio": 5.64,
+    "laplacian_focal_to_edge_ratio": 7.2,
+    "tilt_edge_mad": 11,
+    "center_focal_diff": 1.87,
+    "memory_leak_delta": {
+      "geometries": 104,
+      "textures": 14
+    },
+    "perf_probe": {
+      "view_01_canal_hearth": {
+        "frames": 10,
+        "medianFrameMs": 3.75,
+        "avgFrameMs": 4.99,
+        "drawCalls": 157,
+        "triangles": 547776,
+        "geometries": 164,
+        "textures": 42,
+        "internalW": 1170,
+        "internalH": 653,
+        "outputW": 1376,
+        "outputH": 768,
+        "renderScale": 0.85,
+        "hasDepthTex": true,
+        "estRtVramMB": 8.02,
+        "jsHeapMB": 124.93
+      },
+      "diorama_canal_f18": {
+        "frames": 10,
+        "medianFrameMs": 2.9,
+        "avgFrameMs": 4.21,
+        "drawCalls": 153,
+        "triangles": 536128,
+        "geometries": 194,
+        "textures": 43,
+        "internalW": 1170,
+        "internalH": 653,
+        "outputW": 1376,
+        "outputH": 768,
+        "renderScale": 0.85,
+        "hasDepthTex": true,
+        "estRtVramMB": 8.02,
+        "jsHeapMB": 124.93,
+        "cycleMemDelta": {
+          "geometries": 0,
+          "textures": 0
+        }
+      }
+    },
+    "comparison_sheet": "logos_visual_regression_sheet.png",
+    "diorama_sheet": "logos_diorama_tiltshift_sheet.png",
+    "mobile_hud_sheet": "logos_mobile_hud_sheet.png",
+    "network_audit": {
+      "desktop": {
+        "requests": [
+          "http://localhost:18923/pocket.config.json?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/app.qjbc?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/app.pak?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/engine/pocketjs.wasm?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/engine/pocketjs.wasm?v=v1.0.101-e14d0fe"
+        ],
+        "unversionedCoreRequests": [],
+        "qjbcRequestCount": 1,
+        "pakRequestCount": 1,
+        "wasmRequestCount": 2
+      },
+      "mobile": {
+        "requests": [
+          "http://localhost:18923/pocket.config.json?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/app.qjbc?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/app.pak?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/engine/pocketjs.wasm?v=v1.0.101-e14d0fe",
+          "http://localhost:18923/engine/pocketjs.wasm?v=v1.0.101-e14d0fe"
+        ],
+        "unversionedCoreRequests": [],
+        "qjbcRequestCount": 1,
+        "pakRequestCount": 1,
+        "wasmRequestCount": 2
+      }
+    },
+    "mobile_hud": {
+      "enteredGameplay": true,
+      "pocketTransparentRatio": 0.7926,
+      "centerWindowTransparentRatio": 1,
+      "stickRect": {
+        "x": 10,
+        "y": 656,
+        "width": 122,
+        "height": 82,
+        "top": 656,
+        "right": 132,
+        "bottom": 738,
+        "left": 10
+      },
+      "stickHudOverlapRatio": 0,
+      "topBandEdgeClipRatio": 0,
+      "bootFile": "08_mobile_390x844_boot.png",
+      "ingameFile": "09_mobile_390x844_ingame_hud.png",
+      "combatFile": "10_mobile_390x844_combat.png",
+      "combatMetrics": {
+        "topBandEdgeClipRatio": 0,
+        "centerWindowTransparentRatio": 0.88
+      },
+      "pageErrors": [],
+      "center_3d_stats": {
+        "rgb": [
+          142.6,
+          131.9,
+          127.2
+        ],
+        "luma": 133.8,
+        "std_luma": 35.03,
+        "micro_grad": 2.05
+      },
+      "combat_3d_stats": {
+        "rgb": [
+          105.3,
+          109.1,
+          108.5
+        ],
+        "luma": 108.3,
+        "std_luma": 48.06,
+        "micro_grad": 1.77
+      }
+    },
+    "console_warnings_count": 1,
+    "views": {
+      "view_01_canal_hearth": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3875,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.0001,
+          "max_row_seam_spike": 2.81,
+          "max_col_seam_spike": 12.7
+        },
+        "mean_zone_rgb_dist": 32,
+        "zones": {
+          "sky": {
+            "rgb": [
+              111.9,
+              156.4,
+              195.6
+            ],
+            "luma": 149.8,
+            "std_luma": 16.96,
+            "micro_grad": 0.6,
+            "target_rgb": [
+              116,
+              178,
+              224
+            ],
+            "rgb_dist": 20.74
+          },
+          "mountains": {
+            "rgb": [
+              130.6,
+              165.4,
+              186.1
+            ],
+            "luma": 159.5,
+            "std_luma": 8.72,
+            "micro_grad": 0.84,
+            "target_rgb": [
+              146,
+              184,
+              192
+            ],
+            "rgb_dist": 14.35
+          },
+          "bridge_masonry": {
+            "rgb": [
+              122.8,
+              126.9,
+              102.1
+            ],
+            "luma": 124.2,
+            "std_luma": 29.12,
+            "micro_grad": 9.33,
+            "target_rgb": [
+              176,
+              166,
+              144
+            ],
+            "rgb_dist": 45.15
+          },
+          "canal_water": {
+            "rgb": [
+              95.3,
+              124.3,
+              110.5
+            ],
+            "luma": 117.1,
+            "std_luma": 27.59,
+            "micro_grad": 5.09,
+            "target_rgb": [
+              24,
+              108,
+              98
+            ],
+            "rgb_dist": 42.84
+          },
+          "willow_pier_left": {
+            "rgb": [
+              129.3,
+              137.7,
+              106
+            ],
+            "luma": 133.6,
+            "std_luma": 27.52,
+            "micro_grad": 5.97,
+            "target_rgb": [
+              92,
+              116,
+              62
+            ],
+            "rgb_dist": 35.58
+          },
+          "flagstone_hearth_right": {
+            "rgb": [
+              115.2,
+              117.5,
+              87
+            ],
+            "luma": 114.8,
+            "std_luma": 34.7,
+            "micro_grad": 7.89,
+            "target_rgb": [
+              156,
+              144,
+              118
+            ],
+            "rgb_dist": 33.31
+          }
+        }
+      },
+      "view_02_plaza_guild": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3177,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.0002,
+          "max_row_seam_spike": 3.56,
+          "max_col_seam_spike": 9.37
+        },
+        "mean_zone_rgb_dist": 19.26,
+        "zones": {
+          "sky": {
+            "rgb": [
+              100.8,
+              148.9,
+              189.7
+            ],
+            "luma": 141.6,
+            "std_luma": 16.63,
+            "micro_grad": 1.05,
+            "target_rgb": [
+              118,
+              176,
+              222
+            ],
+            "rgb_dist": 26.29
+          },
+          "guild_castle_vista": {
+            "rgb": [
+              131.7,
+              147.6,
+              150.9
+            ],
+            "luma": 144.4,
+            "std_luma": 21.95,
+            "micro_grad": 4.35,
+            "target_rgb": [
+              158,
+              166,
+              176
+            ],
+            "rgb_dist": 23.52
+          },
+          "fountain_left": {
+            "rgb": [
+              135.9,
+              136,
+              115.2
+            ],
+            "luma": 134.4,
+            "std_luma": 32.69,
+            "micro_grad": 7.38,
+            "target_rgb": [
+              162,
+              158,
+              144
+            ],
+            "rgb_dist": 25.79
+          },
+          "octagonal_plaza_center": {
+            "rgb": [
+              154.1,
+              147.4,
+              130.2
+            ],
+            "luma": 147.6,
+            "std_luma": 21.87,
+            "micro_grad": 6.1,
+            "target_rgb": [
+              168,
+              154,
+              128
+            ],
+            "rgb_dist": 8.97
+          },
+          "caravan_wagon_right": {
+            "rgb": [
+              132.4,
+              127.3,
+              110.3
+            ],
+            "luma": 127.1,
+            "std_luma": 51.26,
+            "micro_grad": 6.03,
+            "target_rgb": [
+              154,
+              134,
+              106
+            ],
+            "rgb_dist": 13.29
+          },
+          "cottages_pavilions": {
+            "rgb": [
+              128.1,
+              131.1,
+              111.7
+            ],
+            "luma": 129,
+            "std_luma": 33.89,
+            "micro_grad": 5.03,
+            "target_rgb": [
+              132,
+              112,
+              88
+            ],
+            "rgb_dist": 17.72
+          }
+        }
+      },
+      "view_03_camp_dusk": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3035,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0,
+          "max_row_seam_spike": 2.75,
+          "max_col_seam_spike": 7.15
+        },
+        "mean_zone_rgb_dist": 13.07,
+        "zones": {
+          "dusk_sky": {
+            "rgb": [
+              101.5,
+              100.8,
+              131.9
+            ],
+            "luma": 103.2,
+            "std_luma": 21.48,
+            "micro_grad": 0.99,
+            "target_rgb": [
+              132,
+              116,
+              148
+            ],
+            "rgb_dist": 21.76
+          },
+          "valley_mountains": {
+            "rgb": [
+              90.3,
+              96,
+              97.7
+            ],
+            "luma": 94.9,
+            "std_luma": 37.4,
+            "micro_grad": 3.35,
+            "target_rgb": [
+              96,
+              98,
+              124
+            ],
+            "rgb_dist": 15.58
+          },
+          "tents_left": {
+            "rgb": [
+              127.7,
+              111.3,
+              93.7
+            ],
+            "luma": 113.5,
+            "std_luma": 39.63,
+            "micro_grad": 4.26,
+            "target_rgb": [
+              128,
+              108,
+              88
+            ],
+            "rgb_dist": 3.81
+          },
+          "campfire_cauldron_center": {
+            "rgb": [
+              148.1,
+              121,
+              95.1
+            ],
+            "luma": 124.9,
+            "std_luma": 35.97,
+            "micro_grad": 4.41,
+            "target_rgb": [
+              154,
+              114,
+              78
+            ],
+            "rgb_dist": 11.2
+          },
+          "armillary_rune_stones_right": {
+            "rgb": [
+              90.6,
+              96.6,
+              83.6
+            ],
+            "luma": 94.4,
+            "std_luma": 27.95,
+            "micro_grad": 3.8,
+            "target_rgb": [
+              92,
+              98,
+              78
+            ],
+            "rgb_dist": 3.43
+          },
+          "mossy_flagstone_floor": {
+            "rgb": [
+              130.6,
+              105.6,
+              88.4
+            ],
+            "luma": 109.7,
+            "std_luma": 23,
+            "micro_grad": 4.38,
+            "target_rgb": [
+              96,
+              92,
+              76
+            ],
+            "rgb_dist": 22.63
+          }
+        }
+      }
+    },
+    "diorama_views": {
+      "diorama_canal_f18": {
+        "line_and_chroma": {
+          "mean_saturation": 0.2938,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.0006,
+          "max_row_seam_spike": 2.05,
+          "max_col_seam_spike": 13.38
+        }
+      },
+      "diorama_canal_f11_ref": {
+        "line_and_chroma": {
+          "mean_saturation": 0.3111,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.0009,
+          "max_row_seam_spike": 2.04,
+          "max_col_seam_spike": 15.49
+        }
+      },
+      "diorama_plaza_f40": {
+        "line_and_chroma": {
+          "mean_saturation": 0.2854,
+          "neon_oversat_ratio": 0,
+          "extreme_dark_crack_ratio": 0.0001,
+          "max_row_seam_spike": 3.75,
+          "max_col_seam_spike": 7.63
+        }
+      },
+      "tiltshift_analysis": {
+        "focal_band": {
+          "micro_grad": 6.578,
+          "laplacian": 15.631
+        },
+        "top_oof_band": {
+          "micro_grad": 1.302,
+          "laplacian": 2.264
+        },
+        "bottom_oof_band": {
+          "micro_grad": 1.03,
+          "laplacian": 2.078
+        },
+        "focal_micro_grad": 6.58,
+        "focal_to_edge_sharpness_ratio": 5.64,
+        "laplacian_focal_to_edge_ratio": 7.2,
+        "tilt_edge_mad": 11,
+        "top_edge_mad": 13.595,
+        "bottom_edge_mad": 8.414,
+        "center_focal_diff": 1.87
+      }
+    },
+    "failures": []
+  }
+}
