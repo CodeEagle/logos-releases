@@ -288,32 +288,45 @@ try {
   const startBtnPt = await mobilePage.evaluate(() => {
     const p = document.getElementById("pocket");
     const ctx2d = p?.getContext?.("2d");
-    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 195, y: 535 };
+    if (!p || !ctx2d || p.width <= 0 || p.height <= 0) return { x: 195, y: 525 };
     const rect = p.getBoundingClientRect();
-    const x0 = Math.floor(p.width * 0.3);
-    const x1 = Math.floor(p.width * 0.7);
-    const y0 = Math.floor(p.height * 0.45);
-    const y1 = Math.floor(p.height * 0.8);
+    const x0 = Math.floor(p.width * 0.15);
+    const x1 = Math.floor(p.width * 0.85);
+    const y0 = Math.floor(p.height * 0.5);
+    const y1 = Math.floor(p.height * 0.76);
     const rw = x1 - x0;
     const rh = y1 - y0;
     const data = ctx2d.getImageData(x0, y0, rw, rh).data;
-    let sx = 0;
-    let sy = 0;
-    let cnt = 0;
-    for (let yy = 0; yy < rh; yy += 3) {
-      for (let xx = 0; xx < rw; xx += 3) {
+    // The full-width start CTA spans >50% of viewport width (unlike half-width language seal chips).
+    const fullWidthRowsY = [];
+    let bestRowSumX = 0;
+    let bestRowCnt = 0;
+    for (let yy = 0; yy < rh; yy += 2) {
+      let minX = rw;
+      let maxX = -1;
+      let rowSx = 0;
+      let rowCnt = 0;
+      for (let xx = 0; xx < rw; xx += 2) {
         const idx = (yy * rw + xx) * 4;
         if (data[idx + 3] > 200 && data[idx] > 110 && data[idx + 1] < 55 && data[idx + 2] < 45) {
-          sx += x0 + xx;
-          sy += y0 + yy;
-          cnt += 1;
+          if (xx < minX) minX = xx;
+          if (xx > maxX) maxX = xx;
+          rowSx += x0 + xx;
+          rowCnt += 1;
         }
       }
+      if (maxX - minX > p.width * 0.5 && rowCnt > 20) {
+        fullWidthRowsY.push(y0 + yy);
+        bestRowSumX += rowSx;
+        bestRowCnt += rowCnt;
+      }
     }
-    if (cnt < 20) return { x: 195, y: 535 };
+    if (fullWidthRowsY.length === 0 || bestRowCnt === 0) return { x: 195, y: 525 };
+    const avgY = fullWidthRowsY.reduce((a, b) => a + b, 0) / fullWidthRowsY.length;
+    const avgX = bestRowSumX / bestRowCnt;
     return {
-      x: rect.left + ((sx / cnt) / p.width) * rect.width,
-      y: rect.top + ((sy / cnt) / p.height) * rect.height,
+      x: rect.left + (avgX / p.width) * rect.width,
+      y: rect.top + (avgY / p.height) * rect.height,
     };
   });
 
