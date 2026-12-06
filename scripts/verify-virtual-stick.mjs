@@ -322,6 +322,7 @@ for (const sf of [
   "scene3d-scenic.js",
   "scene3d-townscape.js",
   "scene3d-chunks.js",
+  "scene3d-camera.js",
   "scene3d-lively.js",
   "scene3d-edicts.js",
   "scene3d-parkour.js",
@@ -344,5 +345,49 @@ try {
 } catch (err) {
   if (err?.code !== "ENOENT") throw err;
 }
+
+// 5. 校验 3D 跟随镜头五向须弹簧臂对房屋遮挡、南城门洞通行与开阔路段的准确行为
+const { CHUNK_LANDMARK_SPECS: camChunks } = await import(
+  pathToFileURL(resolve(rootDir, "web-shell/scene3d-chunks.js")).href
+);
+const { URBAN_TOWNHOUSES: camHouses } = await import(
+  pathToFileURL(resolve(rootDir, "web-shell/scene3d-lively.js")).href
+);
+const { OUTER_CHUNK_SPECS: camOuter } = await import(
+  pathToFileURL(resolve(rootDir, "web-shell/scene3d-actors.js")).href
+);
+const { createCameraSpringArm } = await import(
+  pathToFileURL(resolve(rootDir, "web-shell/scene3d-camera.js")).href
+);
+const camArm = createCameraSpringArm({
+  chunkBuildingSpecs: camChunks,
+  outerChunkSpecs: camOuter,
+  urbanTownhouses: camHouses,
+});
+const makeVec = () => ({ x: 0, y: 0, z: 0, set(nx, ny, nz) { this.x = nx; this.y = ny; this.z = nz; } });
+const outCam = makeVec();
+const outLook = makeVec();
+const clearDiag = camArm.resolveFrame({
+  playerX: 0, playerY: 0, playerZ: 38.0, yaw: 0, pitch: 0.34, desiredDist: 7.5,
+  lookAhead: 1.45, lookYOffset: 1.48, dt: 0.016, outCamPos: outCam, outLookPos: outLook,
+});
+assert.equal(clearDiag.occluded, false, "open south_gate avenue must keep desired follow camera distance");
+assert.ok(clearDiag.resolvedDist >= 7.4, "clear avenue camera distance should stay ~7.5m");
+
+const blockedDiag = camArm.resolveFrame({
+  playerX: -9.6, playerY: 0, playerZ: 48.8, yaw: -Math.PI / 2, pitch: 0.34, desiredDist: 7.5,
+  lookAhead: 1.45, lookYOffset: 1.48, dt: 0.016, outCamPos: outCam, outLookPos: outLook,
+});
+assert.equal(blockedDiag.occluded, true, "camera behind townhouse wall must detect occlusion");
+assert.ok(blockedDiag.resolvedDist < 3.5, `blocked townhouse camera should pull in front of wall (got ${blockedDiag.resolvedDist})`);
+
+const archArm = createCameraSpringArm({
+  chunkBuildingSpecs: camChunks, outerChunkSpecs: camOuter, urbanTownhouses: camHouses,
+});
+const archDiag = archArm.resolveFrame({
+  playerX: 0, playerY: 0, playerZ: 51.0, yaw: 0, pitch: 0.22, desiredDist: 6.5,
+  lookAhead: 1.45, lookYOffset: 1.48, dt: 0.016, outCamPos: outCam, outLookPos: outLook,
+});
+assert.equal(archDiag.occluded, false, "south_gate central archway (x=0,z=54) must allow camera through unobstructed");
 
 console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + V4.0/V3.0 pipeline verified!");

@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "dfc616147a0e621f883152ec6ebba5133560a386",
-  "note": "Wave 6: AAA mobile ARPG HUD overhaul, crisp dock icons, two-thumb controls & iOS Safari WebGL2 blank-canvas fix",
-  "updated_at": "2026-12-07T06:08:00.000Z"
+  "source_sha": "3510e3b03764ac81728d49e6793fb0ebc99c07c2",
+  "note": "Wave 7: OBB townhouse & scenic landmark colliders + 5-whisker 3D follow-camera spring-arm collision avoidance",
+  "updated_at": "2026-12-07T06:34:00.000Z"
 }

@@ -17,7 +17,7 @@ const GRID_MIN = -3;
 const GRID_MAX = 2;
 const CANAL_HALF_W = 4.2;
 
-const CHUNK_LANDMARK_SPECS = {
+export const CHUNK_LANDMARK_SPECS = {
   // === 南城门石拱城墙 (0,2) / (-1,2) / (1,2) / (-2,2) ===
   "0,2": {
     buildings: [

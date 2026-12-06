@@ -731,7 +731,7 @@ export function createLivelyTownDetails({
   };
 }
 
-const URBAN_TOWNHOUSES = [
+export const URBAN_TOWNHOUSES = [
   // 南城门迎宾大道两侧二/三层实景街区联排建筑 (x >= ±11.2, 避开主路与视线)
   { x: -12.6, z: 48.8, yaw: 1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.85, slate: false, awning: true },
   { x: 12.6, z: 48.8, yaw: -1.57, w: 4.8, d: 3.8, h1: 1.65, h2: 1.95, slate: true, awning: false },

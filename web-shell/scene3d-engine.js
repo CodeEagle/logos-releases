@@ -1,12 +1,13 @@
 /**
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
-import { FACTION_HEX, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
+import { FACTION_HEX, OUTER_CHUNK_SPECS, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
 import { buildMergedHemisphereBatch } from "./scene3d-batch.js";
-import { ChunkedWorldStreamer } from "./scene3d-chunks.js";
+import { createCameraSpringArm } from "./scene3d-camera.js";
+import { CHUNK_LANDMARK_SPECS, ChunkedWorldStreamer } from "./scene3d-chunks.js";
 import { createCombatStageController } from "./scene3d-combat-stage.js";
 import { createLogosEdictVisuals } from "./scene3d-edicts.js";
-import { createLivelyTownDetails } from "./scene3d-lively.js";
+import { URBAN_TOWNHOUSES, createLivelyTownDetails } from "./scene3d-lively.js";
 import {
   bakeSkyPmremEnvironment, createArchitecturalTextures, createArenaRuneTexture,
   createCobblestoneTextures, createContactShadowTexture, createSoftGlowTexture,
@@ -298,6 +299,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const townscape = createTownscapeInfrastructure({ THREE, parentGroup: townGroup, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, walkableMeshes, loadGlbCached, registerStaticHeroGroup, isMobile });
   const scenicMasterpieces = createScenicMasterpieces({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, pavingMaterial, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
   const livelyDetails = createLivelyTownDetails({ THREE, parentGroup: townGroup, clickableTargets, matPool, woodMaterial, stoneMaterial, archTex, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
+  const cameraSpringArm = createCameraSpringArm({ chunkBuildingSpecs: CHUNK_LANDMARK_SPECS, outerChunkSpecs: OUTER_CHUNK_SPECS, urbanTownhouses: URBAN_TOWNHOUSES });
   const chunkStreamer = new ChunkedWorldStreamer({ THREE, parentGroup: townGroup, matPool, bankMaterial, pavingMaterial, woodMaterial, stoneMaterial, glowTex, contactShadowTex, clickableTargets, walkableMeshes, loadGlbCached, windowKit, fireflyKit, isMobile });
   chunkStreamer.syncActiveWindow(null, 0, 9.5, 22.0);
   const combatStage = createCombatStageController({ THREE, SkeletonUtils, combatGroup, matPool, woodMaterial, stoneMaterial, runeTex, glowTex, contactShadowTex, loadGlbCached, charProtos, weaponProtos, worldProtos, clipsByName, audioEngine, isMobile });
@@ -767,24 +769,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           smoothCamPos.lerp(tmpCamGoal, 0.06);
           smoothCamLook.lerp(tmpLookGoal, 0.08);
         } else if (t) {
-          const dist = (t.cameraDistance || 7.5) * fovDistComp;
-          const pitch = t.cameraPitch || 0.34;
-          const yaw = t.cameraYaw || 0;
-          const horiz = Math.cos(pitch) * dist;
-          const camY = Math.max(1.35, t.playerY + 1.45 + Math.sin(pitch) * dist);
-          tmpCamGoal.set(t.playerX + Math.sin(yaw) * horiz, camY, t.playerZ + Math.cos(yaw) * horiz);
-          if (Math.abs(tmpCamGoal.x) < 16 && tmpCamGoal.z > 50.6 && t.playerZ < 52.5) {
-            tmpCamGoal.z = 50.6;
-            tmpCamGoal.y = Math.max(tmpCamGoal.y, t.playerY + 4.2);
-          }
-          const lookAhead = optics?.cameraPreset === "close_duel" ? 1.95 : 1.45;
-          tmpLookGoal.set(
-            t.playerX - Math.sin(yaw) * lookAhead,
-            t.playerY + (optics?.cameraPreset === "close_duel" ? 1.38 : 1.48),
-            t.playerZ - Math.cos(yaw) * lookAhead,
-          );
-          smoothCamPos.lerp(tmpCamGoal, 0.16);
-          smoothCamLook.lerp(tmpLookGoal, 0.22);
+          const camDiag = cameraSpringArm.resolveFrame({
+            playerX: t.playerX, playerY: t.playerY, playerZ: t.playerZ,
+            yaw: t.cameraYaw || 0, pitch: t.cameraPitch || 0.34,
+            desiredDist: (t.cameraDistance || 7.5) * fovDistComp,
+            lookAhead: optics?.cameraPreset === "close_duel" ? 1.95 : 1.45,
+            lookYOffset: optics?.cameraPreset === "close_duel" ? 1.38 : 1.48,
+            dt: rawDt, outCamPos: tmpCamGoal, outLookPos: tmpLookGoal,
+          });
+          smoothCamPos.lerp(tmpCamGoal, camDiag.occluded ? 0.58 : 0.16);
+          smoothCamLook.lerp(tmpLookGoal, 0.24);
         }
         camera.position.copy(smoothCamPos);
         camera.lookAt(smoothCamLook);
