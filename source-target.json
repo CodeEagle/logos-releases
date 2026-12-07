@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "57c238fe66a2346b45c446670c29ff77c28acec2",
-  "note": "Wave 13: harmonize secondary UI sheets to Mistbridge ink-brass palette and ship 3D diorama/capture fixes",
-  "updated_at": "2026-12-07T06:49:00.000Z"
+  "source_sha": "61a620ebabc156b3b758fd4b8613724e1a2221be",
+  "note": "Wave 14: illustrated RPG chrome UI overhaul, social/role animations, speech TTS overhaul, compass stick, and visual-gate",
+  "updated_at": "2026-12-07T09:57:10.000Z"
 }
