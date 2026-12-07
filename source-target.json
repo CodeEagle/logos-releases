@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "ac2b14899f2ffb1882fb79da19ccdd3252fe5c93",
-  "note": "Wave 12: eliminate standing character/NPC drift, fix distant NPC T-pose, and sharpen 2D/3D text billboards",
-  "updated_at": "2026-12-07T04:41:00.000Z"
+  "source_sha": "57c238fe66a2346b45c446670c29ff77c28acec2",
+  "note": "Wave 13: harmonize secondary UI sheets to Mistbridge ink-brass palette and ship 3D diorama/capture fixes",
+  "updated_at": "2026-12-07T06:49:00.000Z"
 }
