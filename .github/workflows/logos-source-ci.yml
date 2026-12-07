@@ -813,9 +813,9 @@ jobs:
           rm -rf -- logos-source "$RUNNER_TEMP/flutter-android-backup"
 
   macos-arm64-build:
-    name: macOS arm64 Native App Attach (macOS 14)
+    name: macOS arm64 Native App Attach (macOS 15)
     needs: [compliance, guest-and-web-build, publish-web-and-release]
-    runs-on: macos-14
+    runs-on: macos-15
     continue-on-error: true
     env:
       HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
