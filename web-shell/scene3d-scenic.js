@@ -149,27 +149,6 @@ export function createScenicMasterpieces({
     }
     stairStepInst.instanceMatrix.needsUpdate = true;
     brGroup.add(stairStepInst);
-
-    // 实体暖灰岩拱券腹墙托座：紧贴 hero 拱桥两侧翼面承托拱顶楔石
-    const spandrelInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 1, 0.92), warmLimestoneMat, 18);
-    spandrelInst.castShadow = !isMobile;
-    spandrelInst.receiveShadow = !isMobile;
-    let spIdx = 0;
-    for (const sx of [-3.82, 3.82]) {
-      for (let i = 0; i < 9; i += 1) {
-        const z = -3.4 + i * 0.85;
-        const t = 1.0 - Math.min(1, Math.abs(z) / 3.9);
-        const h = 0.72 - t * 0.30;
-        const cy = 0.24 * Math.sin(t * Math.PI * 0.5) + 0.06;
-        dummy.position.set(sx, cy, z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, h, 1);
-        dummy.updateMatrix();
-        spandrelInst.setMatrixAt(spIdx++, dummy.matrix);
-      }
-    }
-    spandrelInst.instanceMatrix.needsUpdate = true;
-    brGroup.add(spandrelInst);
   }
 
   // =========================================================================
@@ -445,12 +424,6 @@ export function createScenicMasterpieces({
     stepInst.instanceMatrix.needsUpdate = true;
     root.add(stepInst);
 
-    const keepGable = new THREE.Mesh(createPitchedRoofGeo(THREE, 6.8, 2.55, 4.6), warmLimestoneMat);
-    keepGable.position.set(0, 7.55, -27.7);
-    const keepCornice = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 4.9), darkSlateMat);
-    keepCornice.position.set(0, 7.48, -27.7);
-    root.add(keepGable, keepCornice);
-
     const balRailInst = new THREE.InstancedMesh(new THREE.BoxGeometry(5.2, 0.56, 0.36), warmLimestoneMat, 2);
     const balHedgeInst = new THREE.InstancedMesh(new THREE.BoxGeometry(4.8, 0.42, 0.58), willowLeafMat, 2);
     [[-7.6, -16.8], [7.6, -16.8]].forEach(([bx, bz], i) => {
@@ -667,13 +640,30 @@ export function createScenicMasterpieces({
       if (bridgeG?.scene) {
         const b = createMergedStaticClone(THREE, bridgeG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         b.scale.set(1.20, 1.0, 0.94);
+        const spandrelGeo = new THREE.BoxGeometry(0.46, 1, 0.92);
+        for (const sx of [-3.82, 3.82]) {
+          for (let i = 0; i < 9; i += 1) {
+            const z = -3.4 + i * 0.85;
+            const t = 1.0 - Math.min(1, Math.abs(z) / 3.9);
+            const sp = new THREE.Mesh(spandrelGeo, warmLimestoneMat);
+            sp.position.set(sx, 0.24 * Math.sin(t * Math.PI * 0.5) + 0.06, z);
+            sp.scale.set(1, 0.72 - t * 0.30, 1);
+            sp.castShadow = sp.receiveShadow = !isMobile;
+            asyncHeroGroup.add(sp);
+          }
+        }
         asyncHeroGroup.add(b);
       }
       if (citadelG?.scene) {
         const c = createMergedStaticClone(THREE, citadelG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });
         c.position.set(0, 0.35, -27.2);
         c.scale.setScalar(0.86);
-        asyncHeroGroup.add(c);
+        const keepGable = new THREE.Mesh(createPitchedRoofGeo(THREE, 6.8, 2.55, 4.6), warmLimestoneMat);
+        keepGable.position.set(0, 7.55, -27.7);
+        const keepCornice = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 4.9), darkSlateMat);
+        keepCornice.position.set(0, 7.48, -27.7);
+        keepGable.castShadow = keepGable.receiveShadow = keepCornice.receiveShadow = !isMobile;
+        asyncHeroGroup.add(c, keepGable, keepCornice);
       }
       if (hearthG?.scene) {
         for (const [hx, hz, hyaw] of [[-11.4, 4.45, 0.3], [5.45, 6.95, 1.1]]) {

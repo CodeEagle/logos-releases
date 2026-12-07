@@ -390,7 +390,13 @@ export function createVisualProbeApi(deps) {
   };
 
   return {
-    isReady: () => Boolean(deps.getCoreReady() && deps.getFirstFrameRendered()),
+    isReady: () =>
+      Boolean(
+        deps.getCoreReady() &&
+          deps.getFirstFrameRendered() &&
+          (deps.isBootFrameSettled ? deps.isBootFrameSettled() : true),
+      ),
+    setPauseAutoLoop: (v) => deps.setPauseAutoLoop?.(Boolean(v)),
     captureHudComposite() {
       deps.renderFrameNow(performance.now(), 0.016);
       deps.renderer.getContext?.()?.finish?.();

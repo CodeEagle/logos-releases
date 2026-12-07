@@ -236,8 +236,23 @@ export function createLivelyTownDetails({
   }
 
   // =========================================================================
-  // 2. 西溪临河大水车 + 西南伐木水车 + 南郊风车叶片旋转与飞溅水沫
+  // 2. 西溪临河大水车（配实体石砌木梁轴承座）+ 西南伐木水车与飞溅水沫
   // =========================================================================
+  const millPierGroup = new THREE.Group();
+  const millPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.45, 0.92), stoneMaterial);
+  millPlinth.position.set(MAIN_WATERMILL_POS.x, 0.42, -4.46);
+  const millPostGeo = new THREE.BoxGeometry(0.24, 1.55, 0.28);
+  for (const pxOff of [-0.42, 0.42]) {
+    const post = new THREE.Mesh(millPostGeo, woodMaterial);
+    post.position.set(MAIN_WATERMILL_POS.x + pxOff, 1.24, -4.34);
+    millPierGroup.add(post);
+  }
+  const millBeam = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.22, 0.62), woodMaterial);
+  millBeam.position.set(MAIN_WATERMILL_POS.x, 1.85, -4.22);
+  millPierGroup.add(millPlinth, millBeam);
+  if (registerStaticHeroGroup) registerStaticHeroGroup(millPierGroup);
+  else { root.add(millPierGroup); mergeStaticSubtreeByMaterial(THREE, millPierGroup); }
+
   const canalWheel = buildWaterwheelMesh(THREE, MAIN_WATERMILL_POS.radius, woodMaterial, ironMat);
   canalWheel.position.set(MAIN_WATERMILL_POS.x, MAIN_WATERMILL_POS.y, MAIN_WATERMILL_POS.z);
   canalWheel.userData = { dynamicNode: true };
@@ -246,26 +261,9 @@ export function createLivelyTownDetails({
   const lumberWheel = buildWaterwheelMesh(THREE, LUMBER_WHEEL_POS.radius, woodMaterial, ironMat);
   lumberWheel.position.set(LUMBER_WHEEL_POS.x + 1.8, LUMBER_WHEEL_POS.y, LUMBER_WHEEL_POS.z);
   lumberWheel.rotation.y = Math.PI * 0.35;
+  lumberWheel.visible = false;
   lumberWheel.userData = { dynamicNode: true };
   root.add(lumberWheel);
-
-  const windmillHub = new THREE.Group();
-  windmillHub.position.set(-22.4, 4.35, 40.45);
-  const sailGeo = new THREE.BoxGeometry(0.36, 2.75, 0.06);
-  const sparGeo = new THREE.BoxGeometry(0.09, 3.1, 0.09);
-  for (let i = 0; i < 4; i += 1) {
-    const arm = new THREE.Group();
-    arm.rotation.z = (i * Math.PI) / 2;
-    const spar = new THREE.Mesh(sparGeo, woodMaterial);
-    spar.position.y = 1.55;
-    const sail = new THREE.Mesh(sailGeo, parchmentMat);
-    sail.position.set(0.16, 1.72, 0.04);
-    arm.add(spar, sail);
-    windmillHub.add(arm);
-  }
-  mergeStaticSubtreeByMaterial(THREE, windmillHub);
-  windmillHub.userData = { dynamicNode: true };
-  root.add(windmillHub);
 
   const foamCount = isMobile ? 24 : 44;
   const foamPos = new Float32Array(foamCount * 3);
@@ -650,10 +648,11 @@ export function createLivelyTownDetails({
         forgeGroup.visible = false;
       }
 
-      // 2. 水车与风车叶片旋转 + 水花飞沫
+      // 2. 水车旋转 + 水花飞沫（西南林场水车仅在区块就近时显示，杜绝远景悬空）
       canalWheel.rotation.z = -nowSec * MAIN_WATERMILL_POS.radPerSec;
-      lumberWheel.rotation.z = -nowSec * LUMBER_WHEEL_POS.radPerSec;
-      windmillHub.rotation.z = -nowSec * 0.52;
+      const dLumberSq = (playerX - LUMBER_WHEEL_POS.x) ** 2 + (playerZ - LUMBER_WHEEL_POS.z) ** 2;
+      lumberWheel.visible = dLumberSq < 1150;
+      if (lumberWheel.visible) lumberWheel.rotation.z = -nowSec * LUMBER_WHEEL_POS.radPerSec;
 
       const dMillSq = (playerX - MAIN_WATERMILL_POS.x) ** 2 + (playerZ - MAIN_WATERMILL_POS.z) ** 2;
       if (dMillSq < 2800 && !isEco) {
@@ -827,20 +826,4 @@ export function buildRealisticUrbanQuarter({
   });
   stallCounterInst.instanceMatrix.needsUpdate = stallPostInst.instanceMatrix.needsUpdate = stallCanopyInst.instanceMatrix.needsUpdate = true;
   root.add(stallCounterInst, stallPostInst, stallCanopyInst);
-
-  const wallMerlons = [];
-  for (let x = -28; x <= 28; x += 2.2) {
-    if (Math.abs(x) < 3.6) continue;
-    wallMerlons.push([x, 4.05, 53.6], [x, 4.05, 54.4]);
-  }
-  const wallMerlonInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.72, 0.42), stoneMaterial, wallMerlons.length);
-  wallMerlons.forEach(([mx, my, mz], idx) => {
-    dummy.position.set(mx, my, mz);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    wallMerlonInst.setMatrixAt(idx, dummy.matrix);
-  });
-  wallMerlonInst.instanceMatrix.needsUpdate = true;
-  root.add(wallMerlonInst);
 }

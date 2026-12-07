@@ -60,7 +60,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const dbgExt = glCtx?.getExtension?.("WEBGL_debug_renderer_info");
   const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(String((dbgExt && glCtx?.getParameter?.(dbgExt.UNMASKED_RENDERER_WEBGL)) || ""));
   if (isSoftwareGl && isMobile) {
-    maxNativeDpr = Math.min(1.85, rawDeviceDpr);
+    maxNativeDpr = Math.min(1.5, rawDeviceDpr);
     renderer.setPixelRatio(maxNativeDpr);
   }
 
@@ -254,6 +254,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     "world/tree_forest_pine.glb": "world/tree_pine.glb",
     "world/bush_green.glb": "world/bush_round.glb",
   };
+  const BOOT_SCENIC_GLBS = new Set(["world/canal_arch_bridge_hero.glb", "world/guild_citadel_hero.glb", "world/townhouse_tudor_slate.glb", "world/townhouse_tudor_terra.glb", "world/weeping_willow_hero.glb", "world/canal_skiff_hero.glb", "world/campfire_cauldron_hero.glb", "world/tree_pine.glb", "world/bridge_timber.glb", "world/town_lamp.glb", "world/town_bench.glb"]);
   let releaseWorldGate = null;
   const worldGatePromise = new Promise((res) => { releaseWorldGate = res; });
   const loadGlbCached = (relPath) => {
@@ -262,7 +263,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     const runLoad = (resolve) => loader.load(`./models3d/${resolvedPath}?v=${rev}`, (gltf) => {
       loadedGlbCount += 1; dedupGlbTextures(gltf?.scene); resolve(gltf);
     }, undefined, () => resolve(null));
-    const p = new Promise((resolve) => (resolvedPath.startsWith("world/") ? worldGatePromise.then(() => runLoad(resolve)) : runLoad(resolve)));
+    const p = new Promise((resolve) => (resolvedPath.startsWith("world/") && !BOOT_SCENIC_GLBS.has(resolvedPath) ? worldGatePromise.then(() => runLoad(resolve)) : runLoad(resolve)));
     glbPromiseCache.set(resolvedPath, p);
     return p;
   };
@@ -277,11 +278,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const sunbeamShafts = createSunbeamShafts(THREE);
   const pollenMotes = createAmbientPollenMotes(THREE, isMobile ? 36 : 64);
   townGroup.add(rainCurtain.mesh, snowfall.mesh, soaringBirds.mesh, petalBreeze.mesh, sunbeamShafts.mesh, pollenMotes.mesh);
-
   const pulseVfx = createStylizedPulseVfx(THREE, glowTex, townGroup);
-  function triggerStylizedPulse(px, pz, colorHex = 0xfde047) {
-    pulseVfx.trigger(px, pz, colorHex);
-  }
+  const triggerStylizedPulse = (px, pz, colorHex = 0xfde047) => pulseVfx.trigger(px, pz, colorHex);
 
   const staticHeroSources = [];
   const staticHeroBatchGroup = new THREE.Group();
@@ -310,6 +308,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const spiritOrbs = new WindSpiritOrbsManager(THREE, townGroup, clickableTargets, glowTex);
   const edictVisuals = createLogosEdictVisuals({ THREE, parentGroup: townGroup, clickableTargets, glowTex, walkableMeshes });
   const mysteryAltars = createParkourAndSecretChests({ THREE, parentGroup: townGroup, clickableTargets, walkableMeshes, matPool, woodMaterial, stoneMaterial, glowTex, loadGlbCached, registerStaticHeroGroup, isMobile });
+  flushStaticHeroBatch();
   const atmosphereRefs = { skyAndClouds, sceneFog: scene.fog, sunLight, hemiLight, matPool, chunkStreamer, bridgeWarmLight, lanternSpriteMat };
 
   let townPlayerActor = null;
@@ -336,18 +335,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   void (async () => {
     const [animGen, animMove, heroG, swordG, shieldG] = await Promise.all([
       ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
-      loadGlbCached(TOWN_CHAR_FILES.protagonist_a),
-      loadGlbCached(TOWN_WEAPON_FILES.sword),
-      loadGlbCached(TOWN_WEAPON_FILES.shield),
+      loadGlbCached(TOWN_CHAR_FILES.protagonist_a), loadGlbCached(TOWN_WEAPON_FILES.sword), loadGlbCached(TOWN_WEAPON_FILES.shield),
+      ...Array.from(BOOT_SCENIC_GLBS, (p) => loadGlbCached(p)),
     ]);
-    for (const g of [animGen, animMove]) {
-      if (!g?.animations) continue;
-      for (const clip of g.animations) clipsByName.set(clip.name, clip);
-    }
+    for (const g of [animGen, animMove]) { if (g?.animations) for (const clip of g.animations) clipsByName.set(clip.name, clip); }
     if (heroG?.scene) charProtos.set("protagonist_a", heroG.scene);
     if (swordG?.scene) weaponProtos.set("sword", swordG.scene);
     if (shieldG?.scene) weaponProtos.set("shield", shieldG.scene);
-
     if (charProtos.has("protagonist_a") && !townPlayerActor) {
       townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("protagonist_a"), clipsByName, 0.84, matPool, true);
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
@@ -356,6 +350,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       const pShadow = new THREE.Mesh(charShadowGeo, charShadowMat); pShadow.position.y = 0.03; townPlayerActor.group.add(pShadow);
       townGroup.add(townPlayerActor.group);
     }
+    await new Promise((r) => setTimeout(r, 0));
+    flushStaticHeroBatch();
     coreHeroReady = true;
     setTimeout(prewarmSceneShaders, 140);
     setTimeout(ensureNpcCharProtosLoaded, 260);
@@ -470,10 +466,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let adaptiveEco = false;
   let lastCssWidth = 1;
   let lastCssHeight = 1;
-  let firstFrameRendered = false;
-  let lastShadowSnapX = NaN;
-  let lastShadowSnapZ = NaN;
-  let lastProbeShadowSig = "";
+  let firstFrameRendered = false, dioramaCamSeeded = false, softwareBootSettledRendered = false;
+  let lastShadowSnapX = NaN, lastShadowSnapZ = NaN, lastProbeShadowSig = "";
 
   function resolveEffectiveTier(guestTier = "high") {
     if (qualityMode === "eco" || guestTier === "eco" || adaptiveEco) return "eco";
@@ -491,7 +485,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       eff === "eco"
         ? Math.min(1.4, rawDeviceDpr)
         : qualityMode === "high"
-          ? Math.min(2.25, rawDeviceDpr)
+          ? Math.min(isSoftwareGl && isMobile ? 1.5 : 2.25, rawDeviceDpr)
           : maxNativeDpr;
     renderer.setPixelRatio(targetDpr);
     postProcessor.resize(lastCssWidth, lastCssHeight, targetDpr);
@@ -742,18 +736,20 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         updateGuideTrailDots(guideTrailDots, latestSnapshot, px, pz, nowSec);
         const t = latestSnapshot?.town;
         const aspect = camera.aspect || 1;
+        const isDioramaStage = !latestSnapshot || latestSnapshot.stageMode === "diorama";
+        if (!isDioramaStage) dioramaCamSeeded = false;
         const portraitBoost = aspect < 0.85 ? Math.min(14.0, (0.85 - aspect) * 34.0) : 0.0;
-        const baseFov = latestSnapshot?.stageMode === "diorama" || optics?.cameraPreset === "diorama_iso" ? 27.0 : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
+        const baseFov = isDioramaStage ? (aspect < 0.85 ? 46.8 : 30.0) : optics?.cameraPreset === "diorama_iso" ? 27.0 : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
         const targetFov = baseFov + portraitBoost;
-        if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov += (targetFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
+        if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = isDioramaStage && !dioramaCamSeeded ? targetFov : camera.fov + (targetFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
         const fovDistComp = aspect < 0.85 ? 1.04 : Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
 
-        if (latestSnapshot?.stageMode === "diorama") {
-          const orbit = now * 0.00014 + 0.42;
-          tmpCamGoal.set(Math.sin(orbit) * 20.5 + 3.0, 9.4, Math.cos(orbit) * 18.5 + 14.0);
-          tmpLookGoal.set(0, 2.6, -3.5);
-          smoothCamPos.lerp(tmpCamGoal, 0.22);
-          smoothCamLook.lerp(tmpLookGoal, 0.24);
+        if (isDioramaStage) {
+          const sway = Math.sin(now * 0.00012);
+          if (aspect < 0.85) { tmpCamGoal.set(20.0 + sway * 1.6, 15.8, 46.5 - Math.abs(sway) * 1.0); tmpLookGoal.set(-6.2, -5.6, -9.5); }
+          else { tmpCamGoal.set(16.5 + sway * 2.4, 8.8, 23.5 - Math.abs(sway) * 1.2); tmpLookGoal.set(-5.2, 0.5, -9.0); }
+          if (!dioramaCamSeeded) { dioramaCamSeeded = true; smoothCamPos.copy(tmpCamGoal); smoothCamLook.copy(tmpLookGoal); }
+          else { smoothCamPos.lerp(tmpCamGoal, 0.22); smoothCamLook.lerp(tmpLookGoal, 0.24); }
         } else if (t?.dialogueFocus) {
           cameraSpringArm.resolveDialogueFrame(t, aspect, rawDt, tmpCamGoal, tmpLookGoal);
           smoothCamPos.lerp(tmpCamGoal, 0.42); smoothCamLook.lerp(tmpLookGoal, 0.42);
@@ -834,12 +830,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   function animate(now) {
     rafId = requestAnimationFrame(animate);
     if (pauseAutoLoop || contextLost) return;
+    const hudBootDone = Boolean(window.__logosBootTelemetry?.hudReadyMs || document.getElementById("boot-overlay")?.classList.contains("hidden"));
     if (isSoftwareGl && firstFrameRendered && !visualProbeOverride) {
-      if (!window.__logosBootTelemetry?.hudReadyMs || window.__logosEnableVisualCapture) return;
-      if (!hudReadySeenAt) hudReadySeenAt = performance.now();
-      if (performance.now() - hudReadySeenAt < 800) return;
-      releaseWorldGate?.();
-      if (performance.now() - lastRenderEndMs < 240) return;
+      if (coreHeroReady && hudBootDone && !softwareBootSettledRendered) softwareBootSettledRendered = true;
+      else {
+        if (!hudBootDone || window.__logosEnableVisualCapture) return;
+        if (!hudReadySeenAt) hudReadySeenAt = performance.now();
+        if (performance.now() - hudReadySeenAt < 800) return;
+        releaseWorldGate?.();
+        if (performance.now() - lastRenderEndMs < 240) return;
+      }
     }
     const rawDt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
     prevNow = now;
@@ -885,6 +885,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     getTownPlayerActor: () => townPlayerActor,
     getCoreReady: () => coreHeroReady,
     getFirstFrameRendered: () => firstFrameRendered,
+    isBootFrameSettled: () => !isSoftwareGl || softwareBootSettledRendered,
     getLoadedGlbCount: () => loadedGlbCount,
     getMeasuredDrawCalls: () => measuredDrawCalls,
     getMeasuredFps: () => measuredFps,

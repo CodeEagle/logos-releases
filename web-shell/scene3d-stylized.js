@@ -839,7 +839,6 @@ export class WindSpiritOrbsManager {
     tex.generateMipmaps = false;
     tex.minFilter = this.THREE.LinearFilter;
     tex.magFilter = this.THREE.LinearFilter;
-    tex.anisotropy = 4;
     tex.colorSpace = this.THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     const mat = new this.THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });

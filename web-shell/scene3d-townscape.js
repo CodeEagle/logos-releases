@@ -139,7 +139,6 @@ export function createTownscapeInfrastructure({
       )
     : matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
   const ironMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0x292524 }));
-  const awningAmberMat = matPool.getStylizedMaterial(new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
   const meadowHillMat = matPool.getStylizedMaterial(
     Object.assign(new THREE.MeshBasicMaterial({ color: 0x627c50 }), { userData: { matClass: "foliage" } }),
   );
@@ -176,6 +175,7 @@ export function createTownscapeInfrastructure({
   let fountainRingMesh = null;
   let fountainSprayPoints = null;
   let fountainSprayBase = null;
+  let lampBulbInst = null;
   let lampHaloPoints = null;
   let chimneySmokePoints = null;
   let footstepPoints = null;
@@ -303,38 +303,6 @@ export function createTownscapeInfrastructure({
       }),
     );
     root.add(fountainSprayPoints);
-
-    const garlandLanterns = [];
-    const garlandFlags = [];
-    for (const gz of [26.8, 36.5, 45.8]) {
-      for (let gi = 0; gi < 9; gi += 1) {
-        const t = gi / 8;
-        const gx = -5.8 + t * 11.6;
-        const gy = 4.95 - Math.sin(t * Math.PI) * 0.65;
-        if (gi % 2 === 1) garlandLanterns.push([gx, gy, gz]);
-        else garlandFlags.push([gx, gy - 0.12, gz]);
-      }
-    }
-    const gBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 6), nightLampBulbMat, garlandLanterns.length);
-    garlandLanterns.forEach(([gx, gy, gz], idx) => {
-      dummy.position.set(gx, gy, gz);
-      dummy.scale.set(1, 1.25, 1);
-      dummy.updateMatrix();
-      gBulbInst.setMatrixAt(idx, dummy.matrix);
-    });
-    gBulbInst.instanceMatrix.needsUpdate = true;
-    root.add(gBulbInst);
-
-    const gFlagInst = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.38, 3), awningAmberMat, garlandFlags.length);
-    garlandFlags.forEach(([gx, gy, gz], idx) => {
-      dummy.position.set(gx, gy, gz);
-      dummy.rotation.set(Math.PI, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      gFlagInst.setMatrixAt(idx, dummy.matrix);
-    });
-    gFlagInst.instanceMatrix.needsUpdate = true;
-    root.add(gFlagInst);
   }
 
   function buildCanalEmbankmentsAndBoats() {
@@ -626,7 +594,8 @@ export function createTownscapeInfrastructure({
 
   function buildLampHalos() {
     const count = STREETLAMP_COORDS.length;
-    const bulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 6, 6), nightLampBulbMat, count);
+    lampBulbInst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 6, 6), nightLampBulbMat, count);
+    lampBulbInst.visible = !loadGlbCached;
     const haloPos = new Float32Array((count + 1) * 3);
 
     STREETLAMP_COORDS.forEach(([lx, lz, lyaw], i) => {
@@ -637,7 +606,7 @@ export function createTownscapeInfrastructure({
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      bulbInst.setMatrixAt(i, dummy.matrix);
+      lampBulbInst.setMatrixAt(i, dummy.matrix);
 
       haloPos[i * 3] = bx;
       haloPos[i * 3 + 1] = 2.78;
@@ -648,8 +617,8 @@ export function createTownscapeInfrastructure({
     haloPos[forgeIdx + 1] = 1.32;
     haloPos[forgeIdx + 2] = 36.94;
 
-    bulbInst.instanceMatrix.needsUpdate = true;
-    root.add(bulbInst);
+    lampBulbInst.instanceMatrix.needsUpdate = true;
+    root.add(lampBulbInst);
 
     const haloGeo = new THREE.BufferGeometry();
     haloGeo.setAttribute("position", new THREE.BufferAttribute(haloPos, 3));
@@ -720,6 +689,7 @@ export function createTownscapeInfrastructure({
         fallbackPole.instanceMatrix.needsUpdate = true;
         root.add(fallbackPole);
       }
+      if (lampBulbInst) lampBulbInst.visible = true;
       if (benchG?.scene) {
         for (const [bx, bz, byaw] of BENCH_COORDS) {
           const b = createMergedStaticClone(THREE, benchG.scene, matPool, { castShadow: !isMobile, receiveShadow: !isMobile });

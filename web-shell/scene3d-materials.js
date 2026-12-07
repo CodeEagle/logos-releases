@@ -632,7 +632,6 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
   tex.generateMipmaps = false;
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({
     map: tex,

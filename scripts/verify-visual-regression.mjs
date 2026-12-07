@@ -27,6 +27,17 @@ function saveDataUrlPng(dataUrl, destPath) {
   writeFileSync(destPath, Buffer.from(dataUrl.slice(idx + 1), "base64"));
 }
 
+async function captureMobileScreenshot(targetPage, destPath, resumeLoop = true) {
+  await targetPage.evaluate(() => window.__logosVisualProbe?.setPauseAutoLoop?.(true));
+  try {
+    await targetPage.screenshot({ path: destPath });
+  } finally {
+    if (resumeLoop) {
+      await targetPage.evaluate(() => window.__logosVisualProbe?.setPauseAutoLoop?.(false));
+    }
+  }
+}
+
 const port = 18923;
 const pyServer = spawn(
   "python3",
@@ -283,7 +294,7 @@ try {
     { timeout: 45000 },
   );
   await mobilePage.waitForTimeout(350);
-  await mobilePage.screenshot({ path: join(outDir, "08_mobile_390x844_boot.png") });
+  await captureMobileScreenshot(mobilePage, join(outDir, "08_mobile_390x844_boot.png"));
 
   const startBtnPt = await mobilePage.evaluate(() => {
     const p = document.getElementById("pocket");
@@ -338,7 +349,7 @@ try {
   );
   await mobilePage.waitForTimeout(450);
   await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(16, 0.05));
-  await mobilePage.screenshot({ path: join(outDir, "09_mobile_390x844_ingame_hud.png") });
+  await captureMobileScreenshot(mobilePage, join(outDir, "09_mobile_390x844_ingame_hud.png"));
 
   const sampleHudCanvasMetrics = () => {
     const p = document.getElementById("pocket");
@@ -464,7 +475,7 @@ try {
   await mobilePage.mouse.click(npcCardPt.x, npcCardPt.y);
   await mobilePage.waitForTimeout(450);
   await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(8, 0.05));
-  await mobilePage.screenshot({ path: join(outDir, "11_mobile_390x844_dialogue.png") });
+  await captureMobileScreenshot(mobilePage, join(outDir, "11_mobile_390x844_dialogue.png"));
 
   // Switch to 4th dock tab ("听音演武") to verify settled Mobile 3D Combat Arena
   await mobilePage.mouse.click(335, 815);
@@ -475,7 +486,7 @@ try {
   );
   await mobilePage.waitForTimeout(450);
   await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(16, 0.05));
-  await mobilePage.screenshot({ path: join(outDir, "10_mobile_390x844_combat.png") });
+  await captureMobileScreenshot(mobilePage, join(outDir, "10_mobile_390x844_combat.png"), false);
   const mobileCombatMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
   await mobileContext.close();
 
