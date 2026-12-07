@@ -739,7 +739,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         const isDioramaStage = !latestSnapshot || latestSnapshot.stageMode === "diorama";
         if (!isDioramaStage) dioramaCamSeeded = false;
         const portraitBoost = aspect < 0.85 ? Math.min(14.0, (0.85 - aspect) * 34.0) : 0.0;
-        const baseFov = isDioramaStage ? (aspect < 0.85 ? 46.8 : 30.0) : optics?.cameraPreset === "diorama_iso" ? 27.0 : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
+        const baseFov = isDioramaStage ? (aspect < 0.85 ? 46.8 : 33.5) : optics?.cameraPreset === "diorama_iso" ? 27.0 : currentArtStyle === "miniature_pbr" ? 31.0 : 34.0;
         const targetFov = baseFov + portraitBoost;
         if (Math.abs(camera.fov - targetFov) > 0.05) { camera.fov = isDioramaStage && !dioramaCamSeeded ? targetFov : camera.fov + (targetFov - camera.fov) * 0.14; camera.updateProjectionMatrix(); }
         const fovDistComp = aspect < 0.85 ? 1.04 : Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
@@ -747,7 +747,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         if (isDioramaStage) {
           const sway = Math.sin(now * 0.00012);
           if (aspect < 0.85) { tmpCamGoal.set(20.0 + sway * 1.6, 15.8, 46.5 - Math.abs(sway) * 1.0); tmpLookGoal.set(-6.2, -5.6, -9.5); }
-          else { tmpCamGoal.set(16.5 + sway * 2.4, 8.8, 23.5 - Math.abs(sway) * 1.2); tmpLookGoal.set(-5.2, 0.5, -9.0); }
+          else { tmpCamGoal.set(17.5 + sway * 2.4, 9.6, 25.5 - Math.abs(sway) * 1.2); tmpLookGoal.set(-5.4, 1.4, -9.2); }
           if (!dioramaCamSeeded) { dioramaCamSeeded = true; smoothCamPos.copy(tmpCamGoal); smoothCamLook.copy(tmpLookGoal); }
           else { smoothCamPos.lerp(tmpCamGoal, 0.22); smoothCamLook.lerp(tmpLookGoal, 0.24); }
         } else if (t?.dialogueFocus) {

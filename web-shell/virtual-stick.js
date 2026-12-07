@@ -142,7 +142,7 @@ export function createVirtualStickController(stageWrap) {
         #virtual-stick-root {
           left: 14px;
           right: 14px;
-          bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+          bottom: calc(76px + env(safe-area-inset-bottom, 0px));
         }
         #vstick-actions {
           gap: 8px;
