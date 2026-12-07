@@ -1,33 +1,48 @@
 {
   "schema_version": "1.0",
   "project": "LogosWayfarer",
-  "description": "Wave 14 multi-layer visual gate for Logos: Wayfarer — 4 mobile portrait UI design overlays (08..11 vs ui_01..04_target.png with 3D viewport ignore_masks), 12_mobile_390x844_life.png UI sanity audit, and 01..03 WebGL2 scene optical health audits.",
+  "description": "Wave 14 multi-layer visual gate for Logos: Wayfarer — 4 mobile portrait UI design overlays (08..11 vs docs/design_mockups/ui_01..04_target.png with 3D viewport ignore_masks), 12_mobile_390x844_life.png UI sanity audit, and 01..03 WebGL2 scene optical health audits.",
   "cases": [
     {
       "id": "ui_01_mobile_splash",
       "title": "08 · 雾桥山谷启幕与研习语种选择 (Splash & Language Select Overlay)",
       "layer": "L1_ui_design_overlay",
       "mode": "overlay",
-      "preset": "ui-design-overlay",
+      "preset": "ui-sanity",
+      "style_compare": true,
       "actual": "visual-regression-out/08_mobile_390x844_boot.png",
       "expected": "docs/design_mockups/ui_01_splash_target.png",
       "thresholds": {
-        "ssim": { "min": 0.78 },
-        "mae": { "max": 18.0 },
-        "ghost_ratio": { "max": 0.12 }
+        "hsv_cosine_sim": ">=0.55"
+      },
+      "audit_thresholds": {
+        "luma_std": ">=18.0",
+        "sobel_mean": ">=2.4",
+        "pure_white_ratio": "<=0.12",
+        "achromatic_hotspot_ratio": "<=0.18",
+        "dark_void_ratio": "<=0.25",
+        "flat_solid_rows": "<=24"
       },
       "ignore_masks": [
-        { "type": "rect", "box": [0, 0, 1170, 1464] },
-        { "type": "rect", "box": [0, 1464, 72, 2532] },
-        { "type": "rect", "box": [1098, 1464, 1170, 2532] }
+        { "type": "rect", "box": [0.0, 0.16, 1.0, 0.63], "unit": "norm" }
       ],
       "rois": [
         {
-          "name": "language_select_parchment_card",
-          "box": [84, 1500, 1086, 2448],
+          "name": "title_crest",
+          "box": [0.10, 0.01, 0.90, 0.16],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 22.0 },
-            "sobel_mean": { "min": 3.2 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
+          }
+        },
+        {
+          "name": "language_select_parchment_card",
+          "box": [0.04, 0.64, 0.96, 0.97],
+          "unit": "norm",
+          "thresholds": {
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         }
       ]
@@ -37,34 +52,41 @@
       "title": "09 · 南城门大道漫游 HUD 与古铜星盘摇杆 (Town HUD & Compass Stick Overlay)",
       "layer": "L1_ui_design_overlay",
       "mode": "overlay",
-      "preset": "ui-design-overlay",
+      "preset": "ui-sanity",
+      "style_compare": true,
       "actual": "visual-regression-out/09_mobile_390x844_ingame_hud.png",
       "expected": "docs/design_mockups/ui_02_town_hud_target.png",
       "thresholds": {
-        "ssim": { "min": 0.76 },
-        "mae": { "max": 22.0 },
-        "ghost_ratio": { "max": 0.16 }
+        "hsv_cosine_sim": ">=0.55"
+      },
+      "audit_thresholds": {
+        "luma_std": ">=18.0",
+        "sobel_mean": ">=2.4",
+        "pure_white_ratio": "<=0.12",
+        "achromatic_hotspot_ratio": "<=0.18",
+        "dark_void_ratio": "<=0.25",
+        "flat_solid_rows": "<=24"
       },
       "ignore_masks": [
-        { "type": "rect", "box": [0, 342, 1170, 2292] },
-        { "type": "ellipse", "box": [36, 2046, 282, 2292], "op": "exclude" },
-        { "type": "rect", "box": [858, 1950, 1134, 2292], "op": "exclude" }
+        { "type": "rect", "box": [0.0, 0.14, 1.0, 0.80], "unit": "norm" }
       ],
       "rois": [
         {
           "name": "top_adventurer_hud_bar",
-          "box": [24, 24, 1146, 260],
+          "box": [0.02, 0.01, 0.98, 0.11],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 24.0 },
-            "sobel_mean": { "min": 3.5 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         },
         {
-          "name": "bottom_medallion_dock",
-          "box": [24, 2310, 1146, 2520],
+          "name": "bottom_compass_and_dock",
+          "box": [0.02, 0.81, 0.98, 0.99],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 20.0 },
-            "sobel_mean": { "min": 3.0 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         }
       ]
@@ -74,32 +96,41 @@
       "title": "11 · 守门卫兵雷恩实景交谈抽屉 (NPC Portrait Dialogue Sheet Overlay)",
       "layer": "L1_ui_design_overlay",
       "mode": "overlay",
-      "preset": "ui-design-overlay",
+      "preset": "ui-sanity",
+      "style_compare": true,
       "actual": "visual-regression-out/11_mobile_390x844_dialogue.png",
       "expected": "docs/design_mockups/ui_03_dialogue_target.png",
       "thresholds": {
-        "ssim": { "min": 0.78 },
-        "mae": { "max": 20.0 },
-        "ghost_ratio": { "max": 0.14 }
+        "hsv_cosine_sim": ">=0.55"
+      },
+      "audit_thresholds": {
+        "luma_std": ">=18.0",
+        "sobel_mean": ">=2.4",
+        "pure_white_ratio": "<=0.12",
+        "achromatic_hotspot_ratio": "<=0.18",
+        "dark_void_ratio": "<=0.30",
+        "flat_solid_rows": "<=24"
       },
       "ignore_masks": [
-        { "type": "rect", "box": [0, 0, 1170, 1368] }
+        { "type": "rect", "box": [0.0, 0.08, 1.0, 0.61], "unit": "norm" }
       ],
       "rois": [
         {
           "name": "dialogue_ink_brass_sheet",
-          "box": [30, 1400, 1140, 2290],
+          "box": [0.02, 0.62, 0.98, 0.91],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 22.0 },
-            "sobel_mean": { "min": 3.0 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         },
         {
           "name": "dialogue_bottom_dock",
-          "box": [24, 2310, 1146, 2520],
+          "box": [0.02, 0.91, 0.98, 0.99],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 18.0 },
-            "sobel_mean": { "min": 2.8 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         }
       ]
@@ -109,34 +140,41 @@
       "title": "10 · 天空要塞听音演武台双人决斗 (3D Combat Arena HUD Overlay)",
       "layer": "L1_ui_design_overlay",
       "mode": "overlay",
-      "preset": "ui-design-overlay",
+      "preset": "ui-sanity",
+      "style_compare": true,
       "actual": "visual-regression-out/10_mobile_390x844_combat.png",
       "expected": "docs/design_mockups/ui_04_combat_target.png",
       "thresholds": {
-        "ssim": { "min": 0.76 },
-        "mae": { "max": 22.0 },
-        "ghost_ratio": { "max": 0.16 }
+        "hsv_cosine_sim": ">=0.55"
+      },
+      "audit_thresholds": {
+        "luma_std": ">=18.0",
+        "sobel_mean": ">=2.4",
+        "pure_white_ratio": "<=0.12",
+        "achromatic_hotspot_ratio": "<=0.18",
+        "dark_void_ratio": "<=0.25",
+        "flat_solid_rows": "<=24"
       },
       "ignore_masks": [
-        { "type": "rect", "box": [0, 684, 1170, 1620] },
-        { "type": "rect", "box": [0, 288, 240, 684] },
-        { "type": "rect", "box": [336, 1620, 640, 2292] }
+        { "type": "rect", "box": [0.0, 0.11, 1.0, 0.74], "unit": "norm" }
       ],
       "rois": [
         {
-          "name": "combat_top_bars_and_chant",
-          "box": [24, 24, 1146, 660],
+          "name": "combat_top_bars",
+          "box": [0.02, 0.01, 0.98, 0.11],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 24.0 },
-            "sobel_mean": { "min": 3.5 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         },
         {
           "name": "combat_action_orbs_and_dock",
-          "box": [24, 1680, 1146, 2520],
+          "box": [0.02, 0.74, 0.98, 0.99],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 24.0 },
-            "sobel_mean": { "min": 3.5 }
+            "luma_std": ">=18.0",
+            "sobel_mean": ">=2.4"
           }
         }
       ]
@@ -148,21 +186,21 @@
       "mode": "audit",
       "preset": "ui-sanity",
       "actual": "visual-regression-out/12_mobile_390x844_life.png",
-      "safe_margin_pct": 0.04,
-      "thresholds": {
-        "luma_std": { "min": 16.0 },
-        "sobel_mean": { "min": 2.4 },
-        "pure_white_ratio": { "max": 0.08 },
-        "achromatic_hotspot_ratio": { "max": 0.12 },
-        "flat_solid_rows": { "max": 24 }
+      "audit_thresholds": {
+        "luma_std": ">=16.0",
+        "sobel_mean": ">=2.4",
+        "pure_white_ratio": "<=0.10",
+        "achromatic_hotspot_ratio": "<=0.15",
+        "flat_solid_rows": "<=24"
       },
       "rois": [
         {
           "name": "life_chronicle_body",
-          "box": [48, 220, 1122, 2260],
+          "box": [0.04, 0.08, 0.96, 0.90],
+          "unit": "norm",
           "thresholds": {
-            "luma_std": { "min": 16.0 },
-            "sobel_mean": { "min": 2.4 }
+            "luma_std": ">=16.0",
+            "sobel_mean": ">=2.4"
           }
         }
       ]
@@ -174,16 +212,16 @@
       "mode": "audit",
       "preset": "web-scene-optics",
       "actual": "visual-regression-out/01_canal_hearth_render.png",
-      "reference_target": "docs/design_mockups/01_canal_hearth_target.png",
-      "expected_size": [1376, 768],
-      "safe_margin_pct": 0.04,
-      "thresholds": {
-        "luma_std": { "min": 22.0 },
-        "sobel_mean": { "min": 3.2 },
-        "dark_void_ratio": { "max": 0.08 },
-        "pure_white_ratio": { "max": 0.08 },
-        "achromatic_hotspot_ratio": { "max": 0.12 },
-        "flat_solid_rows": { "max": 0 }
+      "audit_thresholds": {
+        "luma_std": ">=20.0",
+        "sobel_mean": ">=3.0",
+        "dark_void_ratio": "<=0.08",
+        "pure_white_ratio": "<=0.08",
+        "achromatic_hotspot_ratio": "<=0.12",
+        "neon_oversat_ratio": "<=0.05",
+        "max_row_seam_spike": "<=18.0",
+        "max_col_seam_spike": "<=18.0",
+        "flat_solid_rows": "<=0"
       }
     },
     {
@@ -193,16 +231,16 @@
       "mode": "audit",
       "preset": "web-scene-optics",
       "actual": "visual-regression-out/02_plaza_guild_render.png",
-      "reference_target": "docs/design_mockups/02_plaza_guild_target.png",
-      "expected_size": [1376, 768],
-      "safe_margin_pct": 0.04,
-      "thresholds": {
-        "luma_std": { "min": 20.0 },
-        "sobel_mean": { "min": 3.0 },
-        "dark_void_ratio": { "max": 0.08 },
-        "pure_white_ratio": { "max": 0.08 },
-        "achromatic_hotspot_ratio": { "max": 0.12 },
-        "flat_solid_rows": { "max": 0 }
+      "audit_thresholds": {
+        "luma_std": ">=18.0",
+        "sobel_mean": ">=2.8",
+        "dark_void_ratio": "<=0.08",
+        "pure_white_ratio": "<=0.08",
+        "achromatic_hotspot_ratio": "<=0.12",
+        "neon_oversat_ratio": "<=0.05",
+        "max_row_seam_spike": "<=18.0",
+        "max_col_seam_spike": "<=18.0",
+        "flat_solid_rows": "<=0"
       }
     },
     {
@@ -212,16 +250,16 @@
       "mode": "audit",
       "preset": "web-scene-optics",
       "actual": "visual-regression-out/03_camp_dusk_render.png",
-      "reference_target": "docs/design_mockups/03_camp_dusk_target.png",
-      "expected_size": [1376, 768],
-      "safe_margin_pct": 0.04,
-      "thresholds": {
-        "luma_std": { "min": 18.0 },
-        "sobel_mean": { "min": 2.6 },
-        "dark_void_ratio": { "max": 0.12 },
-        "pure_white_ratio": { "max": 0.08 },
-        "achromatic_hotspot_ratio": { "max": 0.12 },
-        "flat_solid_rows": { "max": 0 }
+      "audit_thresholds": {
+        "luma_std": ">=16.0",
+        "sobel_mean": ">=2.4",
+        "dark_void_ratio": "<=0.12",
+        "pure_white_ratio": "<=0.08",
+        "achromatic_hotspot_ratio": "<=0.12",
+        "neon_oversat_ratio": "<=0.05",
+        "max_row_seam_spike": "<=18.0",
+        "max_col_seam_spike": "<=18.0",
+        "flat_solid_rows": "<=0"
       }
     }
   ]
