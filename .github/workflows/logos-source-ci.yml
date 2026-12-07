@@ -10,6 +10,7 @@ on:
       - "web-shell/**"
       - "scripts/**"
       - "docs/design_mockups/**"
+      - "visual-gate.json"
   workflow_dispatch:
     inputs:
       source_sha:
@@ -393,6 +394,7 @@ jobs:
             "manifest.webmanifest",
             "virtual-stick.js",
             "logos-audio.js",
+            "logos-speech.js",
             "scene3d-engine.js",
             "scene3d-post.js",
             "scene3d-diorama-post.js",
@@ -417,7 +419,7 @@ jobs:
             }
             writeFileSync(`${webStage}/${shellFile}`, txt);
           }
-          for (const iconFile of ["icon-512.png", "icon-192.png", "apple-touch-icon.png"]) {
+          for (const iconFile of ["icon-512.png", "icon-192.png", "apple-touch-icon.png", "ui-stick-compass.png"]) {
             cpSync(`../ci-repo/web-shell/${iconFile}`, `${webStage}/${iconFile}`);
           }
           cpSync("../ci-repo/web-shell/textures", `${webStage}/textures`, { recursive: true });

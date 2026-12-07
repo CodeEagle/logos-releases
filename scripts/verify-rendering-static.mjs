@@ -78,12 +78,20 @@ for (const sf of scene3dFilesOnDisk) {
     `logos-source-ci.yml shellFiles array is missing web-shell/${sf} (would 404 in CI/Pages!)`,
   );
 }
-for (const coreFile of ["index.html", "manifest.webmanifest", "virtual-stick.js", "logos-audio.js"]) {
+for (const coreFile of ["index.html", "manifest.webmanifest", "virtual-stick.js", "logos-audio.js", "logos-speech.js"]) {
   assert.ok(
     listedShellFiles.has(coreFile),
     `logos-source-ci.yml shellFiles array is missing web-shell/${coreFile}`,
   );
 }
+for (const sf of listedShellFiles) {
+  assert.ok(!sf.toLowerCase().endsWith(".png"), `Binary PNG ${sf} must never be placed in UTF-8 shellFiles`);
+}
+assert.ok(existsSync(join(webShellDir, "ui-stick-compass.png")), "Missing web-shell/ui-stick-compass.png");
+const binaryIconsMatch = ciYaml.match(/for\s*\(\s*const\s+iconFile\s+of\s+\[([\s\S]*?)\]\s*\)/);
+assert.ok(binaryIconsMatch && binaryIconsMatch[1].includes('"ui-stick-compass.png"'), "logos-source-ci.yml binary cpSync loop must include ui-stick-compass.png");
+const speechLines = readFileSync(join(webShellDir, "logos-speech.js"), "utf8").split(/\r?\n/).length;
+assert.ok(speechLines <= 350, `web-shell/logos-speech.js exceeds 350 lines (${speechLines})`);
 
 // 3. 提取 JS 源码中的模板字符串片段，校验 GLSL 着色器的 {} 与 () 括号平衡
 function collectTemplateSegments(src) {

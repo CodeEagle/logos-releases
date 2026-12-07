@@ -51,6 +51,8 @@ function computeDistanceGain(px, pz, sx, sz, maxDist) {
 }
 
 export function createLogosAudioEngine() {
+  const BASE_MASTER_GAIN = 0.58;
+  const DUCKED_MASTER_GAIN = 0.16;
   let ctx = null;
   let masterGain = null;
   let streamGain = null;
@@ -58,7 +60,9 @@ export function createLogosAudioEngine() {
   let rainGain = null;
   let snowGain = null;
   let enabled = true;
+  let speechDucked = false;
   let unlocked = false;
+  const resolveMasterGainTarget = () => (!enabled ? 0.0 : speechDucked ? DUCKED_MASTER_GAIN : BASE_MASTER_GAIN);
 
   let currentRealm = "";
   let nextNoteAt = 0;
@@ -94,7 +98,7 @@ export function createLogosAudioEngine() {
     if (!AudioCtx) return null;
     ctx = new AudioCtx();
     masterGain = ctx.createGain();
-    masterGain.gain.value = enabled ? 0.58 : 0.0;
+    masterGain.gain.value = resolveMasterGainTarget();
     masterGain.connect(ctx.destination);
 
     const pinkBuf = buildNoiseBuffer(ctx, 2.4, true);
@@ -174,7 +178,14 @@ export function createLogosAudioEngine() {
   function setEnabled(flag) {
     enabled = Boolean(flag);
     if (masterGain && ctx) {
-      masterGain.gain.setTargetAtTime(enabled ? 0.58 : 0.0, ctx.currentTime, 0.08);
+      masterGain.gain.setTargetAtTime(resolveMasterGainTarget(), ctx.currentTime, 0.08);
+    }
+  }
+
+  function setSpeechDucking(active) {
+    speechDucked = Boolean(active);
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(resolveMasterGainTarget(), ctx.currentTime, speechDucked ? 0.045 : 0.18);
     }
   }
 
@@ -343,6 +354,8 @@ export function createLogosAudioEngine() {
   return {
     unlock,
     setEnabled,
+    setSpeechDucking,
+    isSpeechDucked: () => speechDucked,
     isEnabled: () => enabled,
 
     playStepTarget() {

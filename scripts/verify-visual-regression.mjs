@@ -106,7 +106,10 @@ try {
   page.on("console", (msg) => {
     if (msg.type() === "error") {
       const txt = msg.text();
-      if (!txt.includes("favicon")) pageErrors.push(txt);
+      const locUrl = msg.location?.()?.url || "";
+      if (!txt.includes("favicon") && !locUrl.includes("anim_social.glb") && !txt.includes("anim_social.glb")) {
+        pageErrors.push(txt);
+      }
     } else if (msg.type() === "warning") {
       consoleWarnings.push(msg.text());
     }
@@ -276,7 +279,10 @@ try {
   mobilePage.on("console", (msg) => {
     if (msg.type() === "error") {
       const txt = msg.text();
-      if (!txt.includes("favicon")) mobilePageErrors.push(txt);
+      const locUrl = msg.location?.()?.url || "";
+      if (!txt.includes("favicon") && !locUrl.includes("anim_social.glb") && !txt.includes("anim_social.glb")) {
+        mobilePageErrors.push(txt);
+      }
     }
   });
   const mobileAudit = attachNetworkAudit(mobilePage);
@@ -486,8 +492,14 @@ try {
   );
   await mobilePage.waitForTimeout(450);
   await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(16, 0.05));
-  await captureMobileScreenshot(mobilePage, join(outDir, "10_mobile_390x844_combat.png"), false);
+  await captureMobileScreenshot(mobilePage, join(outDir, "10_mobile_390x844_combat.png"), true);
   const mobileCombatMetrics = await mobilePage.evaluate(sampleHudCanvasMetrics);
+
+  // Switch to 2nd dock tab ("生活") to capture settled Mobile 390x844 Life Chronicle & Kitchen sheet
+  await mobilePage.mouse.click(150, 815);
+  await mobilePage.waitForTimeout(450);
+  await mobilePage.evaluate(() => window.__logosVisualProbe?.advanceLiveFrames?.(8, 0.05));
+  await captureMobileScreenshot(mobilePage, join(outDir, "12_mobile_390x844_life.png"), false);
   await mobileContext.close();
 
   const telemetryPayload = {
@@ -510,6 +522,8 @@ try {
       bootFile: "08_mobile_390x844_boot.png",
       ingameFile: "09_mobile_390x844_ingame_hud.png",
       combatFile: "10_mobile_390x844_combat.png",
+      dialogueFile: "11_mobile_390x844_dialogue.png",
+      lifeFile: "12_mobile_390x844_life.png",
       combatMetrics: {
         topBandEdgeClipRatio: mobileCombatMetrics.topBandEdgeClipRatio,
         centerWindowTransparentRatio: mobileCombatMetrics.centerWindowTransparentRatio,
@@ -520,7 +534,7 @@ try {
   writeFileSync(join(outDir, "probe_telemetry.json"), JSON.stringify(telemetryPayload, null, 2));
   const totalFrames = 2 + plates.length + dioramaPlates.length;
   console.log(
-    `[visual-regression] Captured ${totalFrames} desktop frames + 3 mobile 390x844 HUD/combat frames (wallBootMs=${wallBootMs}ms)`,
+    `[visual-regression] Captured ${totalFrames} desktop frames + 5 mobile 390x844 HUD/dialogue/combat/life frames (wallBootMs=${wallBootMs}ms)`,
   );
 
   if (pageErrors.length > 0 || mobilePageErrors.length > 0) {

@@ -273,12 +273,17 @@
       let runtimeAppId = "com.codeeagle.logos";
       let scene3dEngine = null;
       let audioEngine = null;
+      let speechEngine = null;
       let virtualStick = null;
       let desiredStickVisible = false;
       let latestHudImageData = null;
 
-      const unlockAudioOnce = () => audioEngine?.unlock?.();
+      const unlockAudioOnce = () => {
+        audioEngine?.unlock?.();
+        speechEngine?.unlock?.();
+      };
       window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
+      window.addEventListener("touchend", unlockAudioOnce, { passive: true });
       window.addEventListener("keydown", unlockAudioOnce, { passive: true });
 
       const SAVE_NAMESPACE = "logos";
@@ -374,9 +379,13 @@
       btnMute.addEventListener("click", () => {
         speechEnabled = !speechEnabled;
         audioEngine?.setEnabled?.(speechEnabled);
-        if (!speechEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+        if (speechEngine) {
+          speechEngine.setEnabled(speechEnabled);
+        } else {
+          if (!speechEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+          speechStatus.textContent = speechEnabled ? "🔊 奇幻音景与四语配音就绪" : "🔇 已静音（仅字幕模式）";
+        }
         btnMute.textContent = speechEnabled ? "🔊 音景+语音开" : "🔇 音景+语音关";
-        speechStatus.textContent = speechEnabled ? "🔊 奇幻音景与四语配音就绪" : "🔇 已静音（仅字幕模式）";
       });
 
       btnQuality?.addEventListener("click", () => {
@@ -593,7 +602,17 @@
         try {
           setBootProgress(16, "正在零串行并发拉取 WASM 星盘与 Three.js 3D 山谷");
 
-          // V6.2 极速并发首屏：t=0 同时唤醒 Three.js WebGL2 3D 引擎与 Pocket WASM Guest，彻底消除串行等待！
+          // V6.2 极速并发首屏：t=0 同时唤醒 Three.js WebGL2 3D 引擎、TTS 配音引擎与 Pocket WASM Guest，彻底消除串行等待！
+          const speechBootPromise = import(`./logos-speech.js?v=${REV}`)
+            .then((speechMod) => {
+              speechEngine = speechMod.createLogosSpeechEngine({
+                getAudioEngine: () => audioEngine,
+                statusEl: speechStatus,
+              });
+              speechEngine.setEnabled(speechEnabled);
+            })
+            .catch((err) => console.warn("[Logos Speech fallback]", err));
+
           const scene3dBootPromise = Promise.all([
             import(`./virtual-stick.js?v=${REV}`),
             import(`./logos-audio.js?v=${REV}`),
@@ -677,48 +696,16 @@
             return out;
           });
 
+          await speechBootPromise;
+
           registerCapability("logos.speech.speak", async (params) => {
-            const text = String(params?.text || "").trim();
-            const lang = String(params?.lang || "en-US");
-            const speed = Math.max(0.5, Math.min(2.0, Number(params?.speed) || 1.0));
-            speechStatus.textContent = `🔊 [${lang}] ${text}`;
-            if (!speechEnabled || !("speechSynthesis" in window) || !text) return { ok: true, spoken: false };
-            try {
-              window.speechSynthesis.cancel();
-              const utter = new SpeechSynthesisUtterance(text);
-              utter.lang = lang;
-              utter.rate = speed;
-              const voices = window.speechSynthesis.getVoices?.() || [];
-              const matched =
-                voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ||
-                voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
-              if (matched) utter.voice = matched;
-              window.speechSynthesis.speak(utter);
-              return { ok: true, spoken: true };
-            } catch {
-              return { ok: true, spoken: false };
-            }
+            if (speechEngine) return speechEngine.speak(params);
+            return { ok: true, spoken: false };
           });
 
           registerCapability("logos.speech.listen", async (params) => {
-            const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!Recognition) return { ok: false, transcript: "", reason: "unsupported" };
-            return new Promise((resolve) => {
-              let settled = false;
-              const finish = (p) => { if (!settled) { settled = true; resolve(p); } };
-              try {
-                const rec = new Recognition();
-                rec.lang = String(params?.lang || "en-US");
-                rec.interimResults = false;
-                rec.maxAlternatives = 1;
-                const timer = setTimeout(() => { try { rec.stop(); } catch {} finish({ ok: false, transcript: "", reason: "timeout" }); }, 6000);
-                rec.onresult = (ev) => { clearTimeout(timer); finish({ ok: true, transcript: String(ev.results?.[0]?.[0]?.transcript || "") }); };
-                rec.onerror = () => { clearTimeout(timer); finish({ ok: false, transcript: "", reason: "error" }); };
-                rec.start();
-              } catch {
-                finish({ ok: false, transcript: "", reason: "exception" });
-              }
-            });
+            if (speechEngine) return speechEngine.listen(params);
+            return { ok: false, transcript: "", reason: "unsupported" };
           });
 
           if (config?.id || config?.appId) runtimeAppId = String(config.id || config.appId);

@@ -1,7 +1,7 @@
 /**
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
-import { OUTER_CHUNK_SPECS, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES, syncTownNpcActorEntry } from "./scene3d-actors.js";
+import { OUTER_CHUNK_SPECS, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_EXTRA_ANIM_PACKS, TOWN_WEAPON_FILES, lerpAngle, syncTownNpcActorEntry } from "./scene3d-actors.js";
 import { buildMergedHemisphereBatch } from "./scene3d-batch.js";
 import { createCameraSpringArm } from "./scene3d-camera.js";
 import { CHUNK_LANDMARK_SPECS, ChunkedWorldStreamer } from "./scene3d-chunks.js";
@@ -260,12 +260,22 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const loadGlbCached = (relPath) => {
     const resolvedPath = GLB_PATH_ALIAS[relPath] || relPath;
     if (glbPromiseCache.has(resolvedPath)) return glbPromiseCache.get(resolvedPath);
-    const runLoad = (resolve) => loader.load(`./models3d/${resolvedPath}?v=${rev}`, (gltf) => {
-      loadedGlbCount += 1; dedupGlbTextures(gltf?.scene); resolve(gltf);
-    }, undefined, () => resolve(null));
+    const runLoad = (resolve) => {
+      try {
+        loader.load(`./models3d/${resolvedPath}?v=${rev}`, (gltf) => {
+          loadedGlbCount += 1; dedupGlbTextures(gltf?.scene); resolve(gltf);
+        }, undefined, () => resolve(null));
+      } catch { resolve(null); }
+    };
     const p = new Promise((resolve) => (resolvedPath.startsWith("world/") && !BOOT_SCENIC_GLBS.has(resolvedPath) ? worldGatePromise.then(() => runLoad(resolve)) : runLoad(resolve)));
     glbPromiseCache.set(resolvedPath, p);
     return p;
+  };
+  const loadAnimClipsSafe = async (relPath) => {
+    try {
+      const gltf = await loadGlbCached(relPath);
+      return Array.isArray(gltf?.animations) ? gltf.animations : [];
+    } catch { return []; }
   };
 
   const atmosphereBlender = new DiurnalAtmosphereBlender(THREE);
@@ -333,17 +343,21 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
 
   void (async () => {
-    const [animGen, animMove, heroG, swordG, shieldG] = await Promise.all([
-      ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
+    const [townAnimClipLists, heroG, swordG, shieldG] = await Promise.all([
+      Promise.all(TOWN_ANIM_PACKS.map((p) => loadAnimClipsSafe(p))),
       loadGlbCached(TOWN_CHAR_FILES.protagonist_a), loadGlbCached(TOWN_WEAPON_FILES.sword), loadGlbCached(TOWN_WEAPON_FILES.shield),
       ...Array.from(BOOT_SCENIC_GLBS, (p) => loadGlbCached(p)),
     ]);
-    for (const g of [animGen, animMove]) { if (g?.animations) for (const clip of g.animations) clipsByName.set(clip.name, clip); }
+    for (const clipList of townAnimClipLists) {
+      for (const clip of clipList) clipsByName.set(clip.name, clip);
+    }
     if (heroG?.scene) charProtos.set("protagonist_a", heroG.scene);
     if (swordG?.scene) weaponProtos.set("sword", swordG.scene);
     if (shieldG?.scene) weaponProtos.set("shield", shieldG.scene);
     if (charProtos.has("protagonist_a") && !townPlayerActor) {
-      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("protagonist_a"), clipsByName, 0.84, matPool, true);
+      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("protagonist_a"), clipsByName, 0.84, matPool, true, "hero_player");
+      townPlayerActor.group.rotation.y = townPlayerTargetYaw;
+      townPlayerActor.yawSeeded = true;
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
       townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.88);
       townPlayerActor.play("Idle_A", 0.05);
@@ -361,6 +375,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     if (npcPackStarted || !coreHeroReady) return;
     npcPackStarted = true;
     void (async () => {
+      const extraClipLists = await Promise.all(TOWN_EXTRA_ANIM_PACKS.map((p) => loadAnimClipsSafe(p)));
+      for (const clipList of extraClipLists) {
+        for (const clip of clipList) {
+          if (!clipsByName.has(clip.name)) clipsByName.set(clip.name, clip);
+        }
+      }
       for (const [k, p] of Object.entries(TOWN_CHAR_FILES)) {
         if (k === "protagonist_a") continue;
         const g = await loadGlbCached(p);
@@ -591,22 +611,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
     if (!visualProbeOverride) {
       audioEngine?.syncEnvironment?.({
-        stageMode: latestSnapshot?.stageMode || "town",
-        districtId: latestSnapshot?.town?.activeDistrictId || "",
-        dominantFaction: optics?.dominantFaction || "alde",
-        combatPhase: latestSnapshot?.combat?.phase || "idle",
-        comboCount: latestSnapshot?.combat?.comboCount || 0,
-        weather,
-        fireflyGlow: atmosphereBlender.fireflyGlow,
-        snowAmount: atmosphereBlender.snowAmount,
-        rainIntensity: atmosphereBlender.rainIntensity,
-        isWalking: !isCombat && isMoving,
-        sprint: isSprint,
-        playerX: townPlayerTargetPos.x,
-        playerZ: townPlayerTargetPos.z,
-        forgeStruck: Boolean(livelySnap?.forgeStruck),
-        caravanX: livelySnap?.caravanX ?? 0,
-        caravanZ: livelySnap?.caravanZ ?? 45,
+        stageMode: latestSnapshot?.stageMode || "town", districtId: latestSnapshot?.town?.activeDistrictId || "",
+        dominantFaction: optics?.dominantFaction || "alde", combatPhase: latestSnapshot?.combat?.phase || "idle",
+        comboCount: latestSnapshot?.combat?.comboCount || 0, weather,
+        fireflyGlow: atmosphereBlender.fireflyGlow, snowAmount: atmosphereBlender.snowAmount, rainIntensity: atmosphereBlender.rainIntensity,
+        isWalking: !isCombat && isMoving, sprint: isSprint, playerX: townPlayerTargetPos.x, playerZ: townPlayerTargetPos.z,
+        forgeStruck: Boolean(livelySnap?.forgeStruck), caravanX: livelySnap?.caravanX ?? 0, caravanZ: livelySnap?.caravanZ ?? 45,
         caravanMoving: Boolean(livelySnap?.caravanMoving),
       });
     }
@@ -701,7 +711,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
             const followAlpha = 1 - Math.exp(-Math.min(0.06, rawDt) * 26);
             townPlayerActor.group.position.lerp(townPlayerTargetPos, followAlpha);
           }
-          townPlayerActor.group.rotation.y = townPlayerTargetYaw;
+          const playerYawAlpha = 1 - Math.exp(-Math.min(0.08, rawDt) * 20);
+          townPlayerActor.group.rotation.y = lerpAngle(townPlayerActor.group.rotation.y, townPlayerTargetYaw, playerYawAlpha);
           townPlayerActor.update(rawDt);
           matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
           playerFlowHalo.position.set(
@@ -726,8 +737,12 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
 
         const px = townPlayerTargetPos.x;
         const pz = townPlayerTargetPos.z;
+        const npcYawAlpha = 1 - Math.exp(-Math.min(0.08, rawDt) * 16);
         for (const npcActor of townNpcActors.values()) {
           if (!npcActor.group.visible) continue;
+          if (npcActor.yawSeeded && typeof npcActor.targetYaw === "number") {
+            npcActor.group.rotation.y = lerpAngle(npcActor.group.rotation.y, npcActor.targetYaw, npcYawAlpha);
+          }
           const dx = npcActor.group.position.x - px;
           const dz = npcActor.group.position.z - pz;
           npcActor.updateWithLod(rawDt, dx * dx + dz * dz, isEco);
@@ -754,7 +769,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           cameraSpringArm.resolveDialogueFrame(t, aspect, rawDt, tmpCamGoal, tmpLookGoal);
           smoothCamPos.lerp(tmpCamGoal, 0.42); smoothCamLook.lerp(tmpLookGoal, 0.42);
           const talker = t.dialogueFocus.npcId && townNpcActors.get(t.dialogueFocus.npcId);
-          if (talker) talker.group.rotation.y = Math.atan2(smoothCamPos.x - t.dialogueFocus.x, smoothCamPos.z - t.dialogueFocus.z);
+          if (talker) {
+            const desiredTalkYaw = Math.atan2(smoothCamPos.x - t.dialogueFocus.x, smoothCamPos.z - t.dialogueFocus.z);
+            talker.targetYaw = desiredTalkYaw;
+            talker.group.rotation.y = lerpAngle(talker.group.rotation.y, desiredTalkYaw, 0.36);
+          }
         } else if (t) {
           const camDiag = cameraSpringArm.resolveFrame({
             playerX: t.playerX, playerY: t.playerY, playerZ: t.playerZ,
@@ -799,13 +818,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       enabled: !isEco && !isSoftwareBootFast,
       bloomStrength: liveMobilePost ? Math.min(0.26, 0.12 + nightOrRainBoost * 0.72) : Math.min(0.42, 0.20 + nightOrRainBoost),
       threshold: liveMobilePost ? (atmosphereBlender.windowGlow > 0.3 ? 0.91 : 0.97) : (atmosphereBlender.windowGlow > 0.3 ? 0.88 : 0.94),
-      knee: liveMobilePost ? 0.15 : 0.30,
-      exposure: 1.04,
-      vignette: isCombat ? 0.14 : 0.08,
-      tiltShiftStrength,
-      focusDepth,
-      focusY,
-      tiltBand: ap === "f1.8" ? 0.25 : 0.31,
+      knee: liveMobilePost ? 0.15 : 0.30, exposure: 1.04, vignette: isCombat ? 0.14 : 0.08,
+      tiltShiftStrength, focusDepth, focusY, tiltBand: ap === "f1.8" ? 0.25 : 0.31,
       aoStrength: liveMobilePost ? 0.26 : (ap === "f11" ? 0.36 : (currentArtStyle === "miniature_pbr" ? 0.50 : 0.44)),
       sharpness: liveMobilePost ? 0.34 : (currentArtStyle === "miniature_pbr" ? 0.64 : 0.58),
     });

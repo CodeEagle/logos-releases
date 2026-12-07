@@ -16,6 +16,7 @@ import {
   RiggedActorInstance,
   WeaponSlashRibbon,
   addInstancedProto,
+  lerpAngle,
   triggerCombatCueVfx,
 } from "./scene3d-actors.js";
 import { createSpiritFamiliarRig } from "./scene3d-edicts.js";
@@ -294,6 +295,7 @@ export function createCombatStageController({
       scale,
       matPool,
       outlineEnabled,
+      `combat_enemy_${resolvedId}`,
     );
     combatEnemyActor.group.position.set(1.75, 0, 0);
     combatEnemyActor.group.rotation.y = -Math.PI / 2;
@@ -395,6 +397,7 @@ export function createCombatStageController({
         0.92,
         matPool,
         outlineEnabled,
+        `combat_hero_${pKey}`,
       );
       combatPlayerActor.group.position.set(-1.75, 0, 0);
       combatPlayerActor.group.rotation.y = Math.PI / 2;
@@ -414,7 +417,9 @@ export function createCombatStageController({
       const animGltfs = await Promise.all(COMBAT_ANIM_PACKS.map((p) => loadGlbCached(p)));
       for (const g of animGltfs) {
         if (!g?.animations) continue;
-        for (const clip of g.animations) clipsByName.set(clip.name, clip);
+        for (const clip of g.animations) {
+          if (!clipsByName.has(clip.name)) clipsByName.set(clip.name, clip);
+        }
       }
       await Promise.all([
         ...Object.entries(COMBAT_CHAR_FILES).map(async ([k, p]) => {
@@ -460,12 +465,16 @@ export function createCombatStageController({
         combatPlayerActor.attachHandItem("right", weaponProtos.get(wKey) || weaponProtos.get("sword"), 0.92);
       }
 
+      const pFacingYaw = combat.playerX <= combat.enemyX ? Math.PI / 2 : -Math.PI / 2;
+      const eFacingYaw = combat.playerX <= combat.enemyX ? -Math.PI / 2 : Math.PI / 2;
       if (combatPlayerActor) {
         combatPlayerActor.group.position.set(combat.playerX, combat.playerY, 0);
+        combatPlayerActor.group.rotation.y = lerpAngle(combatPlayerActor.group.rotation.y, pFacingYaw, 0.35);
         combatPlayerActor.play(combat.playerClip || "Idle_A", 0.08);
       }
       if (combatEnemyActor) {
         combatEnemyActor.group.position.set(combat.enemyX, combat.enemySlipping ? -0.12 : 0, 0);
+        combatEnemyActor.group.rotation.y = lerpAngle(combatEnemyActor.group.rotation.y, eFacingYaw, 0.35);
         combatEnemyActor.group.rotation.z = combat.enemySlipping ? 0.34 : 0;
         combatEnemyActor.play(combat.enemyClip || "Idle_A", 0.08);
       }

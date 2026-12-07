@@ -311,6 +311,7 @@ for (const sf of [
   "index.html",
   "virtual-stick.js",
   "logos-audio.js",
+  "logos-speech.js",
   "scene3d-engine.js",
   "scene3d-post.js",
   "scene3d-diorama-post.js",
@@ -390,4 +391,72 @@ const archDiag = archArm.resolveFrame({
 });
 assert.equal(archDiag.occluded, false, "south_gate central archway (x=0,z=54) must allow camera through unobstructed");
 
-console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + V4.0/V3.0 pipeline verified!");
+// 6. Wave 14: 骨骼归一化、Interact 循环/单次自动回退、罗盘虚拟摇杆与多语种 TTS 引擎门禁
+const vstickSrc = readFileSync(`${rootDir}/web-shell/virtual-stick.js`, "utf8");
+assert.match(vstickSrc, /ui-stick-compass\.png/, "virtual-stick.js must mount painted brass compass ./ui-stick-compass.png");
+assert.match(audioSrc, /setSpeechDucking/, "logos-audio.js must expose setSpeechDucking(active) for TTS BGM ducking");
+
+const {
+  CLIP_FALLBACK_ALIASES,
+  TOWN_ANIM_PACKS,
+  isOneShotClip,
+  lerpAngle,
+  normalizeClipForActor,
+} = await import(pathToFileURL(resolve(rootDir, "web-shell/scene3d-actors.js")).href);
+assert.ok(TOWN_ANIM_PACKS.includes("anims/anim_social.glb"), "TOWN_ANIM_PACKS must include anims/anim_social.glb");
+assert.equal(isOneShotClip("Interact"), false, "Interact must loop smoothly (LoopRepeat)");
+assert.equal(isOneShotClip("Cheer"), false, "Cheer must loop smoothly (LoopRepeat)");
+assert.equal(isOneShotClip("Melee_Blocking"), false, "Melee_Blocking must loop smoothly");
+assert.equal(isOneShotClip("Ranged_Magic_Spellcasting"), false, "Ranged_Magic_Spellcasting must loop smoothly");
+assert.equal(isOneShotClip("PickUp"), true, "PickUp must be LoopOnce with auto-return");
+assert.equal(isOneShotClip("Melee_1H_Attack_Chop"), true, "Melee_1H_Attack_Chop must be LoopOnce");
+assert.equal(isOneShotClip("Taunt"), true, "Taunt must be LoopOnce");
+assert.deepEqual(CLIP_FALLBACK_ALIASES.Cheer, ["Cheer", "Ranged_Magic_Raise", "Interact"]);
+
+const wrappedYaw = lerpAngle(3.1, -3.1, 0.5);
+assert.ok(Math.abs(Math.abs(wrappedYaw) - Math.PI) < 0.05, `lerpAngle must take shortest angular path across ±PI (got ${wrappedYaw})`);
+
+const mockClip = {
+  name: "Walk_Test",
+  duration: 1.0,
+  tracks: [
+    { name: "hips.position", values: new Float32Array([0, 0.406, 0]) },
+    { name: "hips.quaternion", values: new Float32Array([0, 0, 0, 1]) },
+    { name: "hips.scale", values: new Float32Array([1, 1, 1]) },
+    { name: "spine.position", values: new Float32Array([0, 0.2, 0]) },
+  ],
+};
+const tallModel = { userData: { hipsRestY: 0.521 } };
+const normTall = normalizeClipForActor(mockClip, tallModel);
+assert.equal(normTall.tracks.length, 2, "normalizeClipForActor must keep .quaternion + hips.position and drop .scale / non-hips .position");
+assert.ok(Math.abs(normTall.tracks[0].values[1] - 0.521) < 0.002, "hips.position must scale proportionally by hipsRestY / 0.406");
+assert.equal(normalizeClipForActor(mockClip, tallModel), normTall, "normalizeClipForActor must cache per (clip.name, hipsRestY)");
+
+const {
+  VOICE_BLACKLIST,
+  isBlacklistedVoice,
+  normalizeSpeechLang,
+  pickBestVoice,
+  sanitizeSpeechText,
+  splitSpeechChunks,
+} = await import(pathToFileURL(resolve(rootDir, "web-shell/logos-speech.js")).href);
+assert.ok(VOICE_BLACKLIST.length >= 28, "VOICE_BLACKLIST must block all 28 novelty/robotic voices");
+assert.equal(isBlacklistedVoice({ name: "Zarvox", lang: "en-US" }), true);
+assert.equal(normalizeSpeechLang("yue").bcp47, "zh-HK", "yue must normalize to zh-HK");
+assert.equal(normalizeSpeechLang("en_GB").bcp47, "en-GB", "underscores must normalize to BCP-47 hyphens");
+
+const sampleVoices = [
+  { name: "Zarvox", lang: "en-US", localService: true },
+  { name: "Samantha", lang: "en-US", localService: true },
+  { name: "Tingting", lang: "zh-CN", localService: true },
+  { name: "Sinji", lang: "zh-HK", localService: true },
+  { name: "Kyoko", lang: "ja-JP", localService: true },
+];
+assert.equal(pickBestVoice(sampleVoices, "en-US")?.name, "Samantha");
+assert.equal(pickBestVoice(sampleVoices, "ja")?.name, "Kyoko");
+assert.equal(pickBestVoice(sampleVoices, "yue")?.name, "Sinji");
+assert.equal(pickBestVoice([{ name: "Tingting", lang: "zh-CN" }], "yue"), null, "yue must never fall back to zh-CN Mandarin voice");
+assert.equal(sanitizeSpeechText("「Aim for the legs!」 /eɪm/ (瞄准下盘) ✨", "en"), "Aim for the legs!");
+assert.ok(splitSpeechChunks("First sentence here. Second sentence follows! Third one concludes.", 32).length >= 2);
+
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + Wave 14 anim/TTS/compass pipeline verified!");

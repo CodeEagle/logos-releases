@@ -1,9 +1,10 @@
 /**
- * 言灵大陆 · 原生主机级左下角半透触控虚拟摇杆 + 疾风冲刺与跳跃按钮 (`web-shell/virtual-stick.js`)
+ * 言灵大陆 · 手绘古铜星盘罗盘虚拟摇杆 + 古铜绯红「疾」与翡翠青玉「跃」双宝珠 (`web-shell/virtual-stick.js`)
  *
- * 仅在 `stageMode === "town"` 且无底部对话抽屉遮挡时平滑显现，
- * 支持多点触控拇指连续拖拽（PointerEvent + TouchEvent 双通道兜底，滑出圆盘外仍持续跟随）、
- * 疾行锁定 (`⚡疾`) 与一键腾空跳跃 (`🪽跳`)，与右半屏单指旋转镜头、3D 点地寻路及键盘 `WASD/Space` 无缝共存。
+ * 仅在 `stageMode === "town"` 且无底部对话抽屉遮挡时平滑显现：
+ * 1. `#vstick-pad` 挂载手绘古铜八芒罗盘 (`./ui-stick-compass.png`) 与琥珀赤金球钮；
+ * 2. `#vstick-sprint` (`疾`) 与 `#vstick-jump` (`跃`) 采用古铜金圈镶嵌绯红/青玉立体宝珠，严格保持零 HUD 遮挡边界；
+ * 3. 支持多点触控拇指连续拖拽（PointerEvent + TouchEvent 双通道兜底，滑出圆盘外仍持续跟随），与镜头旋转及键盘无缝共存。
  */
 
 export function createVirtualStickController(stageWrap) {
@@ -43,48 +44,45 @@ export function createVirtualStickController(stageWrap) {
         width: 92px;
         height: 92px;
         border-radius: 50%;
-        background: radial-gradient(circle at 50% 50%, rgba(26, 20, 15, 0.50) 0%, rgba(14, 10, 8, 0.78) 76%);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        border: 1.3px solid rgba(212, 175, 106, 0.62);
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(212, 175, 106, 0.12);
+        background:
+          url("./ui-stick-compass.png") center / 106% 106% no-repeat,
+          radial-gradient(circle at 50% 50%, rgba(28, 21, 14, 0.72) 0%, rgba(14, 10, 8, 0.90) 78%);
+        border: 1.5px solid rgba(218, 179, 102, 0.84);
+        box-shadow:
+          0 8px 22px rgba(0, 0, 0, 0.56),
+          inset 0 0 10px rgba(254, 240, 138, 0.16);
         touch-action: none;
         cursor: grab;
       }
-      #vstick-pad::before {
-        content: "✦";
-        position: absolute;
-        top: 3px;
-        left: 50%;
-        transform: translateX(-50%);
-        font-size: 9px;
-        color: rgba(254, 240, 138, 0.68);
-        pointer-events: none;
-      }
-      #vstick-pad::after {
-        content: "";
-        position: absolute;
-        inset: 14px;
-        border-radius: 50%;
-        border: 1px dashed rgba(212, 163, 89, 0.36);
-        pointer-events: none;
-      }
       #vstick-pad.dragging {
         border-color: #fef08a;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(250, 204, 21, 0.34);
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.64),
+          0 0 18px rgba(250, 204, 21, 0.36),
+          inset 0 0 12px rgba(254, 240, 138, 0.24);
       }
       #vstick-knob {
         position: absolute;
         left: 50%;
         top: 50%;
-        width: 40px;
-        height: 40px;
-        margin-left: -20px;
-        margin-top: -20px;
+        width: 36px;
+        height: 36px;
+        margin-left: -18px;
+        margin-top: -18px;
         border-radius: 50%;
-        background: radial-gradient(circle at 34% 30%, #fef08a 0%, #d99b38 48%, #7c2d12 88%, #3b1408 100%);
-        border: 1.8px solid #fef3c7;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.62), inset 0 -3px 5px rgba(60, 18, 8, 0.55);
+        background: radial-gradient(
+          circle at 34% 28%,
+          #fffbeb 0%,
+          #fde68a 24%,
+          #d9822b 56%,
+          #7f1d1d 86%,
+          #2b1008 100%
+        );
+        border: 1.8px solid #f6d58e;
+        box-shadow:
+          0 4px 12px rgba(0, 0, 0, 0.68),
+          inset 0 1px 2px rgba(255, 251, 235, 0.55),
+          inset 0 -3px 6px rgba(45, 12, 6, 0.65);
         pointer-events: none;
         transition: transform 0.1s ease-out;
       }
@@ -104,39 +102,83 @@ export function createVirtualStickController(stageWrap) {
       }
       #vstick-sprint, #vstick-jump {
         appearance: none;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         border-radius: 50%;
         font-family: "STKaiti", "Kaiti SC", "PingFang SC", serif;
         font-weight: 700;
+        text-shadow: 0 1px 3px rgba(10, 6, 4, 0.88);
         cursor: pointer;
         touch-action: none;
         user-select: none;
         -webkit-user-select: none;
-        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
       }
       #vstick-sprint {
         width: 42px;
         height: 42px;
-        font-size: 13px;
-        background: linear-gradient(160deg, rgba(110, 56, 16, 0.86) 0%, rgba(42, 19, 7, 0.92) 100%);
-        border: 1.4px solid rgba(232, 197, 116, 0.72);
-        color: #fef3c7;
+        font-size: 14px;
+        background: radial-gradient(
+          circle at 34% 26%,
+          #fde68a 0%,
+          #c26a1b 42%,
+          #6b1d14 80%,
+          #2a0d08 100%
+        );
+        border: 2px solid #d6b265;
+        color: #fff8eb;
+        box-shadow:
+          0 6px 15px rgba(0, 0, 0, 0.58),
+          inset 0 0 0 1.4px rgba(254, 243, 199, 0.26),
+          inset 0 -4px 7px rgba(28, 10, 6, 0.72);
       }
       #vstick-sprint.active {
-        background: linear-gradient(160deg, #d97706 0%, #78350f 100%);
+        background: radial-gradient(
+          circle at 34% 26%,
+          #fffbeb 0%,
+          #f97316 34%,
+          #b91c1c 74%,
+          #450a0a 100%
+        );
         border-color: #fef08a;
         color: #fffbeb;
+        box-shadow:
+          0 6px 18px rgba(0, 0, 0, 0.62),
+          0 0 14px rgba(239, 68, 68, 0.42),
+          inset 0 0 0 1.5px rgba(254, 240, 138, 0.45);
       }
       #vstick-jump {
         width: 50px;
         height: 50px;
-        font-size: 15px;
-        background: linear-gradient(160deg, rgba(16, 108, 146, 0.88) 0%, rgba(10, 42, 68, 0.94) 100%);
-        border: 1.5px solid rgba(147, 197, 253, 0.78);
-        color: #f0f9ff;
+        font-size: 16px;
+        background: radial-gradient(
+          circle at 34% 26%,
+          #d1fae5 0%,
+          #34d399 34%,
+          #047857 74%,
+          #042f2e 100%
+        );
+        border: 2.2px solid #d8b56a;
+        color: #f0fdf4;
+        box-shadow:
+          0 6px 16px rgba(0, 0, 0, 0.6),
+          inset 0 0 0 1.5px rgba(254, 243, 199, 0.28),
+          inset 0 -4px 8px rgba(4, 34, 26, 0.75);
       }
       #vstick-jump:active {
-        background: linear-gradient(160deg, #38bdf8 0%, #1d4ed8 100%);
+        background: radial-gradient(
+          circle at 34% 26%,
+          #ecfdf5 0%,
+          #6ee7b7 38%,
+          #059669 76%,
+          #064e3b 100%
+        );
         border-color: #fef08a;
+        box-shadow:
+          0 6px 18px rgba(0, 0, 0, 0.62),
+          0 0 15px rgba(52, 211, 153, 0.45),
+          inset 0 0 0 1.5px rgba(254, 240, 138, 0.48);
       }
       @media (max-width: 640px) {
         #virtual-stick-root {
@@ -152,20 +194,20 @@ export function createVirtualStickController(stageWrap) {
           height: 78px;
         }
         #vstick-knob {
-          width: 34px;
-          height: 34px;
-          margin-left: -17px;
-          margin-top: -17px;
+          width: 30px;
+          height: 30px;
+          margin-left: -15px;
+          margin-top: -15px;
         }
         #vstick-sprint {
           width: 38px;
           height: 38px;
-          font-size: 12px;
+          font-size: 13px;
         }
         #vstick-jump {
           width: 46px;
           height: 46px;
-          font-size: 14px;
+          font-size: 15px;
         }
       }
     </style>
