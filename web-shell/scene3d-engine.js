@@ -559,7 +559,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         actor.group.rotation.y = npc.yaw;
         actor.play(npc.clip || "Idle_A", 0.18);
         const cdx = actor.group.position.x - camera.position.x, cdz = actor.group.position.z - camera.position.z;
-        if (nearPlayer && (cdx * cdx + cdz * cdz) >= 10.24) {
+        if (!town.dialogueFocus && nearPlayer && (cdx * cdx + cdz * cdz) >= 10.24) {
           if (!actor.tagSprite) {
             const tagSprite = new THREE.Sprite(getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview));
             tagSprite.position.set(0, 2.15, 0); tagSprite.scale.set(1.38, 0.39, 1);
@@ -721,6 +721,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         for (const dot of guideTrailDots) dot.visible = false;
       } else {
         if (townPlayerActor) {
+          townPlayerActor.group.visible = !latestSnapshot?.town?.dialogueFocus;
           townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.34);
           townPlayerActor.group.rotation.y = townPlayerTargetYaw;
           townPlayerActor.update(rawDt);
@@ -769,6 +770,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
           tmpLookGoal.set(0, 2.2, 6.0);
           smoothCamPos.lerp(tmpCamGoal, 0.06);
           smoothCamLook.lerp(tmpLookGoal, 0.08);
+        } else if (t?.dialogueFocus) {
+          cameraSpringArm.resolveDialogueFrame(t, aspect, rawDt, tmpCamGoal, tmpLookGoal);
+          smoothCamPos.lerp(tmpCamGoal, 0.42); smoothCamLook.lerp(tmpLookGoal, 0.42);
+          const talker = t.dialogueFocus.npcId && townNpcActors.get(t.dialogueFocus.npcId);
+          if (talker) talker.group.rotation.y = Math.atan2(smoothCamPos.x - t.dialogueFocus.x, smoothCamPos.z - t.dialogueFocus.z);
         } else if (t) {
           const camDiag = cameraSpringArm.resolveFrame({
             playerX: t.playerX, playerY: t.playerY, playerZ: t.playerZ,

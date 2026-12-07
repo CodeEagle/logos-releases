@@ -289,8 +289,44 @@ export function createCameraSpringArm({
     return lastDiag;
   }
 
+  function resolveDialogueFrame(town, aspect, _dt, outCamPos, outLookPos) {
+    const df = town.dialogueFocus;
+    const tx = df.x;
+    const ty = df.y || 0;
+    const tz = df.z;
+    const vx = (town.playerX ?? tx) - tx;
+    const vz = (town.playerZ ?? tz + 2) - tz;
+    const baseAng = Math.hypot(vx, vz) > 0.25 ? Math.atan2(vx, vz) : 0;
+    const isPortrait = aspect < 0.85;
+    const desiredDist = isPortrait ? 4.55 : 4.35;
+    const camY = ty + (isPortrait ? 1.30 : 1.38);
+    const lookY = ty + (isPortrait ? 0.44 : 0.62);
+    const origY = ty + 1.12;
+    const candOffsets = [0.18, -0.18, 0, 0.48, -0.48, 0.92, -0.92];
+    let bestAng = baseAng + 0.18;
+    let bestClear = -1;
+    for (let i = 0; i < candOffsets.length; i += 1) {
+      const ang = baseAng + candOffsets[i];
+      const dx = Math.sin(ang) * desiredDist;
+      const dy = camY - origY;
+      const dz = Math.cos(ang) * desiredDist;
+      const rayLen = Math.hypot(dx, dy, dz);
+      const res = castSingleRay(tx, origY, tz, dx / rayLen, dy / rayLen, dz / rayLen, rayLen);
+      const clear = res.hit ? Math.max(1.85, res.t - WALL_MARGIN) : rayLen;
+      if (clear > bestClear) {
+        bestClear = clear;
+        bestAng = ang;
+      }
+      if (!res.hit) break;
+    }
+    const effDist = Math.max(1.85, Math.min(desiredDist, bestClear > 0 ? bestClear : desiredDist));
+    if (outCamPos?.set) outCamPos.set(tx + Math.sin(bestAng) * effDist, camY, tz + Math.cos(bestAng) * effDist);
+    if (outLookPos?.set) outLookPos.set(tx, lookY, tz);
+  }
+
   return {
     resolveFrame,
+    resolveDialogueFrame,
     getDiagnostics: () => lastDiag,
   };
 }
