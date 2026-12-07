@@ -38,6 +38,7 @@ export class RiggedActorInstance {
       if (n.isMesh) {
         n.castShadow = true;
         n.receiveShadow = false;
+        n.userData.origMat = n.material;
         if (matPool) {
           n.material = matPool.getStylizedMaterial(n.material, { isCharacter: true });
         }
@@ -70,6 +71,10 @@ export class RiggedActorInstance {
     this.actions = new Map();
     this.activeClipName = "";
     this.weaponMesh = null;
+    this.leftItemMesh = null;
+    this.modelKey = "";
+    this.appliedTintHex = null;
+    this.appliedWeaponSig = "";
     this.weaponTipLocal = new THREE.Vector3(0, 1.38, 0);
     this.weaponBaseLocal = new THREE.Vector3(0, 0.08, 0);
     this.lodAccumDt = 0;
@@ -101,11 +106,16 @@ export class RiggedActorInstance {
 
   attachHandItem(slot, itemProto, scale = 1.0) {
     const bone = slot === "left" ? this.leftHandBone : this.rightHandBone;
-    if (!bone || !itemProto) return;
+    if (!bone) return;
     if (slot === "right" && this.weaponMesh) {
       bone.remove(this.weaponMesh);
       this.weaponMesh = null;
     }
+    if (slot === "left" && this.leftItemMesh) {
+      bone.remove(this.leftItemMesh);
+      this.leftItemMesh = null;
+    }
+    if (!itemProto) return;
     const clone = itemProto.clone(true);
     clone.scale.setScalar(scale);
     clone.traverse((m) => {
@@ -120,6 +130,37 @@ export class RiggedActorInstance {
     bone.add(clone);
     if (slot === "right") {
       this.weaponMesh = clone;
+    } else {
+      this.leftItemMesh = clone;
+    }
+  }
+
+  applyVisualRecipe(recipe, weaponProtos) {
+    if (!recipe) return;
+    if (typeof recipe.scale === "number" && recipe.scale !== this.baseScale) {
+      this.baseScale = recipe.scale;
+      this.modelRoot.scale.setScalar(recipe.scale);
+    }
+    const hideSet = new Set(recipe.hideParts || []);
+    const nextTint = typeof recipe.tintHex === "number" ? recipe.tintHex : null;
+    const tintChanged = nextTint !== this.appliedTintHex;
+    this.appliedTintHex = nextTint;
+    this.modelRoot.traverse((n) => {
+      if (hideSet.has(n.name)) n.visible = false;
+      if (tintChanged && n.isMesh && !n.userData?.isOutlineShell && this.matPool) {
+        n.material = this.matPool.getStylizedMaterial(n.userData?.origMat || n.material, {
+          isCharacter: true,
+          tintHex: nextTint,
+        });
+      }
+    });
+    const rKey = recipe.rightItem || "";
+    const lKey = recipe.leftItem || "";
+    const sig = `${rKey}:${Number(weaponProtos?.has?.(rKey))}|${lKey}:${Number(weaponProtos?.has?.(lKey))}`;
+    if (sig !== this.appliedWeaponSig) {
+      this.appliedWeaponSig = sig;
+      if (rKey && weaponProtos?.has?.(rKey)) this.attachHandItem("right", weaponProtos.get(rKey), recipe.itemScale || 0.88);
+      if (lKey && weaponProtos?.has?.(lKey)) this.attachHandItem("left", weaponProtos.get(lKey), recipe.itemScale || 0.88);
     }
   }
 
@@ -436,14 +477,26 @@ export function triggerCombatCueVfx({
 
 export const TOWN_ANIM_PACKS = ["anims/anim_general.glb", "anims/anim_move.glb"];
 export const TOWN_CHAR_FILES = {
+  protagonist_a: "chars/protagonist_a.glb",
+  protagonist_b: "chars/protagonist_b.glb",
   knight: "chars/knight.glb",
   mage: "chars/mage.glb",
   ranger: "chars/ranger.glb",
+  rogue: "chars/rogue.glb",
   rogue_hooded: "chars/rogue_hooded.glb",
+  helper_a: "chars/helper_a.glb",
+  helper_b: "chars/helper_b.glb",
+  hiker: "chars/hiker.glb",
+  witch: "chars/witch.glb",
 };
 export const TOWN_WEAPON_FILES = {
   sword: "weapons/sword_1handed.glb",
   shield: "weapons/shield_badge_color.glb",
+  staff: "weapons/staff.glb",
+  spellbook: "weapons/spellbook_open.glb",
+  bow: "weapons/bow_withString.glb",
+  dagger: "weapons/dagger.glb",
+  greatsword: "weapons/sword_2handed_color.glb",
 };
 export const TOWN_WORLD_FILES = {
   well_plaza: "world/well_plaza.glb",
@@ -470,7 +523,10 @@ export const COMBAT_ANIM_PACKS = [
 ];
 export const COMBAT_CHAR_FILES = {
   barbarian: "chars/barbarian.glb",
+  black_knight: "chars/black_knight.glb",
   skeleton_warrior: "chars/skeleton_warrior.glb",
+  skeleton_mage: "chars/skeleton_mage.glb",
+  skeleton_rogue: "chars/skeleton_rogue.glb",
 };
 export const COMBAT_WEAPON_FILES = {
   axe: "weapons/axe_2handed.glb",
@@ -822,3 +878,89 @@ export const OUTER_CHUNK_SPECS = {
     },
   },
 };
+
+const STROLLER_TINTS = [0xf5ece0, 0xe3ecf5, 0xede3db, 0xe4efe6];
+const NPC_RECIPES_BY_ID = {
+  "NPC-01": { rightItem: "sword", leftItem: "shield", scale: 0.82 },
+  "NPC-02": { leftItem: "spellbook", tintHex: 0xf4eee4, scale: 0.78 },
+  "NPC-12": { tintHex: 0xf3e4cf, scale: 0.77 },
+  "NPC-04": { tintHex: 0xf6dfdb, scale: 0.78 },
+  "NPC-06": { hideParts: ["Knight_Helmet", "Knight_HelmetVisor", "Knight_Cape"], rightItem: "greatsword", tintHex: 0xecd2bc, scale: 0.84 },
+  "NPC-08": { rightItem: "staff", leftItem: "spellbook", tintHex: 0xdfe8f6, scale: 0.80 },
+  "NPC-15": { rightItem: "staff", tintHex: 0xe3f1e5, scale: 0.78 },
+  "NPC-18": { hideParts: ["Witch_Hat", "Witch_Glasses"], leftItem: "spellbook", tintHex: 0xf8efe2, scale: 0.78 },
+  "NPC-20": { leftItem: "bow", tintHex: 0xdae8f5, scale: 0.80 },
+  "NPC-22": { rightItem: "greatsword", tintHex: 0xded9e8, scale: 0.82 },
+  "NPC-CARAVAN-LEAD": { rightItem: "staff", tintHex: 0xf2e4cc, scale: 0.80 },
+  "NPC-CARAVAN-GUARD": { rightItem: "dagger", leftItem: "shield", tintHex: 0xdce6df, scale: 0.79 },
+};
+
+export function resolveNpcAppearanceRecipe(npc) {
+  if (NPC_RECIPES_BY_ID[npc.id]) return NPC_RECIPES_BY_ID[npc.id];
+  let hash = 0;
+  for (let i = 0; i < npc.id.length; i += 1) hash = (hash * 31 + npc.id.charCodeAt(i)) | 0;
+  const idx = Math.abs(hash);
+  return {
+    tintHex: STROLLER_TINTS[idx % STROLLER_TINTS.length],
+    scale: 0.75 + (idx % 5) * 0.015,
+    leftItem: npc.model === "protagonist_b" && idx % 2 === 0 ? "spellbook" : undefined,
+  };
+}
+
+export function syncTownNpcActorEntry(ctx, npc, nearPlayer, dialogueFocus) {
+  const {
+    THREE, SkeletonUtils, townGroup, matPool, charProtos, weaponProtos, clipsByName, clickableTargets,
+    npcProxyHitGeo, npcProxyHitMat, charShadowGeo, charShadowMat, getOrCreateNpcBillboardMaterial, townNpcActors, cameraPos,
+  } = ctx;
+  let actor = townNpcActors.get(npc.id);
+  const desiredModel = charProtos.has(npc.model) ? npc.model : null;
+  if (actor && desiredModel && actor.modelKey !== desiredModel) {
+    townGroup.remove(actor.group);
+    townNpcActors.delete(npc.id);
+    for (let i = clickableTargets.length - 1; i >= 0; i -= 1) {
+      if (clickableTargets[i]?.userData?.npcId === npc.id) clickableTargets.splice(i, 1);
+    }
+    actor = null;
+  }
+  const recipe = resolveNpcAppearanceRecipe(npc);
+  if (!actor && charProtos.size > 0) {
+    const resolvedKey = desiredModel || (charProtos.has("ranger") ? "ranger" : "knight");
+    const proto = charProtos.get(resolvedKey);
+    if (proto) {
+      actor = new RiggedActorInstance(THREE, SkeletonUtils, proto, clipsByName, recipe.scale || 0.78, matPool, false);
+      actor.modelKey = resolvedKey;
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.56, 20),
+        new THREE.MeshBasicMaterial({ color: FACTION_HEX[npc.lang] || 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
+      );
+      halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04;
+      const npcShadow = new THREE.Mesh(charShadowGeo, charShadowMat); npcShadow.position.y = 0.03;
+      actor.group.add(halo, npcShadow);
+      actor.halo = halo; actor.tagSprite = null;
+      const npcProxy = new THREE.Mesh(npcProxyHitGeo, npcProxyHitMat);
+      npcProxy.position.y = 1.05; npcProxy.layers.set(1); npcProxy.userData = { npcId: npc.id };
+      clickableTargets.push(npcProxy); actor.group.add(npcProxy);
+      townGroup.add(actor.group); townNpcActors.set(npc.id, actor);
+    }
+  }
+  if (!actor) return;
+  actor.applyVisualRecipe(recipe, weaponProtos);
+  actor.group.visible = true;
+  actor.group.position.set(npc.x, npc.y || 0, npc.z);
+  actor.group.rotation.y = npc.yaw;
+  actor.play(npc.clip || "Idle_A", 0.18);
+  const cdx = actor.group.position.x - cameraPos.x, cdz = actor.group.position.z - cameraPos.z;
+  if (!dialogueFocus && nearPlayer && (cdx * cdx + cdz * cdz) >= 10.24) {
+    if (!actor.tagSprite) {
+      const tagSprite = new THREE.Sprite(getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview));
+      tagSprite.position.set(0, 2.15, 0); tagSprite.scale.set(1.38, 0.39, 1);
+      tagSprite.userData = { npcId: npc.id }; clickableTargets.push(tagSprite);
+      actor.group.add(tagSprite); actor.tagSprite = tagSprite;
+    } else {
+      actor.tagSprite.visible = true;
+      actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview);
+    }
+  } else if (actor.tagSprite) {
+    actor.tagSprite.visible = false;
+  }
+}

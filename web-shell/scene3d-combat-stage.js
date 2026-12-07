@@ -279,12 +279,13 @@ export function createCombatStageController({
   }
 
   function ensureCombatEnemy(modelId) {
-    if (combatEnemyActor && combatEnemyModelId === modelId) return;
-    const proto = charProtos.get(modelId) || charProtos.get("skeleton_warrior") || charProtos.get("knight");
+    const resolvedId = charProtos.has(modelId) ? modelId : (charProtos.has("skeleton_warrior") ? "skeleton_warrior" : "knight");
+    if (combatEnemyActor && combatEnemyModelId === resolvedId) return;
+    const proto = charProtos.get(resolvedId);
     if (!proto) return;
     if (combatEnemyActor) combatGroup.remove(combatEnemyActor.group);
-    combatEnemyModelId = modelId;
-    const scale = modelId === "barbarian" ? 1.04 : 0.94;
+    combatEnemyModelId = resolvedId;
+    const scale = resolvedId === "barbarian" ? 1.04 : resolvedId === "black_knight" ? 0.98 : 0.94;
     combatEnemyActor = new RiggedActorInstance(
       THREE,
       SkeletonUtils,
@@ -296,11 +297,23 @@ export function createCombatStageController({
     );
     combatEnemyActor.group.position.set(1.75, 0, 0);
     combatEnemyActor.group.rotation.y = -Math.PI / 2;
+    const rightKey = resolvedId === "barbarian"
+      ? "axe"
+      : resolvedId === "black_knight"
+        ? "greatsword"
+        : resolvedId === "skeleton_mage"
+          ? "staff"
+          : resolvedId === "skeleton_rogue"
+            ? "dagger"
+            : "skeleton_blade";
     combatEnemyActor.attachHandItem(
       "right",
-      weaponProtos.get(modelId === "barbarian" ? "axe" : "skeleton_blade") || weaponProtos.get("sword"),
+      weaponProtos.get(rightKey) || weaponProtos.get("skeleton_blade") || weaponProtos.get("sword"),
       0.95,
     );
+    if (resolvedId === "black_knight" && weaponProtos.has("shield")) {
+      combatEnemyActor.attachHandItem("left", weaponProtos.get("shield"), 0.95);
+    }
     combatEnemyActor.play("Idle_A", 0.05);
     combatGroup.add(combatEnemyActor.group);
   }
@@ -369,12 +382,15 @@ export function createCombatStageController({
       addInstancedProto(THREE, combatGroup, mtnProto, mtnTransforms, matPool, false);
     }
 
-    const knightProto = charProtos.get("knight");
-    if (knightProto && !combatPlayerActor) {
+    const pKey = latestCombat?.playerModel && charProtos.has(latestCombat.playerModel)
+      ? latestCombat.playerModel
+      : (charProtos.has("protagonist_a") ? "protagonist_a" : "knight");
+    const heroProto = charProtos.get(pKey);
+    if (heroProto && !combatPlayerActor) {
       combatPlayerActor = new RiggedActorInstance(
         THREE,
         SkeletonUtils,
-        knightProto,
+        heroProto,
         clipsByName,
         0.92,
         matPool,

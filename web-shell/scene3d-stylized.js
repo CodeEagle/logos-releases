@@ -149,9 +149,11 @@ export class StylizedMaterialPool {
     const worldNormalMap = srcMat.userData?.worldNormalMap || null;
     const worldUvScale = Number(srcMat.userData?.worldUvScale || 0.34);
     const phys = classifyPhysicalSurface(THREE, srcMat, windSway, isCharacter);
+    const tintHex = typeof opts?.tintHex === "number" ? (opts.tintHex & 0xffffff) : null;
+    const tintedColor = tintHex !== null ? phys.color.clone().multiply(new THREE.Color(tintHex)) : phys.color;
     const mapKey = worldMap ? `wmap_${worldMap.uuid}` : srcMat.map ? srcMat.map.uuid : "nomap";
     const wnKey = worldNormalMap ? `wn_${worldNormalMap.uuid}` : srcMat.normalMap ? `n_${srcMat.normalMap.uuid}` : "nonorm";
-    const colKey = phys.color.getHexString();
+    const colKey = tintedColor.getHexString();
     const emKey = srcMat.emissive ? srcMat.emissive.getHexString() : "000000";
     const alphaKey = Math.round((srcMat.alphaTest || 0) * 100);
     const isDoubleSide = Boolean(opts?.doubleSide || srcMat.side === THREE.DoubleSide);
@@ -179,7 +181,7 @@ export class StylizedMaterialPool {
     }
 
     const pbr = new THREE.MeshStandardMaterial({
-      color: phys.color,
+      color: tintedColor,
       map: worldMap ? null : srcMat.map || null,
       normalMap: worldNormalMap ? null : srcMat.normalMap || null,
       vertexColors: useVertexColors,

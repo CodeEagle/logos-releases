@@ -1,7 +1,7 @@
 /**
  * 言灵大陆 · Three.js WebGL2 光影后处理、36 区块流式山谷、1:1 主视觉景观与视觉探针主引擎 (`web-shell/scene3d-engine.js`)
  */
-import { FACTION_HEX, OUTER_CHUNK_SPECS, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES } from "./scene3d-actors.js";
+import { OUTER_CHUNK_SPECS, RiggedActorInstance, TOWN_ANIM_PACKS, TOWN_CHAR_FILES, TOWN_WEAPON_FILES, syncTownNpcActorEntry } from "./scene3d-actors.js";
 import { buildMergedHemisphereBatch } from "./scene3d-batch.js";
 import { createCameraSpringArm } from "./scene3d-camera.js";
 import { CHUNK_LANDMARK_SPECS, ChunkedWorldStreamer } from "./scene3d-chunks.js";
@@ -330,9 +330,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   }
 
   void (async () => {
-    const [animGen, animMove, knightG, swordG, shieldG] = await Promise.all([
+    const [animGen, animMove, heroG, swordG, shieldG] = await Promise.all([
       ...TOWN_ANIM_PACKS.map((p) => loadGlbCached(p)),
-      loadGlbCached(TOWN_CHAR_FILES.knight),
+      loadGlbCached(TOWN_CHAR_FILES.protagonist_a),
       loadGlbCached(TOWN_WEAPON_FILES.sword),
       loadGlbCached(TOWN_WEAPON_FILES.shield),
     ]);
@@ -340,14 +340,14 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       if (!g?.animations) continue;
       for (const clip of g.animations) clipsByName.set(clip.name, clip);
     }
-    if (knightG?.scene) charProtos.set("knight", knightG.scene);
+    if (heroG?.scene) charProtos.set("protagonist_a", heroG.scene);
     if (swordG?.scene) weaponProtos.set("sword", swordG.scene);
     if (shieldG?.scene) weaponProtos.set("shield", shieldG.scene);
 
-    if (charProtos.has("knight") && !townPlayerActor) {
-      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("knight"), clipsByName, 0.82, matPool, true);
+    if (charProtos.has("protagonist_a") && !townPlayerActor) {
+      townPlayerActor = new RiggedActorInstance(THREE, SkeletonUtils, charProtos.get("protagonist_a"), clipsByName, 0.84, matPool, true);
       townPlayerActor.attachHandItem("right", weaponProtos.get("sword"), 0.92);
-      townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.92);
+      townPlayerActor.attachHandItem("left", weaponProtos.get("shield"), 0.88);
       townPlayerActor.play("Idle_A", 0.05);
       const pShadow = new THREE.Mesh(charShadowGeo, charShadowMat); pShadow.position.y = 0.03; townPlayerActor.group.add(pShadow);
       townGroup.add(townPlayerActor.group);
@@ -362,12 +362,15 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     npcPackStarted = true;
     void (async () => {
       for (const [k, p] of Object.entries(TOWN_CHAR_FILES)) {
-        if (k === "knight") continue;
+        if (k === "protagonist_a") continue;
         const g = await loadGlbCached(p);
         if (g?.scene) charProtos.set(k, g.scene);
       }
-      if (charProtos.has("mage")) charProtos.set("skeleton_mage", charProtos.get("mage"));
-      if (charProtos.has("rogue_hooded")) charProtos.set("skeleton_rogue", charProtos.get("rogue_hooded"));
+      for (const [k, p] of Object.entries(TOWN_WEAPON_FILES)) {
+        if (k === "sword" || k === "shield") continue;
+        const g = await loadGlbCached(p);
+        if (g?.scene) weaponProtos.set(k, g.scene);
+      }
     })();
   }
 
@@ -446,8 +449,8 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   let currentArtStyle = "watercolor";
   let currentPerfTier = "";
 
-  const smoothCamPos = new THREE.Vector3(0, 7, 17);
-  const smoothCamLook = new THREE.Vector3(0, 1.1, 8);
+  const smoothCamPos = new THREE.Vector3(10.5, 9.2, 20.5);
+  const smoothCamLook = new THREE.Vector3(0, 2.6, -3.5);
   const tmpCamGoal = new THREE.Vector3();
   const tmpLookGoal = new THREE.Vector3();
   const tmpHeroProj = new THREE.Vector3();
@@ -529,45 +532,16 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
     edictVisuals.sync(town);
     mysteryAltars.sync(town.mysteries);
 
+    const npcSyncCtx = {
+      THREE, SkeletonUtils, townGroup, matPool, charProtos, weaponProtos, clipsByName, clickableTargets,
+      npcProxyHitGeo, npcProxyHitMat, charShadowGeo, charShadowMat, getOrCreateNpcBillboardMaterial,
+      townNpcActors, cameraPos: camera.position,
+    };
     const activeNpcIds = new Set();
     for (const npc of town.npcs || []) {
       activeNpcIds.add(npc.id);
       const nearPlayer = !visualProbeOverride && Math.hypot(npc.x - town.playerX, npc.z - town.playerZ) <= 14.0;
-      let actor = townNpcActors.get(npc.id);
-      if (!actor && charProtos.size > 1) {
-        const proto = charProtos.get(npc.model) || charProtos.get("ranger") || charProtos.get("knight");
-        if (proto) {
-          actor = new RiggedActorInstance(THREE, SkeletonUtils, proto, clipsByName, 0.78, matPool, false);
-          const halo = new THREE.Mesh(
-            new THREE.RingGeometry(0.42, 0.56, 20),
-            new THREE.MeshBasicMaterial({ color: FACTION_HEX[npc.lang] || 0x60a5fa, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
-          );
-          halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04;
-          const npcShadow = new THREE.Mesh(charShadowGeo, charShadowMat); npcShadow.position.y = 0.03;
-          actor.group.add(halo, npcShadow);
-          actor.halo = halo; actor.tagSprite = null;
-
-          const npcProxy = new THREE.Mesh(npcProxyHitGeo, npcProxyHitMat);
-          npcProxy.position.y = 1.05; npcProxy.layers.set(1); npcProxy.userData = { npcId: npc.id };
-          clickableTargets.push(npcProxy); actor.group.add(npcProxy);
-          townGroup.add(actor.group); townNpcActors.set(npc.id, actor);
-        }
-      }
-      if (actor) {
-        actor.group.visible = true;
-        actor.group.position.set(npc.x, npc.y || 0, npc.z);
-        actor.group.rotation.y = npc.yaw;
-        actor.play(npc.clip || "Idle_A", 0.18);
-        const cdx = actor.group.position.x - camera.position.x, cdz = actor.group.position.z - camera.position.z;
-        if (!town.dialogueFocus && nearPlayer && (cdx * cdx + cdz * cdz) >= 10.24) {
-          if (!actor.tagSprite) {
-            const tagSprite = new THREE.Sprite(getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview));
-            tagSprite.position.set(0, 2.15, 0); tagSprite.scale.set(1.38, 0.39, 1);
-            tagSprite.userData = { npcId: npc.id }; clickableTargets.push(tagSprite);
-            actor.group.add(tagSprite); actor.tagSprite = tagSprite;
-          } else { actor.tagSprite.visible = true; actor.tagSprite.material = getOrCreateNpcBillboardMaterial(THREE, npc.label, npc.lang, npc.barkPreview); }
-        } else if (actor.tagSprite) actor.tagSprite.visible = false;
-      }
+      syncTownNpcActorEntry(npcSyncCtx, npc, nearPlayer, town.dialogueFocus);
     }
 
     for (const [id, actor] of townNpcActors.entries()) {
@@ -765,11 +739,11 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         const fovDistComp = aspect < 0.85 ? 1.04 : Math.tan((42 * Math.PI / 180) * 0.5) / Math.tan((targetFov * Math.PI / 180) * 0.5);
 
         if (latestSnapshot?.stageMode === "diorama") {
-          const orbit = now * 0.00014 + 0.38;
-          tmpCamGoal.set(Math.sin(orbit) * 32.5, 13.5, Math.cos(orbit) * 32.5 + 8.0);
-          tmpLookGoal.set(0, 2.2, 6.0);
-          smoothCamPos.lerp(tmpCamGoal, 0.06);
-          smoothCamLook.lerp(tmpLookGoal, 0.08);
+          const orbit = now * 0.00014 + 0.42;
+          tmpCamGoal.set(Math.sin(orbit) * 20.5 + 3.0, 9.4, Math.cos(orbit) * 18.5 + 14.0);
+          tmpLookGoal.set(0, 2.6, -3.5);
+          smoothCamPos.lerp(tmpCamGoal, 0.22);
+          smoothCamLook.lerp(tmpLookGoal, 0.24);
         } else if (t?.dialogueFocus) {
           cameraSpringArm.resolveDialogueFrame(t, aspect, rawDt, tmpCamGoal, tmpLookGoal);
           smoothCamPos.lerp(tmpCamGoal, 0.42); smoothCamLook.lerp(tmpLookGoal, 0.42);
