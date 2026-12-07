@@ -298,9 +298,9 @@ export function createCameraSpringArm({
     const vz = (town.playerZ ?? tz + 2) - tz;
     const baseAng = Math.hypot(vx, vz) > 0.25 ? Math.atan2(vx, vz) : 0;
     const isPortrait = aspect < 0.85;
-    const desiredDist = isPortrait ? 4.55 : 4.35;
-    const camY = ty + (isPortrait ? 1.30 : 1.38);
-    const lookY = ty + (isPortrait ? 0.44 : 0.62);
+    const desiredDist = isPortrait ? 4.15 : 4.25;
+    const camY = ty + (isPortrait ? 1.24 : 1.36);
+    const lookY = ty + (isPortrait ? 0.56 : 0.62);
     const origY = ty + 1.12;
     const candOffsets = [0.18, -0.18, 0, 0.48, -0.48, 0.92, -0.92];
     let bestAng = baseAng + 0.18;
