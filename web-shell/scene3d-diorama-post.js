@@ -490,9 +490,11 @@ export function createDioramaPostProcessor({ THREE, renderer, isMobile = false }
     resize(cssWidth, cssHeight, dpr = 1) {
       const ow = Math.max(2, Math.round(cssWidth * dpr));
       const oh = Math.max(2, Math.round(cssHeight * dpr));
-      const scale = isMobile
-        ? (dpr >= 1.5 ? 0.96 : 1.0)
-        : (isSoftwareGl ? 0.85 : (dpr >= 1.5 ? 0.90 : 0.95));
+      const scale = isSoftwareGl
+        ? 0.85
+        : isMobile
+          ? (dpr >= 1.5 ? 0.96 : 1.0)
+          : (dpr >= 1.5 ? 0.90 : 0.95);
       const iw = Math.max(64, Math.round(ow * scale));
       const ih = Math.max(64, Math.round(oh * scale));
       if (iw === internalW && ih === internalH && ow === outputW && oh === outputH && sceneRt) return;

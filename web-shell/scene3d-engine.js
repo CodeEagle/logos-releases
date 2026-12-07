@@ -43,7 +43,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = Math.min(2.0, rawDeviceDpr);
+  let maxNativeDpr = Math.min(2.0, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture), powerPreference: "high-performance" });
   renderer.setPixelRatio(maxNativeDpr);
@@ -59,6 +59,10 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
   const glCtx = renderer.getContext?.();
   const dbgExt = glCtx?.getExtension?.("WEBGL_debug_renderer_info");
   const isSoftwareGl = /SwiftShader|llvmpipe|Software/i.test(String((dbgExt && glCtx?.getParameter?.(dbgExt.UNMASKED_RENDERER_WEBGL)) || ""));
+  if (isSoftwareGl && isMobile) {
+    maxNativeDpr = Math.min(1.85, rawDeviceDpr);
+    renderer.setPixelRatio(maxNativeDpr);
+  }
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x72c2eb);
