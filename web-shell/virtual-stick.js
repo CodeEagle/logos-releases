@@ -203,14 +203,21 @@ export function createVirtualStickController(stageWrap) {
     const dx = clientX - cx;
     const dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
+    const deadzone = maxR * 0.14;
     const clamped = Math.min(maxR, dist);
     const ux = dist > 0.001 ? dx / dist : 0;
     const uy = dist > 0.001 ? dy / dist : 0;
     const kx = ux * clamped;
     const ky = uy * clamped;
     knob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
-    stickX = Math.max(-1, Math.min(1, kx / maxR));
-    stickZ = Math.max(-1, Math.min(1, ky / maxR));
+    if (dist <= deadzone) {
+      stickX = 0;
+      stickZ = 0;
+      return;
+    }
+    const activeRatio = Math.min(1, (clamped - deadzone) / Math.max(1, maxR - deadzone));
+    stickX = Math.max(-1, Math.min(1, ux * activeRatio));
+    stickZ = Math.max(-1, Math.min(1, uy * activeRatio));
   }
 
   function resetStick() {
@@ -284,6 +291,10 @@ export function createVirtualStickController(stageWrap) {
 
   const onWindowTouchEnd = (ev) => {
     if (activeTouchId === null) return;
+    if (!ev?.touches || ev.touches.length === 0) {
+      resetStick();
+      return;
+    }
     for (let i = 0; i < ev.changedTouches.length; i += 1) {
       const t = ev.changedTouches[i];
       if (t && t.identifier === activeTouchId) {

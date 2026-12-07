@@ -195,6 +195,8 @@ export class RiggedActorInstance {
     nextAction.play();
     if (prevAction && prevAction !== nextAction) {
       prevAction.crossFadeTo(nextAction, fadeSec, false);
+    } else {
+      this.mixer.update(0.001);
     }
     this.activeClipName = resolvedName;
   }

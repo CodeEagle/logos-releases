@@ -253,12 +253,6 @@
       const btnExportSave = document.getElementById("btn-export-save");
       const RAW_DEVICE_DPR = Math.max(1, window.devicePixelRatio || 1);
       window.__logosRawDeviceDpr = RAW_DEVICE_DPR;
-      const IS_MOBILE_SHELL = Boolean(
-        window.matchMedia?.("(pointer: coarse)")?.matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
-      );
-      if (IS_MOBILE_SHELL && RAW_DEVICE_DPR > 2.25) {
-        window.__pocketBrowserDevicePixelRatio = () => 2.25;
-      }
       const btnImportSave = document.getElementById("btn-import-save");
       const saveImportInput = document.getElementById("save-import-input");
       const btnReset = document.getElementById("btn-reset");
@@ -672,7 +666,7 @@
               ? scene3dEngine.syncFromGuest(params)
               : { backend: "正在流式展开山谷…", loadedGlbCount: 0, moveX: 0, moveZ: 0, sprint: false };
             const vs = virtualStick?.readState?.();
-            if (vs && (Math.abs(vs.moveX) > 0.04 || Math.abs(vs.moveZ) > 0.04)) {
+            if (vs && (Math.abs(vs.moveX) > 0.08 || Math.abs(vs.moveZ) > 0.08)) {
               out.moveX = vs.moveX;
               out.moveZ = vs.moveZ;
               out.sprint = Boolean(out.sprint || vs.sprint);

@@ -547,9 +547,10 @@ const LANG_TAG_STYLE = {
 };
 
 export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkPreview = "") {
-  const hasQuest = typeof barkPreview === "string" && barkPreview.startsWith("✦");
-  const isCleared = typeof barkPreview === "string" && barkPreview.startsWith("✓");
-  const key = `${label}|${lang}|${hasQuest ? "q3" : isCleared ? "c3" : "n3"}`;
+  const b = typeof barkPreview === "string" ? barkPreview : "";
+  const hasQuest = b.startsWith("✦") || b.startsWith("可交谈");
+  const isCleared = b.startsWith("✓") || b.startsWith("已修");
+  const key = `${label}|${lang}|${hasQuest ? "q4" : isCleared ? "c4" : "n4"}`;
   const hit = npcBillboardCache.get(key);
   if (hit) {
     npcBillboardCache.delete(key);
@@ -558,19 +559,19 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
   }
 
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 168;
+  c.width = 768;
+  c.height = 216;
   const ctx = c.getContext("2d");
 
   if (hasQuest) {
     ctx.save();
-    ctx.translate(256, 26);
+    ctx.translate(384, 28);
     ctx.rotate(Math.PI / 4);
     ctx.fillStyle = "#facc15";
-    ctx.fillRect(-15, -15, 30, 30);
+    ctx.fillRect(-16, -16, 32, 32);
     ctx.strokeStyle = "#fef9c3";
     ctx.lineWidth = 4;
-    ctx.strokeRect(-15, -15, 30, 30);
+    ctx.strokeRect(-16, -16, 32, 32);
     ctx.restore();
   }
 
@@ -586,47 +587,51 @@ export function getOrCreateNpcBillboardMaterial(THREE, label, lang = "en", barkP
     ctx.lineTo(x, y + cut);
     ctx.closePath();
   };
-  const bgG = ctx.createLinearGradient(20, 52, 20, 146);
-  bgG.addColorStop(0, "#3d2516");
-  bgG.addColorStop(1, "#1b0f08");
+  const bgG = ctx.createLinearGradient(24, 58, 24, 188);
+  bgG.addColorStop(0, "#332216");
+  bgG.addColorStop(1, "#160E09");
   ctx.fillStyle = bgG;
-  drawChamfer(20, 52, 472, 92, 18);
+  drawChamfer(24, 58, 720, 130, 22);
   ctx.fill();
   ctx.strokeStyle = hasQuest ? "#fde047" : isCleared ? "#6ee7b7" : "#d4a359";
-  ctx.lineWidth = hasQuest ? 6 : 4.5;
+  ctx.lineWidth = hasQuest ? 6 : 5;
   ctx.stroke();
-  ctx.strokeStyle = "rgba(245, 208, 125, 0.36)";
+  ctx.strokeStyle = "rgba(245, 208, 125, 0.32)";
   ctx.lineWidth = 2;
-  drawChamfer(28, 60, 456, 76, 13);
+  drawChamfer(34, 68, 700, 110, 16);
   ctx.stroke();
 
   const ls = LANG_TAG_STYLE[lang] || LANG_TAG_STYLE.en;
   ctx.save();
-  ctx.translate(76, 98);
+  ctx.translate(98, 123);
   ctx.rotate(Math.PI / 4);
   ctx.fillStyle = ls.bg;
-  ctx.fillRect(-23, -23, 46, 46);
+  ctx.fillRect(-29, -29, 58, 58);
   ctx.strokeStyle = "#fde68a";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(-23, -23, 46, 46);
+  ctx.lineWidth = 3.5;
+  ctx.strokeRect(-29, -29, 58, 58);
   ctx.restore();
-  ctx.fillStyle = "#fef9c3";
-  ctx.font = "bold 31px 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
+  ctx.fillStyle = "#FFF8EB";
+  ctx.font = "700 40px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(ls.badge, 76, 98);
+  ctx.fillText(ls.badge, 98, 124);
 
-  const prefix = hasQuest ? "✦ " : isCleared ? "✓ " : "";
-  const titleText = `${prefix}${String(label || "居民").slice(0, 7)}`;
-  ctx.font = "bold 35px 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
+  const prefix = isCleared ? "✓ " : "";
+  const titleText = `${prefix}${String(label || "居民").slice(0, 8)}`;
+  ctx.font = "700 48px -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif";
   ctx.textAlign = "left";
-  ctx.strokeStyle = "rgba(10, 6, 4, 0.85)";
-  ctx.lineWidth = 4;
-  ctx.strokeText(titleText, 136, 98);
-  ctx.fillStyle = hasQuest ? "#fef08a" : isCleared ? "#d1fae5" : "#fef3c7";
-  ctx.fillText(titleText, 136, 98);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(8, 5, 3, 0.92)";
+  ctx.lineWidth = 6;
+  ctx.strokeText(titleText, 174, 124);
+  ctx.fillStyle = hasQuest ? "#fef08a" : isCleared ? "#d1fae5" : "#FFF8EB";
+  ctx.fillText(titleText, 174, 124);
 
   const tex = new THREE.CanvasTexture(c);
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({

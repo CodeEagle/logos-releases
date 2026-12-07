@@ -43,7 +43,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || ""),
   );
   const rawDeviceDpr = Math.max(1, Number(window.__logosRawDeviceDpr || window.devicePixelRatio || 1));
-  const maxNativeDpr = isMobile ? Math.min(1.85, rawDeviceDpr) : Math.min(2.0, rawDeviceDpr);
+  const maxNativeDpr = Math.min(2.0, rawDeviceDpr);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: Boolean(window.__logosEnableVisualCapture), powerPreference: "high-performance" });
   renderer.setPixelRatio(maxNativeDpr);
@@ -696,7 +696,13 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       } else {
         if (townPlayerActor) {
           townPlayerActor.group.visible = !latestSnapshot?.town?.dialogueFocus;
-          townPlayerActor.group.position.lerp(townPlayerTargetPos, 0.34);
+          const playerIdle = townPlayerClipName === "Idle_A" || townPlayerClipName === "Interact";
+          if (playerIdle || townPlayerActor.group.position.distanceToSquared(townPlayerTargetPos) < 0.0025) {
+            townPlayerActor.group.position.copy(townPlayerTargetPos);
+          } else {
+            const followAlpha = 1 - Math.exp(-Math.min(0.06, rawDt) * 26);
+            townPlayerActor.group.position.lerp(townPlayerTargetPos, followAlpha);
+          }
           townPlayerActor.group.rotation.y = townPlayerTargetYaw;
           townPlayerActor.update(rawDt);
           matPool.uniforms.uPlayerPos.value.copy(townPlayerActor.group.position);
@@ -775,7 +781,7 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
       ? visualProbeOverride.tiltShiftStrength
       : (isCombat || liveMobileGameplay) ? 0.0
         : ap === "f1.8" ? (isDioOptic ? 0.95 : 0.85)
-          : ap === "f4.0" ? (isDioOptic ? 0.68 : (!visualProbeOverride && camera.aspect < 0.85 ? 0.0 : !visualProbeOverride ? 0.18 : 0.42)) : 0.0;
+          : ap === "f4.0" ? (isDioOptic ? 0.68 : (!visualProbeOverride ? 0.0 : 0.42)) : 0.0;
     const activeLookTarget = visualProbeOverride ? tmpLookGoal.set(...visualProbeOverride.lookAt) : smoothCamLook;
     const focusDepth = typeof visualProbeOverride?.focusDepth === "number"
       ? visualProbeOverride.focusDepth
@@ -946,8 +952,9 @@ export async function createLogosScene3DEngine({ canvas, opticsEls, audioEngine 
         if (snapshot?.combat && snapshot.stageMode === "combat") combatStage.sync(snapshot.combat);
       }
 
-      const moveX = (keysDown.has("d") || keysDown.has("arrowright") ? 1 : 0) - (keysDown.has("a") || keysDown.has("arrowleft") ? 1 : 0);
-      const moveZ = (keysDown.has("s") || keysDown.has("arrowdown") ? 1 : 0) - (keysDown.has("w") || keysDown.has("arrowup") ? 1 : 0);
+      const canWalk = latestSnapshot?.stageMode === "town" && !latestSnapshot?.stickHidden;
+      const moveX = canWalk ? (keysDown.has("d") || keysDown.has("arrowright") ? 1 : 0) - (keysDown.has("a") || keysDown.has("arrowleft") ? 1 : 0) : 0;
+      const moveZ = canWalk ? (keysDown.has("s") || keysDown.has("arrowdown") ? 1 : 0) - (keysDown.has("w") || keysDown.has("arrowup") ? 1 : 0) : 0;
       const styleTag = currentArtStyle === "watercolor" ? "青空流式3D" : currentArtStyle === "twilight_anime" ? "暮色流式3D" : "微缩流式3D";
 
       const out = {
