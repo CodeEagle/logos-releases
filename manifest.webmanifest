@@ -1,0 +1,26 @@
+{
+  "name": "言灵大陆：异乡旅人 (Logos: Wayfarer)",
+  "short_name": "言灵大陆",
+  "description": "手绘青空水彩 3D 奇幻言灵习得动作角色扮演游戏（支持英语、粤语、日语、官话实景漫游与剑印演武）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14100C",
+  "theme_color": "#14100C",
+  "categories": ["games", "education", "role-playing"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

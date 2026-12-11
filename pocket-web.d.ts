@@ -1,0 +1,4 @@
+export interface PocketWebRuntimeOptions { canvas: HTMLCanvasElement; engineUrl: string; qjbcUrl?: string; pakUrl?: string; gameInput?: boolean; renderWorker?: boolean; renderWorkerUrl?: string; config?: Record<string, unknown>; cache?: RequestCache; inputElement?: HTMLInputElement; onError?: (error: unknown) => void; }
+export class PocketWebRuntime { constructor(options: PocketWebRuntimeOptions); mount(): Promise<this>; show(): void; hide(): void; dispose(): void; inspect(): Promise<unknown>; stats(): Promise<unknown>; }
+export function registerCapability(name: string, handler: (params: unknown, context: { signal: AbortSignal; wx: unknown }) => unknown): () => void;
+export function setPermissionHandler(handler: ((name: string, params: unknown, context: { signal: AbortSignal }) => boolean | Promise<boolean>) | null): void;

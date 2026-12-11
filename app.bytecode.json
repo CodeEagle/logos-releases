@@ -1,0 +1,18 @@
+{
+  "bindingGeneration": 12,
+  "bytecodeBytes": 1361618,
+  "engineAbi": "5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+  "entryFormat": "quickjs-bytecode",
+  "formatVersion": 1,
+  "headerBytes": 124,
+  "kind": "script",
+  "payloadSha256": "deaf740266669c877156bbbd01b629fb3e584d207df840923d9652572aad32b8",
+  "runtimeAbi": "quickjs-bytecode-v1:5ab2246bcbd64b9d66e396043be05c2f77e7a6ab78e3125c56f8a1f62019a021",
+  "sourceSha256": "66aced913d7aef74c665e156d81427f038961279c943c0da3dd90c44fea03f9a",
+  "tickHz": 60,
+  "version": "1.0.0",
+  "build": 1,
+  "fonts": "host",
+  "imageDelivery": "pak",
+  "buildFingerprint": "70c41d6bf55839108e0771c0dec4769302d29549e605e3f3fc1b384ebe94f274"
+}
