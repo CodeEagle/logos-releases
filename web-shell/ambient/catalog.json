@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "project_id": "logos_wayfarer",
+  "profile": "pwa-webm",
+  "max_budget_mb": 1.8,
+  "note": "Flip available=true (or mp4_available=true) once transcoded <=1.8MB VP9 .webm loops are placed in web-shell/ambient/, preventing 404 console errors when videos are not yet bundled.",
+  "scenes": {
+    "lw_01_world_law_title": {
+      "short_code": "lw_01",
+      "slot": "backdrop",
+      "aspect_ratio": "16:9",
+      "loop_mode": "xfade",
+      "duration_sec": 6.8,
+      "webm": "./ambient/lw_01_world_law_title.webm",
+      "mp4": "./ambient/lw_01_world_law_title.mp4",
+      "available": false,
+      "mp4_available": false
+    },
+    "lw_02_mistbridge_lantern_fest": {
+      "short_code": "lw_02",
+      "slot": "backdrop",
+      "aspect_ratio": "16:9",
+      "loop_mode": "xfade",
+      "duration_sec": 6.8,
+      "webm": "./ambient/lw_02_mistbridge_lantern_fest.webm",
+      "mp4": "./ambient/lw_02_mistbridge_lantern_fest.mp4",
+      "available": false,
+      "mp4_available": false
+    },
+    "lw_03_edict_weaver_atelier": {
+      "short_code": "lw_03",
+      "slot": "backdrop",
+      "aspect_ratio": "16:9",
+      "loop_mode": "pingpong",
+      "duration_sec": 16.0,
+      "webm": "./ambient/lw_03_edict_weaver_atelier.webm",
+      "mp4": "./ambient/lw_03_edict_weaver_atelier.mp4",
+      "available": false,
+      "mp4_available": false
+    },
+    "lw_04_feihualing_moon_courtyard": {
+      "short_code": "lw_04",
+      "slot": "backdrop",
+      "aspect_ratio": "16:9",
+      "loop_mode": "xfade",
+      "duration_sec": 6.8,
+      "webm": "./ambient/lw_04_feihualing_moon_courtyard.webm",
+      "mp4": "./ambient/lw_04_feihualing_moon_courtyard.mp4",
+      "available": false,
+      "mp4_available": false
+    },
+    "lw_05_wayfarer_medallion_portrait": {
+      "short_code": "lw_05",
+      "slot": "medallion",
+      "aspect_ratio": "9:16",
+      "crop": "512x512-circle",
+      "loop_mode": "pingpong",
+      "duration_sec": 16.0,
+      "webm": "./ambient/lw_05_wayfarer_medallion_portrait.webm",
+      "mp4": "./ambient/lw_05_wayfarer_medallion_portrait.mp4",
+      "available": false,
+      "mp4_available": false
+    }
+  }
+}

@@ -395,6 +395,7 @@ jobs:
             "virtual-stick.js",
             "logos-audio.js",
             "logos-speech.js",
+            "logos-ambient.js",
             "scene3d-engine.js",
             "scene3d-post.js",
             "scene3d-diorama-post.js",
@@ -423,6 +424,9 @@ jobs:
             cpSync(`../ci-repo/web-shell/${iconFile}`, `${webStage}/${iconFile}`);
           }
           cpSync("../ci-repo/web-shell/textures", `${webStage}/textures`, { recursive: true });
+          if (existsSync("../ci-repo/web-shell/ambient")) {
+            cpSync("../ci-repo/web-shell/ambient", `${webStage}/ambient`, { recursive: true });
+          }
           cpSync("models3d", `${webStage}/models3d`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/build`, { recursive: true });
           mkdirSync(`${webStage}/vendor/three/examples`, { recursive: true });

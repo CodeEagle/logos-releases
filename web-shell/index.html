@@ -93,6 +93,19 @@
       }
       #speech-status { font-size: 11px; color: #d6c4a8; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       #scene3d { position: absolute; inset: 0; display: block; width: 100%; height: 100%; z-index: 1; }
+      #ambient-backdrop-root { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+      .ambient-backdrop-stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+      .ambient-video-slot {
+        position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+        opacity: 0; pointer-events: none; transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity;
+      }
+      .ambient-medallion-stage {
+        position: absolute; right: 16px; top: calc(56px + env(safe-area-inset-top, 0px));
+        width: 84px; height: 84px; border-radius: 50%; overflow: hidden; pointer-events: none;
+        opacity: 0; transform: scale(0.96); transition: opacity 0.32s ease, transform 0.32s ease;
+        border: 1.5px solid rgba(228, 192, 117, 0.78); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58);
+      }
+      .ambient-medallion-stage.active { opacity: 1; transform: scale(1); }
       #optics-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
       .tilt-band { position: absolute; left: 0; right: 0; height: 18%; }
       #tilt-top {
@@ -274,6 +287,8 @@
       let scene3dEngine = null;
       let audioEngine = null;
       let speechEngine = null;
+      let ambientController = null;
+      let pendingAmbientPayload = null;
       let virtualStick = null;
       let desiredStickVisible = false;
       let latestHudImageData = null;
@@ -281,6 +296,7 @@
       const unlockAudioOnce = () => {
         audioEngine?.unlock?.();
         speechEngine?.unlock?.();
+        ambientController?.unlock?.();
       };
       window.addEventListener("pointerdown", unlockAudioOnce, { passive: true });
       window.addEventListener("touchend", unlockAudioOnce, { passive: true });
@@ -390,6 +406,7 @@
 
       btnQuality?.addEventListener("click", () => {
         const m = scene3dEngine?.cycleQualityMode?.() || "auto";
+        ambientController?.setQualityMode?.(m);
         btnQuality.textContent = m === "high" ? "✨ 画质: 极致光影" : m === "eco" ? "🔋 画质: 极速省电" : "⚡ 画质: 自适应";
       });
 
@@ -613,6 +630,21 @@
             })
             .catch((err) => console.warn("[Logos Speech fallback]", err));
 
+          const ambientBootPromise = import(`./logos-ambient.js?v=${REV}`)
+            .then((ambientMod) => {
+              ambientController = ambientMod.createLogosAmbientController({
+                stageWrap,
+                rev: REV,
+                cacheMode: CACHE_MODE,
+              });
+              window.__logosAmbient = ambientController;
+              if (pendingAmbientPayload && ambientController) {
+                ambientController.syncFromPayload(pendingAmbientPayload);
+                pendingAmbientPayload = null;
+              }
+            })
+            .catch((err) => console.warn("[Logos Ambient fallback]", err));
+
           const scene3dBootPromise = Promise.all([
             import(`./virtual-stick.js?v=${REV}`),
             import(`./logos-audio.js?v=${REV}`),
@@ -669,18 +701,30 @@
           setPermissionHandler((capability) =>
             capability.startsWith("platform.storage.") ||
             capability.startsWith("scene3d.") ||
+            capability === "logos.ambient.sync" ||
             capability === "logos.speech.speak" ||
             capability === "logos.speech.listen",
           );
 
           registerCapability("scene3d.configure", async () => ({ ok: true }));
-          registerCapability("scene3d.command", async (params) =>
-            scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true },
-          );
+          registerCapability("logos.ambient.sync", async (params) => {
+            if (ambientController) return ambientController.syncFromPayload(params);
+            pendingAmbientPayload = params || null;
+            return { ok: true, queued: true };
+          });
+          registerCapability("scene3d.command", async (params) => {
+            if (params?.type === "ambient_scene") {
+              if (ambientController) ambientController.syncFromCommand(params);
+              else pendingAmbientPayload = params.payload || params;
+              return { ok: true };
+            }
+            return scene3dEngine ? scene3dEngine.handleCommand(params) : { ok: true };
+          });
           registerCapability("scene3d.sync", async (params) => {
             desiredStickVisible = Boolean(params?.stageMode === "town" && !params?.stickHidden);
             virtualStick?.setVisible?.(desiredStickVisible);
             document.getElementById("satchel-root")?.classList.toggle("sheet-open", Boolean(params?.stickHidden));
+            ambientController?.syncFromSnapshot?.(params);
             const out = scene3dEngine
               ? scene3dEngine.syncFromGuest(params)
               : { backend: "正在流式展开山谷…", loadedGlbCount: 0, moveX: 0, moveZ: 0, sprint: false };
@@ -696,7 +740,7 @@
             return out;
           });
 
-          await speechBootPromise;
+          await Promise.all([speechBootPromise, ambientBootPromise]);
 
           registerCapability("logos.speech.speak", async (params) => {
             if (speechEngine) return speechEngine.speak(params);
@@ -712,7 +756,7 @@
           const extraOptional = [
             "platform.storage.get", "platform.storage.set", "platform.storage.remove",
             "platform.storage.keys", "platform.storage.batch", "logos.speech.speak",
-            "logos.speech.listen", "scene3d.configure", "scene3d.sync", "scene3d.command",
+            "logos.speech.listen", "logos.ambient.sync", "scene3d.configure", "scene3d.sync", "scene3d.command",
           ];
           config.optional = Array.from(new Set([...(config.optional || []), ...extraOptional]));
           config.externalGuest = {

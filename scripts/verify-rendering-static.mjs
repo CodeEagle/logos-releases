@@ -78,7 +78,14 @@ for (const sf of scene3dFilesOnDisk) {
     `logos-source-ci.yml shellFiles array is missing web-shell/${sf} (would 404 in CI/Pages!)`,
   );
 }
-for (const coreFile of ["index.html", "manifest.webmanifest", "virtual-stick.js", "logos-audio.js", "logos-speech.js"]) {
+for (const coreFile of [
+  "index.html",
+  "manifest.webmanifest",
+  "virtual-stick.js",
+  "logos-audio.js",
+  "logos-speech.js",
+  "logos-ambient.js",
+]) {
   assert.ok(
     listedShellFiles.has(coreFile),
     `logos-source-ci.yml shellFiles array is missing web-shell/${coreFile}`,
@@ -88,6 +95,19 @@ for (const sf of listedShellFiles) {
   assert.ok(!sf.toLowerCase().endsWith(".png"), `Binary PNG ${sf} must never be placed in UTF-8 shellFiles`);
 }
 assert.ok(existsSync(join(webShellDir, "ui-stick-compass.png")), "Missing web-shell/ui-stick-compass.png");
+const ambientCatalogPath = join(webShellDir, "ambient/catalog.json");
+assert.ok(existsSync(ambientCatalogPath), "Missing web-shell/ambient/catalog.json");
+const ambientCatalog = JSON.parse(readFileSync(ambientCatalogPath, "utf8"));
+for (const sid of [
+  "lw_01_world_law_title",
+  "lw_02_mistbridge_lantern_fest",
+  "lw_03_edict_weaver_atelier",
+  "lw_04_feihualing_moon_courtyard",
+  "lw_05_wayfarer_medallion_portrait",
+]) {
+  assert.ok(ambientCatalog?.scenes?.[sid], `web-shell/ambient/catalog.json missing ${sid}`);
+}
+assert.match(ciYaml, /web-shell\/ambient/, "logos-source-ci.yml must stage web-shell/ambient directory");
 const binaryIconsMatch = ciYaml.match(/for\s*\(\s*const\s+iconFile\s+of\s+\[([\s\S]*?)\]\s*\)/);
 assert.ok(binaryIconsMatch && binaryIconsMatch[1].includes('"ui-stick-compass.png"'), "logos-source-ci.yml binary cpSync loop must include ui-stick-compass.png");
 const speechLines = readFileSync(join(webShellDir, "logos-speech.js"), "utf8").split(/\r?\n/).length;

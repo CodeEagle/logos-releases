@@ -38,6 +38,13 @@ jobs:
 
           cp ci-repo/web-shell/index.html "$RUNNER_TEMP/web-playable/index.html"
           cp ci-repo/web-shell/index.html "$RUNNER_TEMP/web-playable/404.html"
+          if [[ -f ci-repo/web-shell/logos-ambient.js ]]; then
+            cp ci-repo/web-shell/logos-ambient.js "$RUNNER_TEMP/web-playable/logos-ambient.js"
+          fi
+          if [[ -d ci-repo/web-shell/ambient ]]; then
+            mkdir -p "$RUNNER_TEMP/web-playable/ambient"
+            cp -R ci-repo/web-shell/ambient/. "$RUNNER_TEMP/web-playable/ambient/"
+          fi
           touch "$RUNNER_TEMP/web-playable/.nojekyll"
 
           node - "$RUNNER_TEMP/web-playable/engine/pocketjs.wasm" <<'EOF'

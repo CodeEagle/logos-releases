@@ -312,6 +312,7 @@ for (const sf of [
   "virtual-stick.js",
   "logos-audio.js",
   "logos-speech.js",
+  "logos-ambient.js",
   "scene3d-engine.js",
   "scene3d-post.js",
   "scene3d-diorama-post.js",
@@ -459,4 +460,140 @@ assert.equal(pickBestVoice([{ name: "Tingting", lang: "zh-CN" }], "yue"), null, 
 assert.equal(sanitizeSpeechText("「Aim for the legs!」 /eɪm/ (瞄准下盘) ✨", "en"), "Aim for the legs!");
 assert.ok(splitSpeechChunks("First sentence here. Second sentence follows! Third one concludes.", 32).length >= 2);
 
-console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + Wave 14 anim/TTS/compass pipeline verified!");
+// 7. Wave 14: 双缓冲 <video muted loop playsinline> 锁镜 WebM 动态底图与零 404 门禁
+const {
+  AMBIENT_SCENE_SPECS,
+  createLogosAmbientController,
+  normalizeAmbientPayload,
+  selectPlayableAmbientUrl,
+} = await import(pathToFileURL(resolve(rootDir, "web-shell/logos-ambient.js")).href);
+assert.equal(Object.keys(AMBIENT_SCENE_SPECS).length, 5, "AMBIENT_SCENE_SPECS must cover lw_01..lw_05");
+assert.equal(
+  normalizeAmbientPayload({ type: "ambient_scene", payload: { backdropSceneId: "lw_03_edict_weaver_atelier", medallionSceneId: "lw_05_wayfarer_medallion_portrait" } }).primarySceneId,
+  "lw_03_edict_weaver_atelier",
+);
+assert.equal(
+  selectPlayableAmbientUrl("lw_01_world_law_title", {
+    catalogScenes: { lw_01_world_law_title: { webm: "./ambient/lw_01.webm", available: false } },
+  }),
+  null,
+  "unavailable catalog entries must return null so missing .webm files never trigger 404 console errors",
+);
+
+class MockVideoElement extends FakeElement {
+  constructor() {
+    super("video");
+    this.muted = false;
+    this.defaultMuted = false;
+    this.loop = false;
+    this.playsInline = false;
+    this.preload = "none";
+    this.paused = true;
+    this.src = "";
+    this.readyState = 0;
+    this.attrs = new Map();
+  }
+  setAttribute(k, v) { this.attrs.set(k, String(v)); }
+  removeAttribute(k) { this.attrs.delete(k); if (k === "src") this.src = ""; }
+  canPlayType(mime) { return mime.includes("vp9") || mime.includes("webm") ? "probably" : ""; }
+  load() {}
+  play() { this.paused = false; return Promise.resolve(); }
+  pause() { this.paused = true; }
+  removeEventListener(type, fn) {
+    this.listeners = this.listeners.filter((l) => !(l.type === type && l.fn === fn));
+  }
+  emitReady() {
+    this.readyState = 4;
+    for (const l of [...this.listeners]) {
+      if (l.type === "loadeddata") l.fn({});
+    }
+  }
+}
+
+const timerQueue = [];
+const mockAmbientDoc = {
+  hidden: false,
+  listeners: [],
+  createElement(tag) {
+    if (tag === "video") return new MockVideoElement();
+    const el = new FakeElement(tag);
+    el.setAttribute = () => {};
+    el.removeAttribute = () => {};
+    el.insertBefore = (node) => el.appendChild(node);
+    return el;
+  },
+  addEventListener(type, fn) { this.listeners.push({ type, fn }); },
+  removeEventListener(type, fn) { this.listeners = this.listeners.filter((l) => !(l.type === type && l.fn === fn)); },
+};
+const mockAmbientStage = mockAmbientDoc.createElement("div");
+const ambientCtrl = createLogosAmbientController({
+  stageWrap: mockAmbientStage,
+  rev: "v1.0.test",
+  doc: mockAmbientDoc,
+  win: {},
+  fetchImpl: async () => ({ ok: true, json: async () => ({ scenes: {} }) }),
+  scheduleTimer: (fn) => { timerQueue.push(fn); return timerQueue.length; },
+  clearScheduledTimer: () => {},
+});
+
+// Default catalog (available=false) -> zero src assigned, zero 404
+ambientCtrl.syncFromCommand({
+  type: "ambient_scene",
+  payload: { seq: 1, primarySceneId: "lw_01_world_law_title", backdropSceneId: "lw_01_world_law_title", medallionSceneId: null },
+});
+assert.equal(ambientCtrl.getDiagnostics().backdrop.slots[0].src, "", "unbundled clip must not assign video.src");
+
+// Enable catalog scenes -> verify slot A -> slot B double-buffered crossfade & muted/loop/playsinline contract
+ambientCtrl.setCatalogScenes({
+  lw_01_world_law_title: { webm: "./ambient/lw_01_world_law_title.webm", available: true },
+  lw_02_mistbridge_lantern_fest: { webm: "./ambient/lw_02_mistbridge_lantern_fest.webm", available: true },
+  lw_03_edict_weaver_atelier: { webm: "./ambient/lw_03_edict_weaver_atelier.webm", available: true },
+  lw_04_feihualing_moon_courtyard: { webm: "./ambient/lw_04_feihualing_moon_courtyard.webm", available: true },
+  lw_05_wayfarer_medallion_portrait: { webm: "./ambient/lw_05_wayfarer_medallion_portrait.webm", available: true },
+});
+const bStage = mockAmbientStage.querySelector("#ambient-backdrop-stage");
+const mStage = mockAmbientStage.querySelector("#ambient-medallion-stage");
+const [bSlotA, bSlotB] = bStage.children;
+const [mSlotA] = mStage.children;
+assert.equal(bSlotA.muted && bSlotA.loop && bSlotA.playsInline, true, "video slots must enforce muted + loop + playsInline");
+assert.ok(bSlotA.src.includes("lw_01_world_law_title.webm?v=v1.0.test"), "slot A should preload lw_01 with cache-busting rev");
+bSlotA.emitReady();
+assert.equal(bSlotA.style.opacity, "1", "slot A fades in after loadeddata");
+
+// Transition lw_01 -> lw_02 (slot B preloads while slot A stays visible until B is ready)
+ambientCtrl.syncFromCommand({
+  type: "ambient_scene",
+  payload: { seq: 2, primarySceneId: "lw_02_mistbridge_lantern_fest", backdropSceneId: "lw_02_mistbridge_lantern_fest", medallionSceneId: null },
+});
+assert.equal(bSlotA.style.opacity, "1", "slot A must remain visible while slot B decodes first frame (zero black flash)");
+assert.equal(bSlotB.style.opacity, "0");
+bSlotB.emitReady();
+assert.equal(bSlotB.style.opacity, "1", "slot B crossfades to front once ready");
+assert.equal(bSlotA.style.opacity, "0", "slot A crossfades out");
+while (timerQueue.length) timerQueue.shift()();
+assert.equal(bSlotA.paused, true, "faded-out slot A decoder must be paused & released");
+assert.equal(bSlotA.src, "");
+
+// Simultaneous lw_03 backdrop + lw_05 circular medallion
+ambientCtrl.syncFromCommand({
+  type: "ambient_scene",
+  payload: {
+    seq: 3,
+    primarySceneId: "lw_03_edict_weaver_atelier",
+    backdropSceneId: "lw_03_edict_weaver_atelier",
+    medallionSceneId: "lw_05_wayfarer_medallion_portrait",
+  },
+});
+bSlotA.emitReady();
+mSlotA.emitReady();
+assert.equal(bSlotA.style.opacity, "1");
+assert.equal(mSlotA.style.opacity, "1");
+assert.equal(mStage.classList.contains("active"), true, "medallion circular stage must activate for lw_05");
+
+// Eco quality mode suspends & clears decoders
+ambientCtrl.setQualityMode("eco");
+assert.equal(bSlotA.style.opacity, "0");
+assert.equal(mSlotA.style.opacity, "0");
+ambientCtrl.dispose();
+
+console.log("[virtual-stick-gate] PASS: capture bypass + PointerEvent/TouchEvent + jump + dual-thumb + Wave 14 anim/TTS/compass/ambient-double-buffer verified!");
