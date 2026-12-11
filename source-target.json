@@ -1,7 +1,7 @@
 {
   "repository": "CodeEagle/Logos",
   "branch": "main",
-  "source_sha": "99fca2dab421a1df0be94f40795ab7dca26c2d44",
-  "note": "Wave 14: illustrated RPG chrome UI overhaul, walnut texture, social/role animations, speech TTS overhaul, compass stick, and visual-gate",
-  "updated_at": "2026-12-07T10:40:15.000Z"
+  "source_sha": "ff298d205622c6b738ea9401a3483bceb28a7f3c",
+  "note": "Wave 14: locked-camera VP9 WebM ambient backdrop pipeline, pure Guest AmbientBackdropDescriptor bridge, and double-buffered Web Shell video layer",
+  "updated_at": "2026-12-11T23:32:44.000Z"
 }
