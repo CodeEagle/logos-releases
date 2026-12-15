@@ -1,0 +1,229 @@
+# Logos x ThreeRT trial on macOS: builds the Logos town port (CodeEagle/Logos, branch
+# claude/threert-town-trial, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
+# Apple Silicon runner, renders the five visual-gate views and a scene-sync walk, and puts each
+# view beside the web shell's render from a Logos release. Its own workflow: nothing else here
+# reads it, and it publishes nothing but this run's artifact (frames, sheets, logs; no source).
+name: Logos ThreeRT Mac Trial
+
+on:
+  push:
+    branches:
+      - claude/threert-mac-trial
+    paths:
+      - ".github/workflows/logos-threert-mac-trial.yml"
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch or commit in CodeEagle/Logos with the threert/ trial
+        required: false
+        default: claude/threert-town-trial
+        type: string
+      threert_sha:
+        description: PocketFlutter/ThreeRT commit to build against
+        required: false
+        default: 659990d00aba992f7e67579412861e5d338f00ca
+        type: string
+      web_release:
+        description: logos-releases release whose web renders are the reference
+        required: false
+        default: v1.0.125-ff298d2
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: logos-threert-mac-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac-trial:
+    name: ThreeRT WebGPU town (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
+      HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-trial' }}
+      THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
+      WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
+      OUT: ${{ github.workspace }}/trial-out
+    steps:
+      - name: Check credentials
+        run: |
+          if [[ "$HAS_SSH_KEY" != "true" && "$HAS_TOKEN" != "true" ]]; then
+            echo "::error::Missing repository secret LOGOS_SOURCE_KEY or LOGOS_SOURCE_TOKEN"
+            exit 1
+          fi
+          mkdir -p "$OUT"
+
+      - name: Checkout CodeEagle/Logos via SSH Key
+        if: env.HAS_SSH_KEY == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ env.SOURCE_REF }}
+          path: logos
+          ssh-key: ${{ secrets.LOGOS_SOURCE_KEY }}
+          persist-credentials: false
+          show-progress: false
+
+      - name: Checkout CodeEagle/Logos via Read-Only Token
+        if: env.HAS_SSH_KEY != 'true' && env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodeEagle/Logos
+          ref: ${{ env.SOURCE_REF }}
+          path: logos
+          token: ${{ secrets.LOGOS_SOURCE_TOKEN }}
+          persist-credentials: false
+          show-progress: false
+
+      - name: Checkout PocketFlutter/ThreeRT
+        uses: actions/checkout@v4
+        with:
+          repository: PocketFlutter/ThreeRT
+          ref: ${{ env.THREERT_SHA }}
+          path: ThreeRT
+          persist-credentials: false
+          show-progress: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+
+      - name: Machine
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string
+          system_profiler SPDisplaysDataType | sed -n '1,25p' | tee "$OUT/gpu.txt"
+          echo "logos $(git -C logos rev-parse HEAD)" | tee "$OUT/revisions.txt"
+          echo "threert $(git -C ThreeRT rev-parse HEAD)" | tee -a "$OUT/revisions.txt"
+
+      - name: Build ThreeRT runtime (webgpu tier)
+        working-directory: ThreeRT
+        run: |
+          npm ci
+          node tools/build.ts --renderer webgpu
+          ls -la out/webgpu
+
+      - name: Build trial host (Rust)
+        run: |
+          # The host links ThreeRT's crates, so it builds with ThreeRT's pinned toolchain.
+          cp ThreeRT/rust-toolchain.toml logos/threert/host/rust-toolchain.toml
+          cd logos/threert/host
+          rustup show active-toolchain || rustup toolchain install
+          cargo build --release 2>&1 | tail -n 40
+          ls -la target/release/logos-threert-trial
+
+      - name: Build trial page (JS)
+        run: node logos/threert/build.mjs --no-minify
+
+      - name: Render the visual-gate views
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          mkdir -p "$root"
+          ln -s "$GITHUB_WORKSPACE/logos/models3d" "$root/models3d"
+          ln -s "$GITHUB_WORKSPACE/logos/threert/scene/textures" "$root/textures"
+          cp logos/threert/views.json "$root/views.json"
+          logos/threert/host/target/release/logos-threert-trial \
+            --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+            --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/views" \
+            --args '{"views":"views.json","out":"shots","width":1376,"height":768}' 2>&1 | tee "$OUT/views.log"
+
+      - name: Drive the town from Logos's scene sync
+        if: always()
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          logos/threert/host/target/release/logos-threert-trial \
+            --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+            --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/sync" \
+            --args '{"out":"shots","width":1376,"height":768,"guestSync":{"seconds":8,"hz":30,"walk":[6,-10],"shots":[{"id":"sync_00_start","atSec":0.3},{"id":"sync_01_walking","atSec":4},{"id":"sync_02_arrived","atSec":7.8}]}}' 2>&1 | tee "$OUT/sync.log"
+
+      - name: Fetch the web renders and build side-by-side sheets
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$OUT/web" "$OUT/sheets"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${WEB_RELEASE}" \
+            --jq '.assets[] | select(.name | test("^0[0-9]_.*\\.png$")) | "\(.id) \(.name)"' |
+          while read -r id name; do
+            gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" > "$OUT/web/${name}"
+          done
+          ls -la "$OUT/web"
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet --user pillow
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from PIL import Image, ImageDraw, ImageFont
+          out = Path(os.environ["OUT"])
+          shots = out / "views" / "shots"
+          try:
+              font = ImageFont.load_default(size=26)
+          except TypeError:
+              font = ImageFont.load_default()
+          made = []
+          for mine in sorted(shots.glob("0*.png")):
+              web = out / "web" / mine.name
+              if not web.exists():
+                  continue
+              a = Image.open(web).convert("RGB")
+              b = Image.open(mine).convert("RGB").resize(a.size)
+              sheet = Image.new("RGB", (a.width * 2 + 8, a.height + 44), (18, 18, 22))
+              sheet.paste(a, (0, 44))
+              sheet.paste(b, (a.width + 8, 44))
+              d = ImageDraw.Draw(sheet)
+              d.text((12, 8), f"Web shell, three r170 WebGL ({os.environ['WEB_RELEASE']})", fill=(235, 235, 235), font=font)
+              d.text((a.width + 20, 8), "ThreeRT, three r187 WebGPU (macOS)", fill=(235, 235, 235), font=font)
+              path = out / "sheets" / f"{mine.stem}_web_vs_threert.png"
+              sheet.save(path)
+              made.append(path.name)
+          print("sheets:", made)
+          PY
+
+      - name: Summary
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          out = Path(os.environ["OUT"])
+          print("## Logos town on ThreeRT (macOS)\n")
+          print("```\n" + (out / "revisions.txt").read_text() + "```\n")
+          for name in ("views", "sync"):
+              meta = out / name / "shots" / "meta.json"
+              if not meta.exists():
+                  print(f"- **{name}:** no meta.json (see {name}.log in the artifact)")
+                  continue
+              m = json.loads(meta.read_text())
+              print(f"- **{name}:** adapter {m.get('adapter')}, engine {m.get('engMs', 0):.0f} ms, ready {m.get('readyMs', 0):.0f} ms")
+              for k, v in (m.get("views") or {}).items():
+                  print(f"  - {k}: {v.get('captureMs')} ms, {v.get('drawCalls')} draws, {v.get('triangles')} tris")
+              un = m.get("unportedShaders") or []
+              if un:
+                  print(f"  - unported GLSL materials: {sum(u['count'] for u in un)}")
+          gs = out / "sync" / "shots" / "guest-sync.json"
+          if gs.exists():
+              print(f"- **scene sync:** {gs.read_text()}")
+          PY
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload frames, sheets and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logos-threert-mac-trial
+          path: trial-out
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Wipe private checkout
+        if: always()
+        run: rm -rf -- logos
