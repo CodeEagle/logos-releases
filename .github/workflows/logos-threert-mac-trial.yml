@@ -4,6 +4,7 @@
 # view beside the web shell's render from a Logos release, then runs the Logos UI (built with the
 # Pocket SDK, as logos-source-ci does) on top of the town. Its own workflow: nothing else here
 # reads it, and it publishes nothing but this run's artifact (frames, sheets, logs; no source).
+# A run that GitHub cancels before a Mac runner picks it up is retried by pushing again.
 name: Logos ThreeRT Mac Trial
 
 on:
