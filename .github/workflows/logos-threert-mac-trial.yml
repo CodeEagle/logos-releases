@@ -190,6 +190,11 @@ jobs:
           node pocket-installer/scripts/install_studio.mjs --dir="$SDK_DEST" --no-start
           rm -rf -- pocket-installer
           node -e 'console.log("pocket sdk", require(process.argv[1]).version)' "$SDK_DEST/package.json" | tee -a "$OUT/revisions.txt"
+          # The SDK build checks every source file for browser globals, and the threert/ trial page is
+          # browser-style JS by design, so it steps aside while the guest builds (Logos's own CI never
+          # sees it: threert/ only exists on the trial branch).
+          mv logos/threert threert-aside
+          trap 'mv threert-aside logos/threert' EXIT
           cd logos
           POCKET_SDK_ROOT="$SDK_DEST" npm run build 2>&1 | tail -n 40
           # app.js and app.pak stay in the private checkout (wiped below); only their sizes are logged.
