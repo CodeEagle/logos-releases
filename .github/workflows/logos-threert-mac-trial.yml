@@ -193,8 +193,8 @@ jobs:
           # The SDK build checks every source file for browser globals, and the threert/ trial page is
           # browser-style JS by design, so it steps aside while the guest builds (Logos's own CI never
           # sees it: threert/ only exists on the trial branch).
-          mv logos/threert threert-aside
-          trap 'mv threert-aside logos/threert' EXIT
+          mv "$GITHUB_WORKSPACE/logos/threert" "$GITHUB_WORKSPACE/threert-aside"
+          trap 'mv "$GITHUB_WORKSPACE/threert-aside" "$GITHUB_WORKSPACE/logos/threert"' EXIT
           cd logos
           POCKET_SDK_ROOT="$SDK_DEST" npm run build 2>&1 | tail -n 40
           # app.js and app.pak stay in the private checkout (wiped below); only their sizes are logged.
@@ -306,4 +306,4 @@ jobs:
 
       - name: Wipe private checkout
         if: always()
-        run: rm -rf -- logos pocket-sdk
+        run: rm -rf -- logos threert-aside pocket-sdk
