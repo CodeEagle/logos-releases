@@ -209,10 +209,38 @@ jobs:
             --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
             --ui-js logos/build/pocket/app.js --ui-pak logos/build/pocket/app.pak \
             --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/ui" \
-            --steps logos/threert/ui-steps.json \
+            --steps logos/threert/ui-steps.json --in-flight 2 \
             --args '{"uiHost":{"quality":"high"},"width":1376,"height":768}' 2>&1 \
             | grep -v '^\[debug\]' | tee "$OUT/ui.log"
           ls -la "$OUT/ui"
+
+      - name: Speed of the UI over the town (town alone, UI as before, UI trimmed, default tier)
+        if: always()
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          run() {
+            local name="$1" args="$2"; shift 2
+            mkdir -p "$OUT/perf-$name"
+            logos/threert/host/target/release/logos-threert-ui \
+              --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+              --ui-js logos/build/pocket/app.js --ui-pak logos/build/pocket/app.pak \
+              --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/perf-$name" \
+              --steps logos/threert/ui-perf-steps.json --args "$args" "$@" 2>&1 \
+              | grep -v '^\[debug\]' > "$OUT/perf-$name.log" || true
+            echo "== $name"
+            if line=$(grep -E '\[logos-ui\] timing' "$OUT/perf-$name.log"); then
+              echo "$line"; echo "$name: ${line#*timing }" >> "$OUT/perf-summary.txt"
+            else
+              tail -n 20 "$OUT/perf-$name.log"; echo "$name: no timing (see perf-$name.log)" >> "$OUT/perf-summary.txt"
+            fi
+          }
+          high='{"uiHost":{"quality":"high"},"width":1376,"height":768}'
+          auto='{"uiHost":{},"width":1376,"height":768}'
+          run town-only "$high" --no-ui
+          run ui-before "$high" --ui-present-always --in-flight 1
+          run ui-trimmed "$high" --in-flight 2
+          run ui-trimmed-auto "$auto" --in-flight 2
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
@@ -286,6 +314,11 @@ jobs:
                   for line in log.read_text(errors="replace").splitlines():
                       if "guest sync shot" in line:
                           print(f"  - {line.strip()}")
+          perf = out / "perf-summary.txt"
+          if perf.exists():
+              print("- **speed** (ms per frame, mean/p50/p95):")
+              for line in perf.read_text().splitlines():
+                  print(f"  - {line[:600]}")
           ui = out / "ui.log"
           if ui.exists():
               print("- **ui:**")
