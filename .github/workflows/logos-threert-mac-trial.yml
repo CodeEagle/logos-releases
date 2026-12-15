@@ -1,7 +1,8 @@
 # Logos x ThreeRT trial on macOS: builds the Logos town port (CodeEagle/Logos, branch
 # claude/threert-town-trial, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
 # Apple Silicon runner, renders the five visual-gate views and a scene-sync walk, and puts each
-# view beside the web shell's render from a Logos release. Its own workflow: nothing else here
+# view beside the web shell's render from a Logos release, then runs the Logos UI (built with the
+# Pocket SDK, as logos-source-ci does) on top of the town. Its own workflow: nothing else here
 # reads it, and it publishes nothing but this run's artifact (frames, sheets, logs; no source).
 name: Logos ThreeRT Mac Trial
 
@@ -170,6 +171,44 @@ jobs:
               --args "{\"out\":\"shots\",\"width\":1376,\"height\":768,\"guestSync\":{\"seconds\":6,\"hz\":30,\"hour\":$hour,\"weather\":\"clear\",\"quality\":\"high\",\"shots\":[{\"id\":\"sync_${name}\",\"atSec\":5}]}}" 2>&1 | tee "$OUT/sync-$name.log"
           done
 
+      - name: Checkout PocketFlutter/pocket-releases installer
+        if: always()
+        uses: actions/checkout@v4
+        with:
+          repository: PocketFlutter/pocket-releases
+          path: pocket-installer
+          persist-credentials: false
+          show-progress: false
+
+      - name: Install Pocket Release Standalone SDK and build the Logos UI bundle
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SDK_DEST="$GITHUB_WORKSPACE/pocket-sdk"
+          node pocket-installer/scripts/install_studio.mjs --dir="$SDK_DEST" --no-start
+          rm -rf -- pocket-installer
+          node -e 'console.log("pocket sdk", require(process.argv[1]).version)' "$SDK_DEST/package.json" | tee -a "$OUT/revisions.txt"
+          cd logos
+          POCKET_SDK_ROOT="$SDK_DEST" npm run build 2>&1 | tail -n 40
+          # app.js and app.pak stay in the private checkout (wiped below); only their sizes are logged.
+          ls -la build/pocket | tee "$OUT/ui-bundle.txt"
+
+      - name: Logos UI on top of the town (title, enter the valley, in-world HUD)
+        if: always()
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          logos/threert/host/target/release/logos-threert-ui \
+            --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+            --ui-js logos/build/pocket/app.js --ui-pak logos/build/pocket/app.pak \
+            --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/ui" \
+            --steps logos/threert/ui-steps.json \
+            --args '{"uiHost":{"quality":"high"},"width":1376,"height":768}' 2>&1 \
+            | grep -v '^\[debug\]' | tee "$OUT/ui.log"
+          ls -la "$OUT/ui"
+
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
         env:
@@ -242,6 +281,12 @@ jobs:
                   for line in log.read_text(errors="replace").splitlines():
                       if "guest sync shot" in line:
                           print(f"  - {line.strip()}")
+          ui = out / "ui.log"
+          if ui.exists():
+              print("- **ui:**")
+              for line in ui.read_text(errors="replace").splitlines():
+                  if line.startswith("[logos-ui]"):
+                      print(f"  - {line[:400]}")
           PY
           cat "$GITHUB_STEP_SUMMARY"
 
@@ -256,4 +301,4 @@ jobs:
 
       - name: Wipe private checkout
         if: always()
-        run: rm -rf -- logos
+        run: rm -rf -- logos pocket-sdk
