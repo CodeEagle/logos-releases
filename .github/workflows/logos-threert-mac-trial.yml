@@ -27,7 +27,7 @@ on:
       runner:
         description: macOS runner label (Apple Silicon labels share one pool that can run short)
         required: false
-        default: macos-15
+        default: macos-14
         type: string
       web_release:
         description: logos-releases release whose web renders are the reference
@@ -49,7 +49,7 @@ defaults:
 jobs:
   mac-trial:
     name: ThreeRT WebGPU town (macOS arm64)
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-14' }}
     timeout-minutes: 75
     env:
       HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
