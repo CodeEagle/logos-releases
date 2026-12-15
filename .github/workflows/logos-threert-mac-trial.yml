@@ -146,6 +146,30 @@ jobs:
             --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/sync" \
             --args '{"out":"shots","width":1376,"height":768,"guestSync":{"seconds":8,"hz":30,"walk":[6,-10],"shots":[{"id":"sync_00_start","atSec":0.3},{"id":"sync_01_walking","atSec":4},{"id":"sync_02_arrived","atSec":7.8}]}}' 2>&1 | tee "$OUT/sync.log"
 
+      - name: Render the weather views (rain, snow, night fireflies, clear sky)
+        if: always()
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          cp logos/threert/views-weather.json "$root/views-weather.json"
+          logos/threert/host/target/release/logos-threert-trial \
+            --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+            --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/weather" \
+            --args '{"views":"views-weather.json","out":"shots","width":1376,"height":768}' 2>&1 | tee "$OUT/weather.log"
+
+      - name: Scene sync at night and in clear daylight, pinned to the high tier
+        if: always()
+        run: |
+          set -o pipefail
+          root="$RUNNER_TEMP/trial-root"
+          for run in night:21 day:10; do
+            name="${run%%:*}"; hour="${run##*:}"
+            logos/threert/host/target/release/logos-threert-trial \
+              --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+              --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/sync-$name" \
+              --args "{\"out\":\"shots\",\"width\":1376,\"height\":768,\"guestSync\":{\"seconds\":6,\"hz\":30,\"hour\":$hour,\"weather\":\"clear\",\"quality\":\"high\",\"shots\":[{\"id\":\"sync_${name}\",\"atSec\":5}]}}" 2>&1 | tee "$OUT/sync-$name.log"
+          done
+
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
         env:
@@ -197,7 +221,7 @@ jobs:
           out = Path(os.environ["OUT"])
           print("## Logos town on ThreeRT (macOS)\n")
           print("```\n" + (out / "revisions.txt").read_text() + "```\n")
-          for name in ("views", "sync"):
+          for name in ("views", "weather", "sync", "sync-night", "sync-day"):
               meta = out / name / "shots" / "meta.json"
               if not meta.exists():
                   print(f"- **{name}:** no meta.json (see {name}.log in the artifact)")
@@ -205,13 +229,19 @@ jobs:
               m = json.loads(meta.read_text())
               print(f"- **{name}:** adapter {m.get('adapter')}, engine {m.get('engMs', 0):.0f} ms, ready {m.get('readyMs', 0):.0f} ms")
               for k, v in (m.get("views") or {}).items():
-                  print(f"  - {k}: {v.get('captureMs')} ms, {v.get('drawCalls')} draws, {v.get('triangles')} tris")
+                  print(f"  - {k}: {v.get('captureMs')} ms, {v.get('drawCalls')} draws, {v.get('triangles')} tris, particles {json.dumps(v.get('particles'))}")
               un = m.get("unportedShaders") or []
               if un:
                   print(f"  - unported GLSL materials: {sum(u['count'] for u in un)}")
-          gs = out / "sync" / "shots" / "guest-sync.json"
-          if gs.exists():
-              print(f"- **scene sync:** {gs.read_text()}")
+          for name in ("sync", "sync-night", "sync-day"):
+              gs = out / name / "shots" / "guest-sync.json"
+              if gs.exists():
+                  print(f"- **{name}:** {gs.read_text()}")
+              log = out / f"{name}.log"
+              if log.exists():
+                  for line in log.read_text(errors="replace").splitlines():
+                      if "guest sync shot" in line:
+                          print(f"  - {line.strip()}")
           PY
           cat "$GITHUB_STEP_SUMMARY"
 
