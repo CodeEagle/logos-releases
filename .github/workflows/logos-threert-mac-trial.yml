@@ -29,6 +29,11 @@ on:
         required: false
         default: macos-15
         type: string
+      before_sha:
+        description: CodeEagle/Logos commit timed as "before" in the speed step
+        required: false
+        default: 186011d5c724ac1c57c2a7ea022550ec9050f778
+        type: string
       web_release:
         description: logos-releases release whose web renders are the reference
         required: false
@@ -57,6 +62,7 @@ jobs:
       SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-trial' }}
       THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
       WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
+      BEFORE_SHA: ${{ inputs.before_sha || '186011d5c724ac1c57c2a7ea022550ec9050f778' }}
       OUT: ${{ github.workspace }}/trial-out
     steps:
       - name: Check credentials
@@ -75,6 +81,7 @@ jobs:
           ref: ${{ env.SOURCE_REF }}
           path: logos
           ssh-key: ${{ secrets.LOGOS_SOURCE_KEY }}
+          fetch-depth: 20
           persist-credentials: false
           show-progress: false
 
@@ -86,6 +93,7 @@ jobs:
           ref: ${{ env.SOURCE_REF }}
           path: logos
           token: ${{ secrets.LOGOS_SOURCE_TOKEN }}
+          fetch-depth: 20
           persist-credentials: false
           show-progress: false
 
@@ -128,6 +136,12 @@ jobs:
 
       - name: Build trial page (JS)
         run: node logos/threert/build.mjs --no-minify
+
+      - name: Build the trial page as it was before the town trims (for the speed step)
+        run: |
+          git -C logos worktree add --detach "$GITHUB_WORKSPACE/logos-before" "$BEFORE_SHA"
+          node logos-before/threert/build.mjs --no-minify --threert ThreeRT --out logos/threert/out/page-before.js
+          echo "before $(git -C logos-before rev-parse HEAD)" | tee -a "$OUT/revisions.txt"
 
       - name: Render the visual-gate views
         run: |
@@ -219,19 +233,19 @@ jobs:
             | grep -v '^\[debug\]' | tee "$OUT/ui.log"
           ls -la "$OUT/ui"
 
-      - name: Speed of the UI over the town (town alone, UI as before, UI trimmed, default tier)
+      - name: Speed of the town under the UI, before and after the town trims
         if: always()
         run: |
           set -o pipefail
           root="$RUNNER_TEMP/trial-root"
           run() {
-            local name="$1" args="$2"; shift 2
+            local name="$1" page="$2" args="$3"; shift 3
             mkdir -p "$OUT/perf-$name"
             logos/threert/host/target/release/logos-threert-ui \
-              --runtime ThreeRT/out/webgpu/runtime.js --script logos/threert/out/page.js \
+              --runtime ThreeRT/out/webgpu/runtime.js --script "logos/threert/out/$page" \
               --ui-js logos/build/pocket/app.js --ui-pak logos/build/pocket/app.pak \
               --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/perf-$name" \
-              --steps logos/threert/ui-perf-steps.json --args "$args" "$@" 2>&1 \
+              --steps logos/threert/ui-perf-steps.json --args "$args" --in-flight 2 "$@" 2>&1 \
               | grep -v '^\[debug\]' > "$OUT/perf-$name.log" || true
             echo "== $name"
             if line=$(grep -E '\[logos-ui\] timing' "$OUT/perf-$name.log"); then
@@ -239,13 +253,15 @@ jobs:
             else
               tail -n 20 "$OUT/perf-$name.log"; echo "$name: no timing (see perf-$name.log)" >> "$OUT/perf-summary.txt"
             fi
+            # the town's own profile for the measured window (after-trims page only)
+            grep -E '\[logos-ui\] shot world' "$OUT/perf-$name.log" | sed -n 's/.*"profile":/profile: /p' | cut -c1-1800 || true
           }
-          high='{"uiHost":{"quality":"high"},"width":1376,"height":768}'
-          auto='{"uiHost":{},"width":1376,"height":768}'
-          run town-only "$high" --no-ui
-          run ui-before "$high" --ui-present-always --in-flight 1
-          run ui-trimmed "$high" --in-flight 2
-          run ui-trimmed-auto "$auto" --in-flight 2
+          high='{"uiHost":{"quality":"high","profile":true},"width":1376,"height":768}'
+          auto='{"uiHost":{"profile":true},"width":1376,"height":768}'
+          run before-high page-before.js "$high"
+          run after-high page.js "$high"
+          run before-auto page-before.js "$auto"
+          run after-auto page.js "$auto"
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
@@ -346,4 +362,4 @@ jobs:
 
       - name: Wipe private checkout
         if: always()
-        run: rm -rf -- logos threert-aside pocket-sdk
+        run: rm -rf -- logos logos-before threert-aside pocket-sdk
