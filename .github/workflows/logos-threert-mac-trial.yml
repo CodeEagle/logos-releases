@@ -292,6 +292,8 @@ jobs:
               for line in ui.read_text(errors="replace").splitlines():
                   if line.startswith("[logos-ui]"):
                       print(f"  - {line[:400]}")
+              shots = sorted(p.name for p in (out / "ui").glob("*.png")) if (out / "ui").exists() else []
+              print(f"  - frames: {', '.join(shots) or 'none'}")
           PY
           cat "$GITHUB_STEP_SUMMARY"
 
