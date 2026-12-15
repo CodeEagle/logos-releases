@@ -33,7 +33,7 @@ on:
       before_sha:
         description: CodeEagle/Logos commit timed as "before" in the speed step
         required: false
-        default: 186011d5c724ac1c57c2a7ea022550ec9050f778
+        default: a2625c7c998d4d20256a1a44c66b7674eef4242c
         type: string
       web_release:
         description: logos-releases release whose web renders are the reference
@@ -63,7 +63,7 @@ jobs:
       SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-trial' }}
       THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
       WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
-      BEFORE_SHA: ${{ inputs.before_sha || '186011d5c724ac1c57c2a7ea022550ec9050f778' }}
+      BEFORE_SHA: ${{ inputs.before_sha || 'a2625c7c998d4d20256a1a44c66b7674eef4242c' }}
       OUT: ${{ github.workspace }}/trial-out
     steps:
       - name: Check credentials
@@ -255,7 +255,8 @@ jobs:
               tail -n 20 "$OUT/perf-$name.log"; echo "$name: no timing (see perf-$name.log)" >> "$OUT/perf-summary.txt"
             fi
             # the town's own profile for the measured window (after-trims page only)
-            grep -E '\[logos-ui\] shot world' "$OUT/perf-$name.log" | sed -n 's/.*"profile":/profile: /p' | cut -c1-1800 || true
+            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"flat":{[^}]*}' || true
+            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | sed -n 's/.*"profile":/profile: /p' | cut -c1-1800 || true
           }
           high='{"uiHost":{"quality":"high","profile":true},"width":1376,"height":768}'
           auto='{"uiHost":{"profile":true},"width":1376,"height":768}'
