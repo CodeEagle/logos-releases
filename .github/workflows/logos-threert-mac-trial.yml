@@ -134,6 +134,20 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           cargo build --release 2>&1 | tail -n 40
           ls -la target/release/logos-threert-trial
+          # JavaScriptCore compiles JavaScript to machine code only in a process signed with the
+          # allow-jit entitlement; without it three.js runs in the interpreter (ThreeRT's desktop docs).
+          # Keep an unsigned copy to time the difference.
+          cp target/release/logos-threert-ui target/release/logos-threert-ui-nojit
+          cat > "$RUNNER_TEMP/jit.entitlements" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>
+          PLIST
+          sed -i '' 's/^ *//' "$RUNNER_TEMP/jit.entitlements"
+          for b in logos-threert-ui logos-threert-trial; do
+            codesign --force --sign - --entitlements "$RUNNER_TEMP/jit.entitlements" "target/release/$b"
+          done
+          codesign -d --entitlements - target/release/logos-threert-ui 2>&1 | tail -n 5
 
       - name: Build trial page (JS)
         run: node logos/threert/build.mjs --no-minify
@@ -242,7 +256,7 @@ jobs:
           run() {
             local name="$1" page="$2" args="$3"; shift 3
             mkdir -p "$OUT/perf-$name"
-            logos/threert/host/target/release/logos-threert-ui \
+            "logos/threert/host/target/release/${BIN:-logos-threert-ui}" \
               --runtime ThreeRT/out/webgpu/runtime.js --script "logos/threert/out/$page" \
               --ui-js logos/build/pocket/app.js --ui-pak logos/build/pocket/app.pak \
               --size 1376x768@1 --timeout 600 --root "$root" --out-dir "$OUT/perf-$name" \
@@ -267,11 +281,12 @@ jobs:
           high_noflat='{"uiHost":{"quality":"high","flatBatch":false},"width":1376,"height":768}'
           # the first run on a fresh runner is slower (seen twice), so a throwaway run goes first
           run warmup page.js "$auto"
-          run after-high page.js "$high"
-          run after-high-deep page.js "$high_deep"
-          run after-auto page.js "$auto"
-          run after-auto-deep page.js "$auto_deep"
-          run after-high-noflat page.js "$high_noflat"
+          run jit-high page.js "$high"
+          BIN=logos-threert-ui-nojit run nojit-high page.js "$high"
+          run jit-auto page.js "$auto"
+          BIN=logos-threert-ui-nojit run nojit-auto page.js "$auto"
+          run jit-high-deep page.js "$high_deep"
+          run jit-high-noflat page.js "$high_noflat"
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
