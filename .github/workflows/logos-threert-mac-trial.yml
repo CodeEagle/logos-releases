@@ -63,7 +63,7 @@ jobs:
       SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-optimize' }}
       THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
       WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
-      BEFORE_SHA: ${{ inputs.before_sha || '83eb76ef4a236e938fbb7bc6f41dbd3fe07bf21f' }}
+      BEFORE_SHA: ${{ inputs.before_sha || '65856b5ccdad2126d28a74722fba11e09d303526' }}
       OUT: ${{ github.workspace }}/trial-out
     steps:
       - name: Check credentials
@@ -290,10 +290,10 @@ jobs:
             run "before-high-$i" page-before.js "$high"
             run "after-high-$i" page.js "$high"
           done
-          run after-high-nostable page.js "$high_nostable"
-          run after-high-flat page.js "$high_flat"
           run before-high-4 page-before.js "$high"
           run after-high-4 page.js "$high"
+          run before-high-5 page-before.js "$high"
+          run after-high-5 page.js "$high"
           run after-high-deep page.js "$high_deep"
 
       - name: Fetch the web renders and build side-by-side sheets
