@@ -278,8 +278,6 @@ jobs:
           auto='{"uiHost":{},"width":1376,"height":768}'
           high_deep='{"uiHost":{"quality":"high","deep":true},"width":1376,"height":768}'
           auto_deep='{"uiHost":{"deep":true},"width":1376,"height":768}'
-          high_nostable='{"uiHost":{"quality":"high","stableRefresh":false},"width":1376,"height":768}'
-          high_flat='{"uiHost":{"quality":"high","flatBatch":true},"width":1376,"height":768}'
           # page-before.js is the merged trial (main); page.js is this branch. All runs have the
           # script compiler on.
           # the runner speeds up over its first minutes (seen every time), so two throwaway runs go
