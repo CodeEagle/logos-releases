@@ -18,7 +18,7 @@ on:
       source_ref:
         description: Branch or commit in CodeEagle/Logos with the threert/ trial
         required: false
-        default: claude/threert-town-trial
+        default: claude/threert-town-optimize
         type: string
       threert_sha:
         description: PocketFlutter/ThreeRT commit to build against
@@ -60,10 +60,10 @@ jobs:
     env:
       HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
       HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
-      SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-trial' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-optimize' }}
       THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
       WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
-      BEFORE_SHA: ${{ inputs.before_sha || 'a2625c7c998d4d20256a1a44c66b7674eef4242c' }}
+      BEFORE_SHA: ${{ inputs.before_sha || '83eb76ef4a236e938fbb7bc6f41dbd3fe07bf21f' }}
       OUT: ${{ github.workspace }}/trial-out
     steps:
       - name: Check credentials
@@ -269,8 +269,8 @@ jobs:
               tail -n 20 "$OUT/perf-$name.log"; echo "$name: no timing (see perf-$name.log)" >> "$OUT/perf-summary.txt"
             fi
             # the town's own profile for the measured window (after-trims page only)
-            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"flat":{[^}]*}' || true
-            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"deep":{.*"js":{[^}]*}}' | cut -c1-1500 || true
+            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"flat":{[^}]*}\|"stable":{[^}]*}' || true
+            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"deep":{.*"js":{[^}]*}}' | cut -c1-4000 || true
             grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | sed -n 's/.*"profile":/profile: /p' | cut -c1-1800 || true
           }
           # clean runs (no profiling wrappers) give the speed; deep runs split the town's render time
@@ -278,15 +278,21 @@ jobs:
           auto='{"uiHost":{},"width":1376,"height":768}'
           high_deep='{"uiHost":{"quality":"high","deep":true},"width":1376,"height":768}'
           auto_deep='{"uiHost":{"deep":true},"width":1376,"height":768}'
-          high_noflat='{"uiHost":{"quality":"high","flatBatch":false},"width":1376,"height":768}'
+          high_nostable='{"uiHost":{"quality":"high","stableRefresh":false},"width":1376,"height":768}'
+          high_flat='{"uiHost":{"quality":"high","flatBatch":true},"width":1376,"height":768}'
+          # page-before.js is the merged trial (main); page.js is this branch. All runs have the
+          # script compiler on; before and after alternate so drift on the runner hits both.
           # the first run on a fresh runner is slower (seen twice), so a throwaway run goes first
           run warmup page.js "$auto"
-          run jit-high page.js "$high"
-          BIN=logos-threert-ui-nojit run nojit-high page.js "$high"
-          run jit-auto page.js "$auto"
-          BIN=logos-threert-ui-nojit run nojit-auto page.js "$auto"
-          run jit-high-deep page.js "$high_deep"
-          run jit-high-noflat page.js "$high_noflat"
+          run after-high page.js "$high"
+          run before-high page-before.js "$high"
+          run after-high-nostable page.js "$high_nostable"
+          run after-auto page.js "$auto"
+          run before-auto page-before.js "$auto"
+          run after-high-flat page.js "$high_flat"
+          run after-high-deep page.js "$high_deep"
+          run after-high-2 page.js "$high"
+          run before-high-2 page-before.js "$high"
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
