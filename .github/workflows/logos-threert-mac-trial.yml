@@ -1,5 +1,5 @@
 # Logos x ThreeRT trial on macOS: builds the Logos town port (CodeEagle/Logos, branch
-# claude/threert-town-trial, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
+# claude/threert-town-optimize, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
 # Apple Silicon runner, renders the five visual-gate views and a scene-sync walk, and puts each
 # view beside the web shell's render from a Logos release, then runs the Logos UI (built with the
 # Pocket SDK, as logos-source-ci does) on top of the town. Its own workflow: nothing else here
