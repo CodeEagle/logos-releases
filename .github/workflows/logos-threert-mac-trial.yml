@@ -281,18 +281,20 @@ jobs:
           high_nostable='{"uiHost":{"quality":"high","stableRefresh":false},"width":1376,"height":768}'
           high_flat='{"uiHost":{"quality":"high","flatBatch":true},"width":1376,"height":768}'
           # page-before.js is the merged trial (main); page.js is this branch. All runs have the
-          # script compiler on; before and after alternate so drift on the runner hits both.
-          # the first run on a fresh runner is slower (seen twice), so a throwaway run goes first
+          # script compiler on.
+          # the runner speeds up over its first minutes (seen every time), so two throwaway runs go
+          # first and before/after then alternate three times; compare the town ms of each pair
           run warmup page.js "$auto"
-          run after-high page.js "$high"
-          run before-high page-before.js "$high"
+          run warmup-2 page-before.js "$high"
+          for i in 1 2 3; do
+            run "before-high-$i" page-before.js "$high"
+            run "after-high-$i" page.js "$high"
+          done
           run after-high-nostable page.js "$high_nostable"
-          run after-auto page.js "$auto"
-          run before-auto page-before.js "$auto"
           run after-high-flat page.js "$high_flat"
+          run before-high-4 page-before.js "$high"
+          run after-high-4 page.js "$high"
           run after-high-deep page.js "$high_deep"
-          run after-high-2 page.js "$high"
-          run before-high-2 page-before.js "$high"
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
