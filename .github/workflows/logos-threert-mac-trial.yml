@@ -256,14 +256,22 @@ jobs:
             fi
             # the town's own profile for the measured window (after-trims page only)
             grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"flat":{[^}]*}' || true
+            grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | grep -o '"deep":{.*"js":{[^}]*}}' | cut -c1-1500 || true
             grep -E '\[logos-ui\] shot perf_world' "$OUT/perf-$name.log" | sed -n 's/.*"profile":/profile: /p' | cut -c1-1800 || true
           }
-          high='{"uiHost":{"quality":"high","profile":true},"width":1376,"height":768}'
-          auto='{"uiHost":{"profile":true},"width":1376,"height":768}'
-          run before-high page-before.js "$high"
+          # clean runs (no profiling wrappers) give the speed; deep runs split the town's render time
+          high='{"uiHost":{"quality":"high"},"width":1376,"height":768}'
+          auto='{"uiHost":{},"width":1376,"height":768}'
+          high_deep='{"uiHost":{"quality":"high","deep":true},"width":1376,"height":768}'
+          auto_deep='{"uiHost":{"deep":true},"width":1376,"height":768}'
+          high_noflat='{"uiHost":{"quality":"high","flatBatch":false},"width":1376,"height":768}'
+          # the first run on a fresh runner is slower (seen twice), so a throwaway run goes first
+          run warmup page.js "$auto"
           run after-high page.js "$high"
-          run before-auto page-before.js "$auto"
+          run after-high-deep page.js "$high_deep"
           run after-auto page.js "$auto"
+          run after-auto-deep page.js "$auto_deep"
+          run after-high-noflat page.js "$high_noflat"
 
       - name: Fetch the web renders and build side-by-side sheets
         if: always()
