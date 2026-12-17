@@ -1,5 +1,5 @@
 # Logos x ThreeRT trial on macOS: builds the Logos town port (CodeEagle/Logos, branch
-# claude/threert-town-optimize, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
+# main, folder threert/) against PocketFlutter/ThreeRT's WebGPU tier on an
 # Apple Silicon runner, renders the five visual-gate views and a scene-sync walk, and puts each
 # view beside the web shell's render from a Logos release, then runs the Logos UI (built with the
 # Pocket SDK, as logos-source-ci does) on top of the town. Its own workflow: nothing else here
@@ -18,7 +18,7 @@ on:
       source_ref:
         description: Branch or commit in CodeEagle/Logos with the threert/ trial
         required: false
-        default: claude/threert-town-optimize
+        default: main
         type: string
       threert_sha:
         description: PocketFlutter/ThreeRT commit to build against
@@ -33,7 +33,7 @@ on:
       before_sha:
         description: CodeEagle/Logos commit timed as "before" in the speed step
         required: false
-        default: a2625c7c998d4d20256a1a44c66b7674eef4242c
+        default: 83eb76ef4a236e938fbb7bc6f41dbd3fe07bf21f
         type: string
       web_release:
         description: logos-releases release whose web renders are the reference
@@ -60,10 +60,10 @@ jobs:
     env:
       HAS_SSH_KEY: ${{ secrets.LOGOS_SOURCE_KEY != '' }}
       HAS_TOKEN: ${{ secrets.LOGOS_SOURCE_TOKEN != '' }}
-      SOURCE_REF: ${{ inputs.source_ref || 'claude/threert-town-optimize' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'main' }}
       THREERT_SHA: ${{ inputs.threert_sha || '659990d00aba992f7e67579412861e5d338f00ca' }}
       WEB_RELEASE: ${{ inputs.web_release || 'v1.0.125-ff298d2' }}
-      BEFORE_SHA: ${{ inputs.before_sha || '65856b5ccdad2126d28a74722fba11e09d303526' }}
+      BEFORE_SHA: ${{ inputs.before_sha || '83eb76ef4a236e938fbb7bc6f41dbd3fe07bf21f' }}
       OUT: ${{ github.workspace }}/trial-out
     steps:
       - name: Check credentials
